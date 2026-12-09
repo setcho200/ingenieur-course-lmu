@@ -28,12 +28,16 @@ import time
 from collections import deque
 from pathlib import Path
 
+from .circuits import CarteCircuit
+
 ROUES = ("AVG", "AVD", "ARG", "ARD")
 PAS_CP_M = 50.0             # un point de passage tous les 50 m
 TOURS_CP_GARDES = 4         # points de passage gardés par voiture (derniers tours)
 TOURS_VOITURE_GARDES = 40   # tours gardés par voiture adverse
 FORCE_CHOC = 3000           # HYPOTHÈSE : en dessous, simple vibreur / contact léger
 FORCE_GROS_CHOC = 12000
+FENETRES_MOYENNE = (3, 5, 10)   # moyennes sur N tours propres données à l'IA
+PAS_METEO_S = 30            # un point d'historique météo toutes les 30 s
 
 
 def _moyenne(valeurs):
@@ -64,6 +68,7 @@ class Voiture:
         self.cp = {}            # n° de tour -> liste des temps de passage (s) aux points
         self.cp_vitesse = {}    # n° de tour -> vitesses (km/h) aux points
         self.vmin = {}          # n° de tour -> vitesse mini (km/h) mesurée dans chaque virage
+        self.vmax_tour = {}     # n° de tour -> vitesse de pointe (km/h)
         self.dernier_c = None   # distance continue (tours * longueur + distance dans le tour)
         self.dernier_t = None
         self.dernier_v = None
@@ -92,6 +97,7 @@ class SuiviCourse:
         self.erreur = None
         self.alertes = deque(maxlen=20)     # (priorité, catégorie, texte) à dire à la radio
         self.annonces_faites = deque(maxlen=8)
+        self.seuil_pluie_pct = SEUIL_PNEUS_PLUIE_PCT
         self._reinitialiser()
 
     # ================================================================== cycle de vie
@@ -106,6 +112,9 @@ class SuiviCourse:
         self.tour_en_cours = None   # accumulateurs du tour en cours du pilote
         self.trace_ref = None       # courbe de vitesse de référence [(distance, vitesse)]
         self.zones = []             # virages détectés [(début_m, fin_m, apex_m, v_min)]
+        self.carte = None           # virages et secteurs nommés (telemetrie/circuits.py)
+        self.meteo_historique = deque(maxlen=480)  # (et, pluie %, humidité moy %, temp piste) toutes les 30 s
+        self.notes_veille = deque(maxlen=6)        # remarques de l'analyse continue par Claude (et, texte)
         self.temps_ref_zones = None
         self.dernier_et = None
         self._deja_alerte = set()
@@ -166,6 +175,17 @@ class SuiviCourse:
                 self.cle_session = cle
                 self._evenement(et, None, f"Nouvelle session : {s['type']} à {s['circuit']}.")
             self.longueur = s.get("longueur_circuit_m") or self.longueur or 1.0
+            if self.carte is None or abs(self.carte.longueur - self.longueur) > 5:
+                dossier = self.dossier_historique.parent / "circuits" if self.dossier_historique else None
+                self.carte = CarteCircuit(s["circuit"], self.longueur, dossier)
+                if self.carte.recale and not self.zones:
+                    # Circuit déjà recalé lors d'un roulage précédent : virages connus dès le 1er tour.
+                    self.zones = [(v["debut"], v["fin"], v["apex"], v.get("vitesse_mini") or 0)
+                                  for v in self.carte.virages]
+            m = etat.get("meteo", {})
+            if m and (not self.meteo_historique or et - self.meteo_historique[-1][0] >= PAS_METEO_S):
+                self.meteo_historique.append((et, m.get("pluie_pct"), m.get("humidite_piste_moy_pct"),
+                                              m.get("temp_piste_c")))
             ancien = self.dernier
             self.dernier = etat
             self.dernier_et = et
@@ -188,14 +208,14 @@ class SuiviCourse:
             if ligne["tours"] > v.tours_vus:
                 if ligne["tours"] == v.tours_vus + 1:
                     v.attente = {"num": ligne["tours"], "et": et, "ancien_temps": ligne["dernier_tour_s"],
-                                 "stands": v.stands_pendant_tour}
+                                 "stands": v.stands_pendant_tour, "vmax": v.vmax_tour.get(ligne["tours"] - 1)}
                 v.tours_vus = ligne["tours"]
                 v.stands_pendant_tour = bool(ligne["aux_stands"])
             if v.attente and (ligne["dernier_tour_s"] != v.attente["ancien_temps"] or et - v.attente["et"] > 2.5):
                 if ligne["dernier_tour_s"]:
                     v.tours.append({"num": v.attente["num"], "temps": ligne["dernier_tour_s"],
                                     "secteurs": ligne["secteurs_dernier_tour"], "stands": v.attente["stands"],
-                                    "fin_et": v.attente["et"]})
+                                    "fin_et": v.attente["et"], "vmax": _arrondi(v.attente.get("vmax"), 0)})
                 v.attente = None
             # Arrêts aux stands
             if ligne["aux_stands"]:
@@ -208,6 +228,12 @@ class SuiviCourse:
             # Points de passage (temps à chaque tranche de 50 m)
             c = ligne["tours"] * L + ligne["distance_tour_m"]
             vit = ligne.get("vitesse_kmh") or 0.0
+            # Vitesse de pointe du tour (hors stands, et on ignore une valeur aberrante isolée)
+            if not ligne["aux_stands"] and 0 < vit < 420 and (v.dernier_v is None or abs(vit - v.dernier_v) < 40):
+                if vit > v.vmax_tour.get(ligne["tours"], 0):
+                    v.vmax_tour[ligne["tours"]] = vit
+                for vieux in [n for n in v.vmax_tour if n < ligne["tours"] - 2]:
+                    del v.vmax_tour[vieux]
             if v.dernier_c is not None and 0 < c - v.dernier_c < L / 2 and et > v.dernier_t:
                 k0 = math.floor(v.dernier_c / PAS_CP_M) + 1
                 k1 = math.floor(c / PAS_CP_M)
@@ -297,6 +323,11 @@ class SuiviCourse:
             tc["invalide"] = True
         if j.get("vitesse_kmh") is not None:
             tc["trace"].append((j["distance_tour_m"], j["vitesse_kmh"]))
+            if not j["aux_stands"] and j["vitesse_kmh"] > tc.get("vmax", 0):
+                tc["vmax"] = j["vitesse_kmh"]
+        aj = ancien.get("joueur") if ancien else None
+        if self.carte and aj and aj.get("secteur_actuel") != j.get("secteur_actuel") and not j["aux_stands"]:
+            self.carte.noter_secteur(aj.get("secteur_actuel"), j.get("secteur_actuel"), j.get("distance_tour_m") or 0)
         for r in ROUES:
             if r in p:
                 tc["temps_pneus"][r].append(p[r]["temp_moy_c"])
@@ -344,6 +375,9 @@ class SuiviCourse:
             "temp_piste_c": m.get("temp_piste_c"),
             "pluie_pct": m.get("pluie_pct"),
             "relais": self.relais[-1]["num"] if self.relais else 1,
+            "vmax": _arrondi(tc.get("vmax"), 0),
+            "humidite_piste_pct": m.get("humidite_piste_moy_pct"),
+            "compose": p.get("AVG", {}).get("compose"),
             "_trace": tc["trace"],
         }
         self.tours_joueur.append(tour)
@@ -377,6 +411,8 @@ class SuiviCourse:
                         for v in self.voitures.values():
                             v.vmin = {}
                     self.zones = nouvelles
+                    if self.carte and nouvelles:
+                        self.carte.recaler(nouvelles)
         # Garder la mémoire raisonnable : on ne garde les courbes que des derniers tours
         for t in self.tours_joueur[:-3]:
             t["_trace"] = []
@@ -555,7 +591,12 @@ class SuiviCourse:
             if not e.get("joueur"):
                 return {}
             res = {
+                "session": self.analyse_session(),
+                "meteo": self.analyse_meteo(),
                 "rythme": self.analyse_rythme(),
+                "moyennes": {n: self.moyenne_tours(n) for n in FENETRES_MOYENNE},
+                "vitesses": self.analyse_vitesses(),
+                "position_piste": self.position_piste(),
                 "secteurs": self.analyse_secteurs(),
                 "carburant": self.analyse_carburant(),
                 "strategie": self.analyse_strategie(),
@@ -566,9 +607,168 @@ class SuiviCourse:
                 "tours": [{k: v for k, v in t.items() if not k.startswith("_")} for t in self.tours_joueur[-6:]],
                 "evenements": list(self.evenements)[-8:],
                 "annonces": list(self.annonces_faites)[-4:],
+                "notes_veille": list(self.notes_veille)[-3:],
             }
             self._memo["analyse"] = res
             return res
+
+    # ------------------------------------------------------------------ API « rangée »
+    def moyenne_tours(self, n=5, id_voiture=None):
+        """Moyennes sur les n derniers tours PROPRES (hors stands, jaune, tour invalidé, > 107 %).
+
+        id_voiture=None : le pilote (temps, secteurs, conso essence et énergie, vitesse de pointe).
+        Sinon une autre voiture (temps, secteurs, vitesse de pointe ; le jeu ne donne pas sa conso).
+        "nb" = nombre de tours réellement utilisés (peut être < n en début de relais).
+        """
+        if id_voiture is None:
+            tours = self._propres(n)
+            conso = [t["conso_l"] for t in tours if t.get("conso_l")]
+            conso_ve = [t["conso_ve_pct"] for t in tours if t.get("conso_ve_pct")]
+        else:
+            v = self.voitures.get(id_voiture)
+            tours = [t for t in (list(v.tours) if v else []) if not t["stands"] and t.get("temps")]
+            if tours:
+                ref = min(t["temps"] for t in tours)
+                tours = [t for t in tours if t["temps"] <= ref * 1.07]
+            tours = tours[-n:]
+            conso = conso_ve = []
+        if not tours:
+            return {"n": n, "nb": 0}
+        vmax = [t["vmax"] for t in tours if t.get("vmax")]
+        return {
+            "n": n, "nb": len(tours),
+            "temps": _arrondi(_moyenne([t["temps"] for t in tours]), 3),
+            "secteurs": _moyenne_secteurs([t.get("secteurs") for t in tours]),
+            "conso_l": _arrondi(_moyenne(conso), 2) if conso else None,
+            "conso_ve_pct": _arrondi(_moyenne(conso_ve), 2) if conso_ve else None,
+            "vmax": _arrondi(_moyenne(vmax), 0) if vmax else None,
+            "tours": [t["num"] for t in tours],
+        }
+
+    def position_piste(self):
+        """Où est le pilote : secteur et repère en mots (« entre Mulsanne et Indianapolis »)."""
+        j = self.dernier.get("joueur", {})
+        d = j.get("distance_tour_m")
+        res = {"secteur": j.get("secteur_actuel")}
+        if self.carte:
+            res["repere"] = self.carte.situer(d)
+        return res
+
+    def analyse_session(self):
+        """Type de session (essais, qualification, course...) et ce qui compte dans cette session."""
+        s = self.dernier.get("session", {})
+        type_ = s.get("type", "")
+        categorie = ("course" if type_.startswith("course") else "qualification" if type_.startswith("qualif")
+                     else "warm-up" if type_.startswith("warm") else "essais")
+        restant, ecoule = s.get("temps_restant_s"), s.get("temps_ecoule_s") or 0
+        duree = (restant + ecoule) if restant else None
+        res = {"categorie": categorie, "type": type_, "phase": s.get("phase"), "duree_totale_s": duree,
+               "temps_restant_s": restant, "avancement_pct": round(ecoule / duree * 100) if duree else None,
+               "circuit": s.get("circuit"), "enjeux": ENJEUX[categorie]}
+        if self.carte:
+            res["circuit_connu"] = self.carte.ref is not None
+            res["virages_recales"] = self.carte.recale
+            res["secteurs"] = self.carte.description_secteurs()
+        if categorie == "qualification" and restant is not None:
+            r = self.analyse_rythme()
+            tour = r.get("meilleur") or r.get("dernier") or self.dernier.get("joueur", {}).get("tour_estime_s")
+            if tour:
+                # combien de tours lancés encore possibles (un tour de sortie + tours lancés)
+                res["tours_encore_possibles"] = max(0, int(restant // tour))
+        return res
+
+    def analyse_meteo(self, seuil_pluie_pct=None):
+        """Piste et météo : humidité, tendance sur 10 min, prévisions converties en heures."""
+        m = self.dernier.get("meteo", {})
+        if not m:
+            return {}
+        seuil = self.seuil_pluie_pct if seuil_pluie_pct is None else seuil_pluie_pct
+        res = {k: m.get(k) for k in ("temp_air_c", "temp_piste_c", "pluie_pct", "nuages", "humidite_piste_moy_pct",
+                                     "humidite_piste_min_pct", "humidite_piste_max_pct", "grip_piste", "vent_m_s")}
+        p = self.dernier.get("pneus", {})
+        res["compose_monte"] = p.get("AVG", {}).get("compose")
+        # Tendance : écart avec il y a ~10 minutes
+        et = self.dernier_et or 0
+        anciens = [x for x in self.meteo_historique if et - x[0] >= 540]
+        if anciens:
+            a = anciens[-1]
+            for i, cle in ((1, "pluie"), (2, "humidite"), (3, "temp_piste")):
+                actuel = {"pluie": m.get("pluie_pct"), "humidite": m.get("humidite_piste_moy_pct"),
+                          "temp_piste": m.get("temp_piste_c")}[cle]
+                if actuel is not None and a[i] is not None:
+                    res[f"tendance_{cle}_10min"] = round(actuel - a[i], 1)
+        # Pneus pluie : seuil réglable (humidité moyenne de la trajectoire)
+        h = m.get("humidite_piste_moy_pct") or 0
+        res["seuil_pneus_pluie_pct"] = seuil
+        res["pneus_pluie_conseilles"] = h >= seuil
+        monte = res["compose_monte"]
+        if monte:
+            if h >= seuil and monte != "pluie":
+                res["avis_pneus"] = f"piste mouillée à {h} % (seuil {seuil} %) : les pneus pluie sont plus rapides"
+            elif h < seuil and monte == "pluie" and (m.get("pluie_pct") or 0) < 3:
+                res["avis_pneus"] = f"piste à {h} % d'humidité, sous le seuil de {seuil} % : les slicks redeviennent plus rapides"
+        # Prévisions : "25 %" de la session -> dans combien de temps
+        s = self.analyse_session()
+        prev = []
+        for x in m.get("previsions") or []:
+            moment = x.get("moment")
+            frac = {"début": 0, "25 %": 0.25, "50 %": 0.5, "75 %": 0.75, "fin": 1.0}.get(moment)
+            y = dict(x)
+            if frac is not None and s.get("duree_totale_s"):
+                dans = frac * s["duree_totale_s"] - (s["duree_totale_s"] - (s["temps_restant_s"] or 0))
+                y["dans_s"] = round(dans)
+            prev.append(y)
+        if prev:
+            res["previsions"] = prev
+            futur = [x for x in prev if x.get("dans_s") is None or x["dans_s"] > -900]
+            if futur:
+                pire = max(futur, key=lambda x: x.get("risque_pluie_pct") or 0)
+                res["risque_pluie_max_pct"] = pire.get("risque_pluie_pct")
+                res["risque_pluie_max_dans_s"] = pire.get("dans_s")
+        return res
+
+    def analyse_vitesses(self):
+        """Vitesses de pointe : moi (dernier tour, meilleure, moyenne 5) et les voitures proches."""
+        j = self.dernier.get("joueur", {})
+        tours = [t for t in self.tours_joueur if t.get("vmax")]
+        res = {"moi": {"dernier_tour": tours[-1]["vmax"] if tours else None,
+                       "meilleure": max(t["vmax"] for t in tours) if tours else None,
+                       "moyenne_5": self.moyenne_tours(5).get("vmax")}}
+        moi = self.voitures.get(j.get("_id"))
+        en_cours = moi.vmax_tour.get(j.get("tours_completes")) if moi else None
+        res["moi"]["tour_en_cours"] = _arrondi(en_cours, 0)
+        cl = self.dernier.get("classement", [])
+        devant, derriere = _voisins_classe(cl, j) if j else (None, None)
+        autres = []
+        for role, l in (("devant", devant), ("derrière", derriere)):
+            if l:
+                autres.append((role, l))
+        classe = []
+        for v in self.voitures.values():
+            if v.classe == j.get("classe") and v.id != j.get("_id"):
+                vm = [t["vmax"] for t in list(v.tours)[-5:] if t.get("vmax") and not t["stands"]]
+                if vm:
+                    classe.append((v, sum(vm) / len(vm)))
+        res["voisins"] = []
+        for role, l in autres:
+            m = self.moyenne_tours(5, l["_id"])
+            res["voisins"].append({"role": role, "voiture": l["voiture"], "vmax_moy_5": m.get("vmax")})
+        if classe:
+            vmoy = [x for _, x in classe]
+            res["classe"] = {"moyenne": round(sum(vmoy) / len(vmoy)), "max": round(max(vmoy)),
+                             "plus_rapide": max(classe, key=lambda x: x[1])[0].voiture}
+            if res["moi"]["moyenne_5"]:
+                plus_vite = sum(1 for x in vmoy if x > res["moi"]["moyenne_5"])
+                res["classe"]["rang_moi"] = plus_vite + 1
+                res["classe"]["nb"] = len(vmoy) + 1
+        return res
+
+    def noter_analyse(self, texte, priorite=2):
+        """Une remarque de l'analyse continue par Claude : à dire à la radio + gardée pour le tableau de bord."""
+        with self._verrou:
+            self.notes_veille.append((self.dernier_et, texte))
+            self._memo = {}
+            self._alerte(("veille", self.dernier_et, texte), priorite, "analyse", texte)
 
     def _propres(self, n=None, relais=None):
         tours = [t for t in self.tours_joueur if t.get("propre") and t.get("temps")]
@@ -591,6 +791,8 @@ class SuiviCourse:
             "dernier_propre": tous[-1].get("propre") if tous else None,
             "meilleur": j.get("meilleur_tour_s"),
             "moyenne_3": _arrondi(_moyenne(recents), 3) if recents else None,
+            "moyenne_5": _arrondi(_moyenne([t["temps"] for t in propres[-5:]]), 3) if len(propres) >= 5 else None,
+            "moyenne_10": _arrondi(_moyenne([t["temps"] for t in propres[-10:]]), 3) if len(propres) >= 10 else None,
             "regularite": _arrondi(statistics.pstdev(recents), 2) if len(recents) >= 3 else None,
             "tendance_relais_s_par_tour": _arrondi(_pente(du_relais), 2),
             "delta_live": j.get("delta_meilleur_tour_s"),
@@ -948,9 +1150,18 @@ class SuiviCourse:
             if temps_ref and mon_tour["num"] != ref["num"] - 1:
                 res["comparaisons"].append(_comparer("mon meilleur tour", "moi", mon_tour,
                                                      {"num": ref["num"] - 1, "zones": temps_ref}, self.zones))
-        res["virages"] = [{"n": i + 1, "km": round(z[2] / 1000, 1), "vitesse_mini": round(z[3])}
+        res["virages"] = [{"n": i + 1, "nom": self.nom_virage(i + 1), "vitesse_mini": round(z[3])}
                           for i, z in enumerate(self.zones)]
+        for c in res["comparaisons"]:
+            for x in c["plus_grosses_pertes"] + c["plus_gros_gains"]:
+                x["nom"] = self.nom_virage(x["virage"])
         return res
+
+    def nom_virage(self, n):
+        """« V10 Mulsanne », « Arnage » ou « virage 7 » (circuit inconnu)."""
+        if self.carte and self.carte.recale and len(self.carte.virages) == len(self.zones):
+            return self.carte.nom_virage(n)
+        return f"virage {n}"
 
     def _voiture_la_plus_rapide(self, j):
         meilleur, ref = None, None
@@ -964,6 +1175,20 @@ class SuiviCourse:
 
 
 # ====================================================================== outils
+# Pneus pluie : humidité moyenne de la trajectoire à partir de laquelle ils sont plus rapides.
+# Réglage de l'utilisateur (LMU : dès environ 5 %) ; modifiable dans config.ini, [telemetrie] seuil_pluie_pct.
+SEUIL_PNEUS_PLUIE_PCT = 5
+
+ENJEUX = {
+    "essais": "Essais : trouver le rythme et les réglages, mesurer conso et usure sur des relais longs, "
+              "pas de prise de risque ; la position au classement ne compte pas.",
+    "qualification": "Qualification : un tour parfait. Pneus et freins à température, trouver un trou dans "
+                     "le trafic, gérer le temps restant pour un dernier tour lancé ; la conso ne compte pas.",
+    "warm-up": "Warm-up : vérifier la voiture et les réglages de course, chauffer les pneus, aucun risque.",
+    "course": "Course : la position à l'arrivée. Stratégie d'arrêts, carburant et énergie, usure des pneus, "
+              "rythme régulier, éviter les contacts et les pénalités, gérer le trafic multiclasse.",
+}
+
 NOMS_ROUES = {"AVG": "avant gauche", "AVD": "avant droit", "ARG": "arrière gauche", "ARD": "arrière droit"}
 
 
@@ -1083,7 +1308,7 @@ def _comparer(nom, voiture, mon_tour, son_tour, zones):
     ecarts = []
     for i, (a, b) in enumerate(zip(mon_tour["zones"], son_tour["zones"])):
         if a and b:
-            ecarts.append({"virage": i + 1, "km": round(zones[i][2] / 1000, 1), "perte_s": round(a[0] - b[0], 2),
+            ecarts.append({"virage": i + 1, "perte_s": round(a[0] - b[0], 2),
                            "ma_vitesse_mini": round(a[1]) if a[1] else None,
                            "sa_vitesse_mini": round(b[1]) if b[1] else None})
     pertes = sorted([e for e in ecarts if e["perte_s"] >= 0.05], key=lambda e: -e["perte_s"])[:3]

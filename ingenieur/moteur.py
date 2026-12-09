@@ -56,6 +56,7 @@ class Radio(threading.Thread):
         self.appui_ecran = threading.Event()  # bouton « parler » de la fenêtre / barre d'espace
         self.ingenieur = None
         self.suivi = None
+        self.veille = None  # analyse continue par Claude (ingenieur/veille.py)
 
     # ------------------------------------------------------------------ bouton
     def appuye_brut(self):
@@ -87,6 +88,8 @@ class Radio(threading.Thread):
         finally:
             if self.ingenieur is not None and hasattr(self.ingenieur, "fermer"):
                 self.ingenieur.fermer()
+            if self.veille is not None:
+                self.veille.arreter()
             if self.suivi is not None:
                 self.suivi.arreter()
             self.etat("arret")
@@ -114,6 +117,14 @@ class Radio(threading.Thread):
         micro = Enregistreur(trouver_micro(c["micro"]["appareil"]), self.niveau)
         self.journal("Démarrage du suivi de course (télémétrie lue 10 fois par seconde)...", "info")
         suivi = self.suivi = ouvrir_suivi(c["telemetrie"]["source"])
+        # --- analyse continue par Claude (veille) : réglage [veille] niveau
+        niveau_veille = c.get("veille", "niveau", fallback="arret")
+        if niveau_veille != "arret":
+            from ingenieur.veille import Veille, creer_ingenieur_veille, estimation
+            self.veille = Veille(suivi, creer_ingenieur_veille(c), niveau_veille, self.journal)
+            self.veille.start()
+            self.journal("Analyse continue : " + estimation(niveau_veille)["texte"], "info")
+        # --- fin veille
         niveau_annonces = NIVEAUX_ANNONCES.get(c.get("annonces", "niveau", fallback="importantes"), 2)
         mode = "ton abonnement Claude" if getattr(self.ingenieur, "abonnement", False) else "ta clé API"
         self.journal(f"Radio prête (réponses avec {mode}). Garde le bouton appuyé pour parler.", "info")

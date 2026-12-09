@@ -16,4 +16,8 @@ def ouvrir_suivi(nom, demarrer=True):
     Les tours du pilote sont enregistrés dans le dossier des réglages, sous « historique »."""
     from telemetrie.suivi import SuiviCourse
     suivi = SuiviCourse(ouvrir_source(nom), dossier_historique=config.dossier() / "historique")
+    try:
+        suivi.seuil_pluie_pct = float(config.charger().get("telemetrie", "seuil_pluie_pct", fallback="5"))
+    except ValueError:
+        pass
     return suivi.demarrer() if demarrer else suivi

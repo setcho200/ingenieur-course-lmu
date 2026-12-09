@@ -205,6 +205,7 @@ class IngenieurCourse:
             afficher()
         prix_entree, prix_sortie = PRIX.get(self.modele, (0, 0))
         u = final.usage
+        self.dernier_usage = {"input_tokens": u.input_tokens, "output_tokens": u.output_tokens}
         self.dernier_cout = (u.input_tokens * prix_entree + u.output_tokens * prix_sortie) / 1e6
         self.cout_total += self.dernier_cout
 
