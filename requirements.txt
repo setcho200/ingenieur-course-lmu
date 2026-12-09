@@ -6,6 +6,7 @@ sounddevice>=0.5
 numpy
 # Bouton du volant + lecture du son
 pygame>=2.6
-# Voix gratuite (en ligne) + voix Windows hors ligne en secours
+# Voix gratuite en ligne (la voix Windows de secours ne demande rien)
 edge-tts>=7.0
-pyttsx3>=2.90; sys_platform == "win32"
+# Fenêtre de l application
+customtkinter>=5.2

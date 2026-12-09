@@ -5,7 +5,6 @@ Pratique pour tester le cerveau. Lancement : lancer_texte.bat (ou : python texte
 
 import json
 
-import anthropic
 
 from ingenieur import config
 from ingenieur.cerveau import IngenieurCourse, message_erreur
@@ -23,7 +22,7 @@ def main():
     cfg = config.charger()
     source_nom = cfg.get("telemetrie", "source", fallback="simulation")
     source = ouvrir_source(source_nom)
-    ingenieur = IngenieurCourse(cfg["cerveau"]["modele"], cfg.get("cerveau", "effort", fallback="low"))
+    ingenieur = IngenieurCourse(cfg["cerveau"]["modele"], cfg["cerveau"]["effort"], cle_api=cfg["cerveau"]["cle_api"])
     print(f"Ingénieur de course IA ({'LMU en direct' if source_nom == 'lmu' else 'données SIMULÉES'}, {ingenieur.modele})")
     print(AIDE)
 
@@ -58,7 +57,7 @@ def main():
         print("Ingé > ", end="", flush=True)
         try:
             ingenieur.repondre(question, etat)
-        except anthropic.APIError as err:
+        except Exception as err:  # erreurs de l API, clé absente...
             print("\n" + message_erreur(err))
 
 

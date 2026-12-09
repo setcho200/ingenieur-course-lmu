@@ -8,7 +8,7 @@ if not exist .venv\Scripts\python.exe py -3.13 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 if errorlevel 1 goto erreur
 echo.
-echo Installation terminée. Lance maintenant 2_reglages.bat
+echo Installation terminée. Lance maintenant lancer_app.bat
 pause
 exit /b 0
 :pas_python

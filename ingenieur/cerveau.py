@@ -50,17 +50,33 @@ def preparer_telemetrie(etat):
     return compact
 
 
+# Prix en dollars par million de jetons (entrée, sortie), tarif de décembre 2026.
+PRIX = {
+    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-opus-5-5": (4.00, 20.00),
+}
+
+
+def creer_client(cle_api=""):
+    """Client de l'API Claude. Sans clé saisie dans l'appli, il utilise la variable
+    ANTHROPIC_API_KEY ou la connexion faite avec « ant auth login »."""
+    return anthropic.Anthropic(api_key=cle_api) if cle_api else anthropic.Anthropic()
+
+
 class IngenieurCourse:
-    def __init__(self, modele="claude-haiku-5-5", effort="low", client=None):
-        self.client = client or anthropic.Anthropic()
+    def __init__(self, modele="claude-haiku-5-5", effort="low", client=None, cle_api=""):
+        self.client = client or creer_client(cle_api)
         self.modele = modele
         self.effort = effort
         self.echanges = []  # [(question, reponse), ...]
+        self.cout_total = 0.0  # dollars dépensés depuis le lancement (estimation)
+        self.dernier_cout = 0.0
 
     def oublier(self):
         self.echanges.clear()
 
-    def repondre(self, question, telemetrie, afficher=print):
+    def repondre(self, question, telemetrie, afficher=print, au_fil=None):
         """Pose la question à Claude, affiche la réponse au fil de l'eau et la renvoie.
 
         Chaque question part dans une requête neuve qui contient la télémétrie du
@@ -91,14 +107,25 @@ class IngenieurCourse:
         with flux_api as flux:
             for texte in flux.text_stream:
                 morceaux.append(texte)
-                afficher(texte, end="", flush=True)
+                if au_fil:
+                    au_fil(texte)
+                else:
+                    afficher(texte, end="", flush=True)
             final = flux.get_final_message()
-        afficher()
+        if not au_fil:
+            afficher()
+        prix_entree, prix_sortie = PRIX.get(self.modele, (0, 0))
+        u = final.usage
+        self.dernier_cout = (u.input_tokens * prix_entree + u.output_tokens * prix_sortie) / 1e6
+        self.cout_total += self.dernier_cout
 
         reponse = "".join(morceaux).strip()
         if final.stop_reason == "refusal" or not reponse:
             reponse = reponse or "Désolé, je n'ai pas de réponse là-dessus."
-            afficher(reponse)
+            if au_fil:
+                au_fil(reponse)
+            else:
+                afficher(reponse)
         self.echanges.append((question, reponse))
         return reponse
 
@@ -117,4 +144,6 @@ def message_erreur(err):
         if err.status_code == 400 and "credit" in str(err.message).lower():
             return "Plus de crédit sur le compte de l'API Claude."
         return f"Erreur de l'API Claude ({err.status_code})."
+    if "api_key" in str(err) or "auth" in str(err).lower():
+        return "Aucune clé API Claude. Entre ta clé dans l'application."
     return f"Erreur inattendue : {err}"
