@@ -32,7 +32,7 @@ import customtkinter as ctk  # noqa: E402
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.5.1"
+VERSION = "0.5.2"
 COULEURS = {"vert": "#27ae60", "orange": "#e67e22", "rouge": "#e74c3c", "gris": "#95a5a6", "bleu": "#2e86de"}
 
 # Palette « stand d'endurance » : (couleur en thème clair, couleur en thème sombre).
