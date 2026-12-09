@@ -7,7 +7,7 @@ L'application reçoit ce qui se passe par des fonctions de rappel (journal, nive
 import threading
 import time
 
-from ingenieur.cerveau import IngenieurCourse, message_erreur
+from ingenieur.cerveau import message_erreur
 from ingenieur.contexte import construire_contexte, estimer_jetons
 from ingenieur import reponses_rapides
 from ingenieur.micro import FREQUENCE, Enregistreur, trouver_micro
@@ -29,15 +29,12 @@ def charger_ecoute(modele, materiel):
 
 
 def creer_ingenieur(cfg):
-    """Le cerveau choisi dans les réglages : abonnement (via Claude Code) ou clé API."""
+    """Le cerveau choisi dans les réglages : Claude, ChatGPT, Gemini... (abonnement ou clé API)."""
     from ingenieur.cerveau import consignes_personnalisees
-    c = cfg["cerveau"]
+    from ingenieur.fournisseurs import creer
     consignes = consignes_personnalisees(cfg)
     prenom = cfg.get("ingenieur", "prenom", fallback="").strip() if cfg.has_section("ingenieur") else ""
-    if c.get("mode", "abonnement") == "abonnement":
-        from ingenieur.claude_code import IngenieurClaudeCode
-        return IngenieurClaudeCode(c["modele"], c["effort"], consignes=consignes, prenom=prenom, cfg=cfg)
-    return IngenieurCourse(c["modele"], c["effort"], cle_api=c["cle_api"], consignes=consignes, prenom=prenom, cfg=cfg)
+    return creer(cfg, consignes, prenom=prenom)
 
 
 class Radio(threading.Thread):

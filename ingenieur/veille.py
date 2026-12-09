@@ -106,14 +106,10 @@ def lire_reponse(texte):
 
 
 def creer_ingenieur_veille(cfg):
-    """Un Claude à part pour la veille (ses propres consignes, sa propre session)."""
-    c = cfg["cerveau"]
-    modele = cfg.get("veille", "modele", fallback="") or c.get("modele", "claude-haiku-5-5")
-    if c.get("mode", "abonnement") == "abonnement":
-        from ingenieur.claude_code import IngenieurClaudeCode
-        return IngenieurClaudeCode(modele, "low", consignes=CONSIGNES_VEILLE)
-    from ingenieur.cerveau import IngenieurCourse
-    return IngenieurCourse(modele, "low", cle_api=c.get("cle_api", ""), consignes=CONSIGNES_VEILLE)
+    """Une IA à part pour la veille (ses propres consignes, sa propre session), chez le même fournisseur."""
+    from ingenieur.fournisseurs import creer
+    modele = cfg.get("veille", "modele", fallback="") or None
+    return creer(cfg, CONSIGNES_VEILLE, modele_force=modele, effort="low", avec_cfg=False)
 
 
 class Veille(threading.Thread):

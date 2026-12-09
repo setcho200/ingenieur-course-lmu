@@ -32,7 +32,7 @@ import customtkinter as ctk  # noqa: E402
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.6.3"
+VERSION = "0.8.0"
 # Couleurs d'état, adoucies pour un fond sombre.
 COULEURS = {"vert": "#3fb97f", "orange": "#e0a35a", "rouge": "#d9675f", "gris": "#6c7785", "bleu": "#5a9bd8"}
 
@@ -93,7 +93,6 @@ MODELES_CLAUDE = {
     "Sonnet 5.5 (plus lent en course)": "claude-sonnet-5-5",
     "Opus 5.5 (lent, pour analyser)": "claude-opus-5-5",
 }
-MODES_CERVEAU = {"Mon abonnement Claude": "abonnement", "Clé API": "api"}
 ANNONCES = {
     "Annonces : importantes": "importantes",
     "Annonces : toutes": "toutes",
@@ -108,9 +107,11 @@ MOTEURS_VOIX = {
     "Windows (secours)": "windows",
 }
 SONS_RADIO = {"Radio F1": "f1", "Bip": "bip"}
+AGENTS = {"Ingénieur + stratège (conseillé)": "deux", "Ingénieur seul": "ingenieur_seul"}
 NIVEAUX_VEILLE = {"Arrêt": "arret", "Éco": "eco", "Normale": "normal", "Intense": "intense"}
 VITESSES = ["-10%", "+0%", "+10%", "+20%", "+30%"]
 PAR_DEFAUT = "Par défaut de Windows"
+APPAREIL_AUTO = "Détection automatique (n'importe quel appareil)"
 URL_CLES = "https://platform.claude.com/settings/keys"
 QUESTION_TEST = "Combien de tours je peux encore faire avec mon essence ?"
 
@@ -137,6 +138,20 @@ Bon à savoir
 - Les questions comptent dans les limites d'utilisation de ton abonnement. Avec Haiku, une question de course en consomme très peu.
 - L'offre gratuite de Claude ne comprend pas Claude Code : il faut Pro ou plus. Sinon, choisis « Clé API » (facturée à l'usage, environ 0,05 centime par question avec Haiku).
 - Si tu as aussi une variable ANTHROPIC_API_KEY sur ton PC, Claude Code peut l'utiliser à la place de l'abonnement : la pastille te le signale en orange."""
+
+AIDE_CHATGPT = """Ton abonnement ChatGPT (Plus, Pro...) peut répondre à la radio, en passant par Codex, le programme officiel d'OpenAI.
+
+1. Clique sur « Installer Codex » : une fenêtre bleue installe Node.js si besoin, puis Codex (quelques minutes). Ferme-la quand elle dit « Terminé ».
+2. Clique sur « Se connecter » : choisis « Sign in with ChatGPT » et connecte-toi dans ton navigateur.
+3. La pastille devient verte toute seule (ou clique sur « Vérifier »). « Question test » pose une vraie question.
+
+Pourquoi passer par Codex ?
+OpenAI permet d'utiliser Codex, connecté à ton compte ChatGPT, dans tes propres scripts (commande « codex exec »). L'application lui pose simplement les questions de course : elle ne voit jamais ton mot de passe ni tes identifiants.
+
+Bon à savoir
+- Les questions comptent dans les limites d'utilisation de ton abonnement ChatGPT.
+- Codex donne sa réponse d'un bloc : compte quelques secondes de plus qu'avec Claude Code.
+- Pas d'abonnement ChatGPT ? Choisis « Clé API » (facturée à l'usage par OpenAI)."""
 
 
 def inverse(dico, valeur, defaut):
@@ -169,8 +184,8 @@ class Carte(ctk.CTkFrame):
         self.grid_columnconfigure(1, weight=1)
         self.pastille = Pastille(self, 16)
         self.pastille.grid(row=0, column=0, rowspan=2, padx=(14, 8), pady=14, sticky="n")
-        ctk.CTkLabel(self, text=titre, font=ctk.CTkFont(size=16, weight="bold"), anchor="w").grid(
-            row=0, column=1, sticky="w", padx=4, pady=(10, 0))
+        self.titre = ctk.CTkLabel(self, text=titre, font=ctk.CTkFont(size=16, weight="bold"), anchor="w")
+        self.titre.grid(row=0, column=1, sticky="w", padx=4, pady=(10, 0))
         self.etat = ctk.CTkLabel(self, text="Pas encore vérifié", anchor="w", justify="left", wraplength=560)
         self.etat.grid(row=1, column=1, sticky="w", padx=4)
         self.aide_label = ctk.CTkLabel(self, text=aide, anchor="w", justify="left", wraplength=560,
@@ -436,65 +451,181 @@ class Application(ctk.CTk):
                 self._auto_lance = True  # une seule fois par ouverture de l'application
                 self.after(500, self.basculer_radio)
 
-    # ================================================================== 1. Claude
+    # ================================================================== 1. cerveau (l'IA choisie)
     def creer_claude(self, parent):
-        c = self.carte_claude = self.carte("claude", parent, "1. Cerveau : Claude")
-        mode = self.cfg["cerveau"]["mode"]
-        self.choix_mode = ctk.CTkSegmentedButton(c.zone, values=list(MODES_CERVEAU), command=self.changer_mode)
-        self.choix_mode.set(inverse(MODES_CERVEAU, mode, list(MODES_CERVEAU)[0]))
-        self.choix_mode.pack(side="left", padx=(0, 6))
+        from ingenieur.fournisseurs import FOURNISSEURS, ORDRE
+        self.noms_ia = {FOURNISSEURS[f]["nom"]: f for f in ORDRE}
+        c = self.carte_claude = self.carte("claude", parent, "1. Cerveau : l'IA de ton choix")
+        ctk.CTkLabel(c.zone, text="IA", text_color=TEXTE_2).pack(side="left", padx=(0, 6))
+        self.choix_ia = c.menu(list(self.noms_ia), self.changer_ia, largeur=210,
+                               valeur=inverse(self.noms_ia, self.fournisseur(), list(self.noms_ia)[0]))
+        self.choix_mode = ctk.CTkSegmentedButton(c.zone, values=["Mon abonnement", "Clé API"],
+                                                 command=self.changer_mode)
+        self.texte_sans_abonnement = ctk.CTkLabel(c.zone, text="Clé API seulement", text_color=TEXTE_2)
 
         self.lignes_mode = {"abonnement": c.ligne(), "api": c.ligne()}
         l = self.lignes_mode["abonnement"]
-        self.bouton_installer = c.bouton("Installer Claude Code", self.installer_claude, ligne=l)
+        self.bouton_installer = c.bouton("Installer", self.installer_claude, ligne=l)
         c.bouton("Se connecter", self.connecter_claude, ligne=l)
         c.bouton("Vérifier", self.verifier_claude, ligne=l, secondaire=True, width=80)
         self.bouton_test_claude = c.bouton("Question test", self.tester_claude, ligne=l, secondaire=True, width=110)
-        c.bouton("Comment ça marche ?", lambda: self.fenetre_texte("Utiliser ton abonnement Claude", AIDE_ABONNEMENT),
-                 ligne=l, secondaire=True)
+        c.bouton("Comment ça marche ?", self.aide_abonnement, ligne=l, secondaire=True)
         l = self.lignes_mode["api"]
         c.bouton("Entrer ma clé", self.entrer_cle, ligne=l, width=110)
-        c.bouton("Créer une clé", lambda: webbrowser.open(URL_CLES), ligne=l, secondaire=True, width=110)
+        c.bouton("Créer une clé", self.ouvrir_page_cle, ligne=l, secondaire=True, width=110)
         c.bouton("Vérifier", self.verifier_claude, ligne=l, secondaire=True, width=80)
         c.bouton("Question test", self.tester_claude, ligne=l, secondaire=True, width=110)
+
+        self.ligne_modele = c.ligne()
+        ctk.CTkLabel(self.ligne_modele, text="Modèle", text_color=TEXTE_2).pack(side="left", padx=(0, 6))
+        self.choix_modele = c.menu([""], self.changer_modele, ligne=self.ligne_modele, largeur=300)
+        self.bouton_actualiser = c.bouton("Actualiser la liste", self.actualiser_modeles, ligne=self.ligne_modele,
+                                          secondaire=True)
         self.afficher_mode()
 
+    def fournisseur(self):
+        from ingenieur.fournisseurs import fournisseur_choisi
+        return fournisseur_choisi(self.cfg)
+
     def mode(self):
-        return self.cfg["cerveau"]["mode"]
+        from ingenieur.fournisseurs import mode_choisi
+        return mode_choisi(self.cfg)
+
+    def nom_ia(self):
+        from ingenieur.fournisseurs import nom_court
+        return nom_court(self.cfg)
+
+    def modeles_proposes(self):
+        """{libellé: identifiant} pour le menu « Modèle », selon l'IA et le mode."""
+        from ingenieur.fournisseurs import FOURNISSEURS
+        f = self.fournisseur()
+        if f == "claude":
+            return dict(MODELES_CLAUDE)
+        choix = {}
+        if f == "openai" and self.mode() == "abonnement":
+            choix["Par défaut de Codex (conseillé)"] = ""
+        choix.update({libelle: m for m, (libelle, *_prix) in FOURNISSEURS[f].get("modeles", {}).items()})
+        for m in self.cfg.get("cerveau", f"liste_{f}", fallback="").split(","):
+            if m.strip() and m.strip() not in choix.values():
+                choix[m.strip()] = m.strip()
+        return choix
+
+    def cle_modele(self):
+        f = self.fournisseur()
+        if f == "claude":
+            return "modele"
+        return "modele_codex" if (f == "openai" and self.mode() == "abonnement") else f"modele_{f}"
 
     def afficher_mode(self):
-        for nom, ligne in self.lignes_mode.items():
+        from ingenieur.fournisseurs import FOURNISSEURS, modele
+        f = self.fournisseur()
+        infos = FOURNISSEURS[f]
+        nom = self.nom_ia()
+        self.carte_claude.titre.configure(text=f"1. Cerveau : {nom}")
+        if infos["abonnement"]:
+            self.texte_sans_abonnement.pack_forget()
+            self.choix_mode.pack(side="left", padx=(6, 6))
+            self.choix_mode.set("Mon abonnement" if self.mode() == "abonnement" else "Clé API")
+        else:
+            self.choix_mode.pack_forget()
+            self.texte_sans_abonnement.pack(side="left", padx=(6, 6))
+        for ligne in list(self.lignes_mode.values()) + [self.ligne_modele]:
             ligne.pack_forget()
         self.lignes_mode[self.mode()].pack(fill="x", pady=2)
-        if self.mode() == "abonnement":
-            self.carte_claude.aide("Réponses avec ton abonnement Claude (Pro ou plus), via Claude Code, le programme "
-                                   "officiel d'Anthropic. Rien à payer en plus.")
+        self.ligne_modele.pack(fill="x", pady=2)
+        programme = infos["abonnement"]
+        self.bouton_installer.configure(text=f"Installer {programme}" if programme else "Installer")
+        if f == "claude" or self.mode() == "abonnement":
+            self.bouton_actualiser.pack_forget()
         else:
+            self.bouton_actualiser.pack(side="left", padx=(0, 6))
+        choix = self.modeles_proposes()
+        actuel = modele(self.cfg, f) if (f == "claude" or self.mode() == "api") else \
+            self.cfg.get("cerveau", self.cle_modele(), fallback="")
+        self.choix_modele.configure(values=list(choix))
+        self.choix_modele.set(inverse(choix, actuel, list(choix)[0]))
+        if self.mode() == "abonnement":
+            aides = {
+                "claude": "Réponses avec ton abonnement Claude (Pro ou plus), via Claude Code, le programme officiel "
+                          "d'Anthropic. Rien à payer en plus.",
+                "openai": "Réponses avec ton abonnement ChatGPT (Plus ou plus), via Codex, le programme officiel "
+                          "d'OpenAI. Rien à payer en plus, mais un peu plus lent que Claude Code.",
+            }
+            self.carte_claude.aide(aides.get(f, ""))
+        elif f == "claude":
             self.carte_claude.aide("Clé API Claude, facturée à l'usage : environ 0,05 centime par question avec Haiku.")
+        else:
+            raison = infos.get("raison_sans_abonnement", "")
+            self.carte_claude.aide((raison + " " if raison else "")
+                                   + f"Clé API {nom} : {infos.get('tarif', 'facturée à l’usage, quelques centimes par course')}.")
 
-    def changer_mode(self, valeur):
-        self.modifier("cerveau", "mode", MODES_CERVEAU[valeur])
+    def changer_ia(self, libelle):
+        self.modifier("cerveau", "fournisseur", self.noms_ia[libelle])
         self.afficher_mode()
         self.verifier_claude()
 
+    def changer_mode(self, valeur):
+        f = self.fournisseur()
+        self.modifier("cerveau", "mode" if f == "claude" else f"mode_{f}",
+                      "abonnement" if valeur == "Mon abonnement" else "api")
+        self.afficher_mode()
+        self.verifier_claude()
+
+    def changer_modele(self, libelle):
+        self.modifier("cerveau", self.cle_modele(), self.modeles_proposes().get(libelle, libelle))
+        self.verifier_claude()
+
+    def actualiser_modeles(self):
+        from ingenieur.fournisseurs import cle, lister_modeles
+        f = self.fournisseur()
+        k = cle(self.cfg, f)
+        self.carte_claude.afficher("gris", "Lecture des modèles disponibles avec ta clé...")
+
+        def fin(r):
+            if isinstance(r, Exception):
+                self.carte_claude.afficher("rouge", str(r))
+                return
+            self.modifier("cerveau", f"liste_{f}", ",".join(r))
+            self.afficher_mode()
+            self.carte_claude.afficher("vert", f"{len(r)} modèles trouvés : choisis-en un dans la liste.")
+
+        self.tache("modeles", lambda: lister_modeles(f, k), fin)
+
+    def aide_abonnement(self):
+        if self.fournisseur() == "openai":
+            self.fenetre_texte("Utiliser ton abonnement ChatGPT", AIDE_CHATGPT)
+        else:
+            self.fenetre_texte("Utiliser ton abonnement Claude", AIDE_ABONNEMENT)
+
+    def ouvrir_page_cle(self):
+        from ingenieur.fournisseurs import FOURNISSEURS
+        webbrowser.open(FOURNISSEURS[self.fournisseur()]["page_cle"])
+
+    def _module_abonnement(self):
+        if self.fournisseur() == "openai":
+            from ingenieur import codex_cli as module
+            return module, module.trouver_codex, module.installer_codex, module.connecter_codex, "Codex"
+        from ingenieur import claude_code as module
+        return module, module.trouver_claude, module.installer_claude_code, module.connecter_claude_code, "Claude Code"
+
     def installer_claude(self):
-        from ingenieur import claude_code
+        _, _, installer, _, nom = self._module_abonnement()
         try:
-            claude_code.installer_claude_code()
+            installer()
         except Exception as err:
             self.carte_claude.afficher("rouge", f"Impossible d'ouvrir l'installation : {err}")
             return
-        self.carte_claude.afficher("gris", "Installation dans la fenêtre bleue... Quand elle dit « Terminé », "
-                                           "ferme-la et clique sur « Se connecter ».")
+        self.carte_claude.afficher("gris", f"Installation de {nom} dans la fenêtre bleue... Quand elle dit "
+                                           "« Terminé », ferme-la et clique sur « Se connecter ».")
         self.suivre_claude()
 
     def connecter_claude(self):
-        from ingenieur import claude_code
-        if not claude_code.trouver_claude():
-            self.carte_claude.afficher("rouge", "Installe d'abord Claude Code (bouton « Installer Claude Code »).")
+        _, trouver, _, connecter, nom = self._module_abonnement()
+        if not trouver():
+            self.carte_claude.afficher("rouge", f"Installe d'abord {nom} (bouton « Installer {nom} »).")
             return
         try:
-            claude_code.connecter_claude_code()
+            connecter()
         except Exception as err:
             self.carte_claude.afficher("rouge", f"Impossible d'ouvrir la connexion : {err}")
             return
@@ -511,50 +642,63 @@ class Application(ctk.CTk):
             return
         if self.carte_claude.couleur == "vert":
             return
-        from ingenieur import claude_code
-        modele = self.cfg["cerveau"]["modele"]
+        module = self._module_abonnement()[0]
+        modele = self.cfg.get("cerveau", self.cle_modele(), fallback="")
 
         def suivi():
-            r = claude_code.etat_connexion()
-            return claude_code.verifier_complet(modele) if r[0] != "rouge" else r
+            r = module.etat_connexion()
+            return module.verifier_complet(modele) if r[0] != "rouge" else r
 
         self.tache("claude_suivi", suivi,
                    lambda r: self.carte_claude.afficher(*r) if isinstance(r, tuple) and r[0] == "vert" else None)
         self.after(4000, self._suivi_claude)
 
     def entrer_cle(self):
-        dialogue = ctk.CTkInputDialog(title="Clé API Claude",
-                                      text="Colle ta clé API (elle commence par sk-ant-).\n"
+        from ingenieur.fournisseurs import FOURNISSEURS
+        f = self.fournisseur()
+        prefixe = FOURNISSEURS[f].get("prefixe", "")
+        dialogue = ctk.CTkInputDialog(title=f"Clé API {self.nom_ia()}",
+                                      text=f"Colle ta clé API {self.nom_ia()}"
+                                           + (f" (elle commence par {prefixe})" if prefixe else "") + ".\n"
                                            "Elle reste sur ce PC, dans tes réglages Windows.")
         cle = (dialogue.get_input() or "").strip()
         if cle:
-            self.modifier("cerveau", "cle_api", cle)
+            self.modifier("cerveau", "cle_api" if f == "claude" else f"cle_{f}", cle)
             self.verifier_claude()
 
     def verifier_claude(self):
+        from ingenieur.fournisseurs import cle, modele, verifier_cle
         self.carte_claude.afficher("gris", "Vérification...")
+        f, cfg = self.fournisseur(), self.cfg
         if self.mode() == "abonnement":
-            from ingenieur import claude_code
-            modele = self.cfg["cerveau"]["modele"]
-            fonction = lambda: claude_code.verifier_complet(modele)  # noqa: E731
+            module = self._module_abonnement()[0]
+            m = cfg.get("cerveau", self.cle_modele(), fallback="")
+            fonction = lambda: module.verifier_complet(m)  # noqa: E731
+        elif f == "claude":
+            k, m = cle(cfg, f), modele(cfg, f)
+            fonction = lambda: diagnostic.verifier_claude(k, m)  # noqa: E731
         else:
-            cle, modele = self.cfg["cerveau"]["cle_api"], self.cfg["cerveau"]["modele"]
-            fonction = lambda: diagnostic.verifier_claude(cle, modele)  # noqa: E731
+            k, m = cle(cfg, f), modele(cfg, f)
+            fonction = lambda: verifier_cle(f, k, m)  # noqa: E731
 
         def fin(r):
+            if f != self.fournisseur():
+                return  # l'IA a changé entre-temps
             if isinstance(r, tuple):
                 self.carte_claude.afficher(*r)
                 if self.mode() == "abonnement":
-                    self.bouton_installer.configure(text="Réinstaller" if "pas installé" not in r[1] else "Installer Claude Code")
+                    nom = self._module_abonnement()[4]
+                    self.bouton_installer.configure(text="Réinstaller" if "pas installé" not in r[1] else f"Installer {nom}")
             else:
                 self.carte_claude.afficher("rouge", str(r))
 
         self.tache("claude", fonction, fin)
 
     def tester_claude(self):
-        """Pose une vraie question sur une fausse course, pour vérifier que Claude répond."""
+        """Pose une vraie question sur une fausse course, pour vérifier que l'IA répond."""
         self.carte_claude.afficher("gris", f"Question test : « {QUESTION_TEST} »...")
         cfg = config.charger()
+        nom = self.nom_ia()
 
         def test():
             from ingenieur.contexte import construire_contexte
@@ -577,7 +721,7 @@ class Application(ctk.CTk):
                 self.carte_claude.afficher("rouge", f"Pas de réponse : {message_erreur(r)}")
             else:
                 reponse, duree = r
-                self.carte_claude.afficher("vert", f"Claude répond ({duree:.1f} s) : « {reponse} »")
+                self.carte_claude.afficher("vert", f"{nom} répond ({duree:.1f} s) : « {reponse} »")
 
         self.tache("test_claude", test, fin)
 
@@ -785,7 +929,7 @@ class Application(ctk.CTk):
         return m
 
     def creer_reglages(self, page):
-        from ingenieur.voix import VOIX_FR, VOIX_PIPER, VOIX_SUPERTONIC
+        from ingenieur.voix import VOIX_FR, VOIX_PIPER, VOIX_SUPERTONIC, effet_strategie_auto
         v = self.cfg["voix"]
 
         # ---------------------------------------------------------- ingénieur
@@ -807,9 +951,6 @@ class Application(ctk.CTk):
         self.menu_reglage(z, ANNONCES, "annonces", "niveau", "importantes")
         z = self.reglage(s, "Pressions des pneus en")
         self.menu_reglage(z, PRESSIONS, "ingenieur", "pression", "kPa", largeur=110)
-        z = self.reglage(s, "Modèle Claude", "Haiku répond le plus vite : idéal en course.")
-        self.choix_modele = self.menu_reglage(z, MODELES_CLAUDE, "cerveau", "modele", "claude-haiku-5-5", largeur=300,
-                                              apres=self.verifier_claude)
         try:
             from ingenieur import veille
         except ImportError:
@@ -883,6 +1024,31 @@ class Application(ctk.CTk):
         self.choix_son_radio.pack(side="left", padx=(0, 12))
         ctk.CTkButton(z, text="Écouter un essai", command=self.tester_voix, height=30, width=60).pack(side="left")
 
+        # ---------------------------------------------------------- équipe : ingénieur + stratège
+        s = self.section(page, "Ton équipe à la radio", "Deux agents IA, chacun avec sa voix : l'INGÉNIEUR (pilotage, "
+                                                        "voiture, incidents) et le STRATÈGE (carburant, arrêts, pneus, "
+                                                        "météo, rivaux). Ta question va automatiquement au bon.")
+        z = self.reglage(s, "Agents")
+        self.menu_reglage(z, AGENTS, "agents", "mode", "deux", largeur=300)
+        z = self.reglage(s, "Voix du stratège", "Choisis un timbre bien différent de celui de l'ingénieur.")
+        self.choix_voix_strategie = self.menu_reglage(z, VOIX_FR, "voix", "voix_strategie",
+                                                      "fr-FR-VivienneMultilingualNeural", largeur=300)
+        ctk.CTkButton(z, text="Écouter le stratège", command=lambda: self.tester_voix("strategie"), height=30,
+                      width=60, **SECONDAIRE).pack(side="left")
+        z = self.reglage(s, "Hors ligne", "Voix du stratège quand Internet lâche (Supertonic, puis Piper).")
+        self.menu_reglage(z, VOIX_SUPERTONIC, "voix", "voix_super_strategie", "F1", largeur=110)
+        self.menu_reglage(z, VOIX_PIPER, "voix", "voix_piper_strategie", "fr_FR-tom-medium", largeur=130)
+        z = self.reglage(s, "Effet radio du stratège", "Un peu plus propre que l'ingénieur par défaut : il parle "
+                                                       "depuis le muret des stands.")
+        self.curseur_effet_strategie = ctk.CTkSlider(z, from_=0, to=100, number_of_steps=20, width=240,
+                                                     command=self.changer_effet_strategie)
+        self.texte_effet_strategie = ctk.CTkLabel(z, text="", width=150, anchor="w")
+        valeur = v.get("effet_strategie", "") or str(effet_strategie_auto(v["effet_radio"]))
+        self.curseur_effet_strategie.set(float(valeur))
+        self.curseur_effet_strategie.pack(side="left", padx=(0, 8))
+        self.texte_effet_strategie.pack(side="left")
+        self.changer_effet_strategie(float(valeur), enregistrer=False)
+
         # ---------------------------------------------------------- radio
         s = self.section(page, "Radio et volant")
         z = self.reglage(s, "Bouton du volant", "« Appuyer / rappuyer » : pratique si ton bouton est difficile à "
@@ -910,6 +1076,17 @@ class Application(ctk.CTk):
                       **SECONDAIRE).pack(side="left", padx=(0, 6))
         ctk.CTkButton(z, text="Journal technique", command=self.ouvrir_journal_technique, height=30, width=60,
                       **SECONDAIRE).pack(side="left")
+
+    def changer_effet_strategie(self, valeur, enregistrer=True):
+        valeur = int(round(float(valeur)))
+        self.texte_effet_strategie.configure(text=f"{valeur} %")
+        voix = getattr(self.radio, "voix_strategie", None) if self.radio else None
+        if voix is not None:
+            voix.effet_radio = float(valeur)
+        if enregistrer:
+            if getattr(self, "_effet_strat_attente", None):
+                self.after_cancel(self._effet_strat_attente)
+            self._effet_strat_attente = self.after(400, lambda: self.modifier("voix", "effet_strategie", valeur))
 
     def changer_taille(self, libelle):
         ctk.set_widget_scaling(TAILLES[libelle])
@@ -991,32 +1168,40 @@ class Application(ctk.CTk):
 
     def telecharger_piper(self):
         from ingenieur.voix import telecharger_piper
-        nom = self.cfg["voix"]["voix_piper"]
+        noms = {self.cfg["voix"]["voix_piper"], self.cfg["voix"].get("voix_piper_strategie", "") or "fr_FR-tom-medium"}
 
         def progression(fraction):
-            self.dans_ui(self.carte_voix.afficher, "gris", f"Téléchargement de la voix Piper... {fraction:.0%}")
+            self.dans_ui(self.carte_voix.afficher, "gris", f"Téléchargement des voix Piper... {fraction:.0%}")
 
-        self._telecharger_voix("piper", self.bouton_piper, "la voix Piper",
-                               lambda: telecharger_piper(nom, progression))
+        def tout():
+            for nom in sorted(noms):  # la voix de l'ingénieur et celle du stratège
+                telecharger_piper(nom, progression)
+
+        self._telecharger_voix("piper", self.bouton_piper, "les voix Piper", tout)
 
     def telecharger_super(self):
         from ingenieur.voix import telecharger_supertonic
         self._telecharger_voix("supertonic", self.bouton_super, "la voix Supertonic (400 Mo, quelques minutes)",
                                telecharger_supertonic)
 
-    def tester_voix(self):
+    def tester_voix(self, agent="ingenieur"):
         if self.radio:
             return
         self.bouton_test_voix.configure(state="disabled")
         self.carte_voix.afficher("gris", "Test en cours...")
         v = dict(self.cfg["voix"])
         v["effet_radio"] = str(int(self.curseur_effet.get()))
+        if hasattr(self, "curseur_effet_strategie"):
+            v["effet_strategie"] = str(int(self.curseur_effet_strategie.get()))
+        phrase = ("Radio check. Les pneus sont en température, on rentre dans deux tours. Tu m'entends bien ?"
+                  if agent == "ingenieur" else
+                  "Ici la stratégie. On vise un arrêt au tour 14, carburant et pneus. Je surveille la pluie.")
 
         def test():
             from ingenieur.voix import Voix
-            voix = Voix.depuis_config(v)
+            voix = Voix.depuis_config(v, agent)
             voix.bip(aigu=True)
-            voix.dire("Radio check. Les pneus sont en température, on rentre dans deux tours. Tu m'entends bien ?")
+            voix.dire(phrase)
             voix.bip(aigu=False)
             return voix.dernier_moteur
 
@@ -1036,47 +1221,124 @@ class Application(ctk.CTk):
 
     # ================================================================== 6. volant
     def creer_volant(self, parent):
+        from ingenieur.manettes import MARQUES
         c = self.carte_volant = self.carte("volant", parent, "6. Bouton « ouvrir la radio » du volant",
-                                           "Garde-le appuyé pour parler, relâche pour envoyer. Appuyer pendant que "
-                                           "l'ingénieur parle lui coupe la parole.")
+                                           "Toutes les marques : Moza, Fanatec, Logitech, Thrustmaster, Simucube, "
+                                           "Simagic... Garde le bouton appuyé pour parler, relâche pour envoyer.")
         self.bouton_lier = c.bouton("Lier un bouton", self.lier_bouton)
         c.bouton("Effacer", self.effacer_bouton, secondaire=True, width=80)
         self.temoin = ctk.CTkLabel(c.zone, text="relâché", text_color=COULEURS["gris"], width=90,
                                    font=ctk.CTkFont(weight="bold"))
         self.temoin.pack(side="left", padx=8)
+        l = c.ligne()
+        ctk.CTkLabel(l, text="Stratège", text_color=TEXTE_2).pack(side="left", padx=(0, 6))
+        self.bouton_lier_strat = c.bouton("Lier un 2e bouton", lambda: self.lier_bouton("strategie"), ligne=l,
+                                          secondaire=True)
+        c.bouton("Effacer", self.effacer_bouton_strategie, ligne=l, secondaire=True, width=80)
+        self.texte_bouton_strat = ctk.CTkLabel(l, text="", text_color=TEXTE_2)
+        self.texte_bouton_strat.pack(side="left", padx=6)
+        l = c.ligne()
+        ctk.CTkLabel(l, text="Appareil", text_color=TEXTE_2).pack(side="left", padx=(0, 6))
+        self.choix_appareil = c.menu([APPAREIL_AUTO], self.changer_appareil, ligne=l, largeur=380, valeur=APPAREIL_AUTO)
+        self._libelles_appareils = {APPAREIL_AUTO: ""}
+        # Si Windows ne voit aucun volant : choisir sa marque pour savoir quel logiciel installer.
+        self.ligne_marque = c.ligne()
+        ctk.CTkLabel(self.ligne_marque, text="Ta marque", text_color=TEXTE_2).pack(side="left", padx=(0, 6))
+        self.marques = {f[0]: f for f in MARQUES if f[3] != "aucun"}
+        self.choix_marque = c.menu(["Choisis ta marque..."] + list(self.marques), self.changer_marque,
+                                   ligne=self.ligne_marque, largeur=200,
+                                   valeur=self.cfg.get("volant", "marque", fallback="") or "Choisis ta marque...")
+        self.bouton_logiciel = c.bouton("Télécharger le logiciel", self.ouvrir_logiciel_volant, ligne=self.ligne_marque,
+                                        secondaire=True)
         self.afficher_bouton()
 
+    def maj_appareils(self):
+        """Remplit le menu « Appareil » avec ce qui est branché (marque reconnue automatiquement)."""
+        appareils = self.manettes.appareils()
+        libelles = {APPAREIL_AUTO: ""}
+        for a in appareils:
+            libelles[f"{a['marque']} · {a['nom']} ({a['genre']})"] = a["nom"]
+        choisi = self.cfg.get("volant", "appareil", fallback="")
+        if choisi and choisi not in libelles.values():
+            libelles[f"{choisi} (débranché)"] = choisi
+        if libelles != self._libelles_appareils:
+            self._libelles_appareils = libelles
+            self.choix_appareil.configure(values=list(libelles))
+            self.choix_appareil.set(inverse(libelles, choisi, APPAREIL_AUTO))
+        if appareils:
+            self.ligne_marque.pack_forget()
+        else:
+            self.ligne_marque.pack(fill="x", pady=2)
+        return appareils
+
+    def changer_appareil(self, libelle):
+        self.modifier("volant", "appareil", self._libelles_appareils.get(libelle, ""))
+        self.afficher_bouton()
+
+    def changer_marque(self, libelle):
+        if libelle in self.marques:
+            self.modifier("volant", "marque", libelle)
+            self.afficher_bouton()
+
+    def ouvrir_logiciel_volant(self):
+        fiche = self.marques.get(self.cfg.get("volant", "marque", fallback=""))
+        if fiche and fiche[4]:
+            webbrowser.open(fiche[4])
+
     def afficher_bouton(self):
+        appareils = self.maj_appareils()
+        bs = self.cfg.getint("radio", "bouton_strategie", fallback=-1)
+        self.texte_bouton_strat.configure(
+            text=f"{self.cfg.get('radio', 'manette_strategie', fallback='')}, bouton {bs + 1}" if bs >= 0 else
+            "aucun : ta question va automatiquement au bon agent")
         b = self.cfg.getint("volant", "bouton")
         nom = self.cfg["volant"]["manette"]
-        if b < 0:
-            vues = self.manettes.manettes()
-            self.carte_volant.afficher("orange", "Aucun bouton lié (la barre d'espace marche quand même). "
-                                       + (f"Manettes vues : {', '.join(vues)}" if vues else "Aucune manette vue : volant branché ?"))
-        elif nom in self.manettes.manettes():
-            self.carte_volant.afficher("vert", f"{nom}, bouton {b + 1}")
+        noms = [a["nom"] for a in appareils]
+        volants = [a for a in appareils if a["genre"] == "volant"]
+        if not appareils:
+            fiche = self.marques.get(self.cfg.get("volant", "marque", fallback=""))
+            conseil = (f"Installe {fiche[3]}, branche le volant, puis rouvre l'application." if fiche else
+                       "Choisis ta marque ci-dessous pour savoir quel logiciel installer.")
+            self.carte_volant.afficher("orange", "Aucun volant vu par Windows (la barre d'espace marche quand même). "
+                                       + conseil)
+        elif b < 0:
+            vu = volants[0] if volants else appareils[0]
+            self.carte_volant.afficher("orange", f"{vu['marque']} détecté ({vu['nom']}). Clique sur « Lier un bouton » "
+                                       "et appuie sur le bouton qui ouvrira la radio.")
+        elif nom in noms:
+            m = next(a["marque"] for a in appareils if a["nom"] == nom)
+            self.carte_volant.afficher("vert", f"{m} · {nom}, bouton {b + 1}")
         else:
             self.carte_volant.afficher("rouge", f"{nom} (bouton {b + 1}) n'est pas branché.")
 
-    def lier_bouton(self):
+    def lier_bouton(self, cible="ingenieur"):
         if self.manettes.erreur:
             self.carte_volant.afficher("rouge", f"Lecture des manettes impossible : {self.manettes.erreur}")
             return
-        self.carte_volant.afficher("gris", "Appuie maintenant sur le bouton du volant... (15 s)")
+        appareil = self.cfg.get("volant", "appareil", fallback="")
+        quoi = "du stratège" if cible == "strategie" else "qui ouvrira la radio"
+        self.carte_volant.afficher("gris", f"Appuie maintenant sur le bouton {quoi}"
+                                           f"{' (' + appareil + ')' if appareil else ''}... (15 s)")
         self.bouton_lier.configure(state="disabled")
+        self.bouton_lier_strat.configure(state="disabled")
         self._capture_en_cours = time.monotonic()
 
         def recu(nom, bouton):  # appelé depuis le fil des manettes
-            self.dans_ui(self._bouton_recu, nom, bouton)
+            self.dans_ui(self._bouton_recu, nom, bouton, cible)
 
-        self.manettes.capturer(recu)
+        self.manettes.capturer_sur(appareil or None, recu)
         self.after(15000, self._fin_capture, self._capture_en_cours)
 
-    def _bouton_recu(self, nom, bouton):
+    def _bouton_recu(self, nom, bouton, cible="ingenieur"):
         self._capture_en_cours = None
         self.bouton_lier.configure(state="normal")
-        self.modifier("volant", "manette", nom)
-        self.modifier("volant", "bouton", bouton)
+        self.bouton_lier_strat.configure(state="normal")
+        if cible == "strategie":
+            self.modifier("radio", "manette_strategie", nom)
+            self.modifier("radio", "bouton_strategie", bouton)
+        else:
+            self.modifier("volant", "manette", nom)
+            self.modifier("volant", "bouton", bouton)
         self.afficher_bouton()
         if self.radio:
             self.radio.cfg = self.cfg
@@ -1086,7 +1348,14 @@ class Application(ctk.CTk):
             self.manettes.annuler_capture()
             self._capture_en_cours = None
             self.bouton_lier.configure(state="normal")
+            self.bouton_lier_strat.configure(state="normal")
             self.afficher_bouton()
+
+    def effacer_bouton_strategie(self):
+        self.modifier("radio", "bouton_strategie", -1)
+        self.afficher_bouton()
+        if self.radio:
+            self.radio.cfg = self.cfg
 
     def effacer_bouton(self):
         self.modifier("volant", "bouton", -1)
@@ -1200,6 +1469,8 @@ class Application(ctk.CTk):
         self.journal.tag_config("pilote", foreground="#6aaee8")
         self.journal.tag_config("inge", foreground="#5cc994")
         self.journal.tag_config("annonce", foreground="#e3b25c")
+        self.journal.tag_config("strategie", foreground="#b79cf0")
+        self.journal.tag_config("annonce_strategie", foreground="#d6a8e8")
         self.journal.tag_config("erreur", foreground="#e07a72")
         self.journal.tag_config("info", foreground="#7f8b99")
         pied = ctk.CTkFrame(parent, fg_color="transparent")
@@ -1225,10 +1496,11 @@ class Application(ctk.CTk):
             self.compteur.configure(text=f"Questions cette session : {self.questions}  ·  dépensé : {cout:.3f} centime")
 
     def ecrire(self, texte, genre="info"):
-        prefixe = {"pilote": "Toi  > ", "inge": "Ingé > ", "annonce": "Ingé (annonce) > "}.get(genre, "")
+        prefixe = {"pilote": "Toi  > ", "inge": "Ingé > ", "annonce": "Ingé (annonce) > ", "strategie": "Stratège > ",
+                   "annonce_strategie": "Stratège (annonce) > "}.get(genre, "")
         self.journal.insert("end", f"{time.strftime('%H:%M:%S')}  {prefixe}{texte}\n", genre)
         self.journal.see("end")
-        if genre == "inge":
+        if genre in ("inge", "strategie"):
             self.questions += 1
             self.maj_compteur()
         if genre == "erreur" and "Se connecter" in texte:
@@ -1254,8 +1526,9 @@ class Application(ctk.CTk):
         self.cfg = config.charger()
         if self.cfg.getint("volant", "bouton") < 0:
             self.ecrire("Pas de bouton de volant lié : utilise « Maintenir pour parler » ou la barre d'espace.", "info")
-        if self.mode() == "abonnement" and self.carte_claude.couleur == "rouge":
-            self.ecrire("Attention : Claude Code n'est pas prêt (étape 1). La radio démarre, mais Claude ne pourra pas répondre.", "erreur")
+        if self.carte_claude.couleur == "rouge":
+            self.ecrire(f"Attention : {self.nom_ia()} n'est pas prêt (étape 1). La radio démarre, mais l'IA ne pourra "
+                        "pas répondre.", "erreur")
         self.radio = Radio(self.cfg, self.manettes,
                            journal=lambda t, g: self.dans_ui(self.ecrire, t, g),
                            niveau=self.recevoir_niveau,
@@ -1402,6 +1675,15 @@ def verifier_installation(chemin_rapport):
 
     etape("voix Microsoft + effet radio", chaine_son)
     etape("voie abonnement", lambda: __import__("ingenieur.claude_code", fromlist=["x"]).etat_connexion()[1])
+    etape("abonnement ChatGPT (Codex)", lambda: __import__("ingenieur.codex_cli", fromlist=["x"]).etat_connexion()[1])
+
+    def autres_ia():
+        from ingenieur import fournisseurs
+        import httpx
+        r = httpx.get(fournisseurs.FOURNISSEURS["openai"]["url"] + "/models", timeout=20)
+        return f"{len(fournisseurs.ORDRE)} IA ; API OpenAI joignable (réponse {r.status_code} sans clé)"
+
+    etape("autres IA (ChatGPT, Gemini...)", autres_ia)
     etape("reconnaissance vocale", lambda: repr(__import__("ingenieur.ecoute", fromlist=["x"]).Ecoute("tiny").transcrire(
         __import__("numpy").zeros(16000, dtype="float32"))))
     with open(chemin_rapport, "w", encoding="utf-8") as f:

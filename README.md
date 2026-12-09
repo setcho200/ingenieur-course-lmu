@@ -31,8 +31,9 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 ## Ce qu'il sait faire
 
 **🎙️ Une vraie radio d'équipe**
-- Push-to-talk sur **le bouton du volant de ton choix** (lu même quand le jeu est au premier plan),
-  ou la barre d'espace.
+- **L'IA de ton choix** : Claude, ChatGPT, Gemini, Mistral, Grok ou DeepSeek, avec les mêmes fonctions.
+- Push-to-talk sur **le bouton de ton volant, quelle que soit la marque** (reconnue automatiquement, lu même
+  quand le jeu est au premier plan), ou la barre d'espace.
 - Réponses **courtes et directes**, comme un ingénieur pro : virages et secteurs plutôt que kilomètres,
   pas de bavardage.
 - Comprend le **franglais du sim racing** : « lift and coast », « box box », « push », « undercut »,
@@ -71,7 +72,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 | **Jeu** | Le Mans Ultimate (Steam), avec l'option **Enable Plugins** activée (voir plus bas). |
 | **Micro et casque** | N'importe lesquels (casque gaming, micro USB...). |
 | **Volant** | Facultatif. N'importe quelle marque : tu lies le bouton de ton choix. Sans volant, la barre d'espace marche aussi. |
-| **Cerveau (IA)** | Un abonnement **Claude Pro** ou plus, **ou** une clé API Claude (quelques centimes par course). |
+| **Cerveau (IA)** | L'IA de ton choix : **Claude** ou **ChatGPT** avec ton abonnement, ou une clé API **Claude, ChatGPT, Gemini** (offre gratuite), **Mistral, Grok** ou **DeepSeek**. |
 | **Internet** | Conseillé (IA et voix les plus naturelles). |
 
 ---
@@ -95,12 +96,23 @@ Les nouveautés de chaque version sont sur la page **[Toutes les versions](https
 L'onglet **Préparer la session** vérifie tout à chaque ouverture
 (🟢 prêt, 🟠 presque, 🔴 problème, ⚪ pas encore vérifié). Un bouton à côté de chaque étape t'aide à la régler.
 
-1. **Cerveau (Claude)**
-   - **Avec ton abonnement Claude** (Pro ou plus) : clique sur **Installer Claude Code** (le programme
-     officiel d'Anthropic, environ une minute), puis sur **Se connecter** et connecte-toi dans ton navigateur.
-   - **Avec une clé API** : **Créer une clé** (console Claude, 5 $ de crédit suffisent pour des semaines),
-     puis **Entrer ma clé**.
-   - **Question test** vérifie que l'IA répond vraiment.
+1. **Cerveau : choisis ton IA** dans le menu déroulant, puis connecte-la.
+
+   | IA | Avec ton abonnement | Avec une clé API |
+   |---|---|---|
+   | **Claude** (Anthropic) | ✅ Pro ou plus, via **Claude Code** (programme officiel) | ✅ |
+   | **ChatGPT** (OpenAI) | ✅ Plus ou plus, via **Codex** (programme officiel) | ✅ |
+   | **Gemini** (Google) | ❌ Google ne l'autorise pas dans une autre appli | ✅ **gratuite** jusqu'à une limite (Google AI Studio) |
+   | **Mistral** (Le Chat) | ❌ | ✅ |
+   | **Grok** (xAI) | ❌ | ✅ |
+   | **DeepSeek** | ❌ | ✅ très bon marché |
+
+   - **Abonnement** : **Installer** (une fenêtre bleue installe le programme officiel), puis **Se connecter**
+     dans ton navigateur. La pastille passe au vert toute seule.
+   - **Clé API** : **Créer une clé** ouvre la bonne page chez le fournisseur, puis **Entrer ma clé**.
+     **Actualiser la liste** affiche tous les modèles auxquels ta clé donne accès.
+   - **Question test** vérifie que l'IA répond vraiment. Toutes les IA ont les mêmes fonctions : questions,
+     annonces, analyse continue, savoir LMU.
 2. **Télémétrie LMU** : dans le jeu, Réglages > Gameplay > **Enable Plugins** = ON, puis quitte et
    relance complètement le jeu. Pour essayer sans le jeu, choisis **Fausse course (test)**.
 3. **Reconnaissance vocale** : clique sur **Télécharger** une seule fois (environ 480 Mo).
@@ -136,8 +148,10 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
 | Élément | Prix |
 |---|---|
 | L'application, la reconnaissance vocale, les voix, la télémétrie | **Gratuit** |
-| Cerveau avec ton **abonnement Claude** (Pro ou plus) | **Inclus** dans ton abonnement (les questions comptent dans ses limites d'utilisation, très peu avec Haiku) |
+| Cerveau avec ton **abonnement Claude ou ChatGPT** | **Inclus** dans ton abonnement (les questions comptent dans ses limites d'utilisation) |
 | Cerveau avec une **clé API Claude** | Environ **0,03 à 0,05 centime par question** avec Haiku, soit à peu près **0,50 $ pour 1 000 questions** |
+| Cerveau avec une **clé API Gemini** | **Gratuit** jusqu'à la limite de Google AI Studio, puis à l'usage |
+| Autres clés API (ChatGPT, Mistral, Grok, DeepSeek) | À l'usage, du même ordre que Claude Haiku avec les modèles rapides conseillés |
 | Analyse continue (facultative) | De 0 à environ 150 000 jetons par heure selon le niveau choisi (l'estimation s'affiche dans Mes réglages) |
 
 Rien n'est facturé quand tu n'appuies pas sur le bouton, sauf si tu actives l'analyse continue.
@@ -147,18 +161,26 @@ L'application affiche le nombre de questions et, avec une clé API, ce que tu as
 
 ## Questions fréquentes et dépannage
 
-**C'est autorisé d'utiliser mon abonnement Claude ?**
-Oui, de cette façon. L'application n'utilise pas ta connexion claude.ai elle-même : elle lance
-**Claude Code**, le programme officiel d'Anthropic que tu connectes toi-même à ton abonnement,
+**C'est autorisé d'utiliser mon abonnement Claude ou ChatGPT ?**
+Oui, de cette façon. L'application n'utilise pas ta connexion elle-même : elle lance le programme
+officiel (**Claude Code** d'Anthropic, ou **Codex** d'OpenAI) que tu connectes toi-même à ton abonnement,
 et lui pose les questions de course. Elle ne voit jamais ton mot de passe ni tes identifiants.
+Pour Gemini, Google interdit ce fonctionnement avec les offres grand public : l'application passe donc
+par une clé API (gratuite jusqu'à une certaine limite).
+
+**Quelle IA choisir ?**
+Pour la radio, la rapidité compte le plus. Claude Haiku via Claude Code ou en clé API est le plus rapide
+et le mieux testé. ChatGPT via Codex répond d'un bloc, donc quelques secondes plus tard. Gemini en clé API
+est un bon choix gratuit.
 
 **Il faut une grosse carte graphique ?**
 Non. La reconnaissance vocale tourne sur le processeur, et l'IA tourne dans le cloud. LMU garde
 toute ta carte graphique.
 
-**Ça marche avec mon volant (Fanatec, Logitech, Thrustmaster, Simucube, Moza...) ?**
-Oui : tout volant ou boîtier de boutons vu par Windows comme une manette fonctionne. Clique sur
-**Lier un bouton** et appuie sur le bouton de ton choix.
+**Ça marche avec mon volant (Fanatec, Logitech, Thrustmaster, Simucube, Moza, Simagic...) ?**
+Oui : tout volant ou boîtier de boutons vu par Windows fonctionne. La marque est reconnue
+automatiquement ; tu peux aussi choisir l'appareil dans le menu (utile avec plusieurs boîtiers). Si
+Windows ne voit rien, choisis ta marque : l'application t'indique le logiciel du fabricant à installer.
 
 | Problème | Solution |
 |---|---|
@@ -186,7 +208,7 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
 - Tes réglages et ta clé API restent **sur ton PC**, dans `%APPDATA%\IngenieurCourseIA\config.ini`.
   Ne partage jamais ce fichier.
 - Ta voix est transcrite **sur ton PC** : aucun enregistrement n'est envoyé sur Internet.
-- Seuls le texte de ta question et un résumé de la télémétrie partent vers l'IA (Claude).
+- Seuls le texte de ta question et un résumé de la télémétrie partent vers l'IA que tu as choisie.
 - L'historique de tes tours est enregistré dans `%APPDATA%\IngenieurCourseIA\historique` pour les analyses.
 
 ---
@@ -205,7 +227,7 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
 
 ```
 Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétrie LMU ─► Voix + effet radio ─► Casque
- (pygame-ce) (sounddevice) (faster-whisper, sur le PC) (Claude Code ou API)  (edge-tts, Supertonic, Piper)
+ (pygame-ce) (sounddevice) (faster-whisper, sur le PC) (Claude, ChatGPT, Gemini...)  (edge-tts, Supertonic, Piper)
 ```
 
 | Dossier / fichier | Rôle |
