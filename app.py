@@ -107,6 +107,7 @@ MOTEURS_VOIX = {
     "Windows (secours)": "windows",
 }
 SONS_RADIO = {"Radio F1": "f1", "Bip": "bip"}
+AGENTS = {"Ingénieur + stratège (conseillé)": "deux", "Ingénieur seul": "ingenieur_seul"}
 NIVEAUX_VEILLE = {"Arrêt": "arret", "Éco": "eco", "Normale": "normal", "Intense": "intense"}
 VITESSES = ["-10%", "+0%", "+10%", "+20%", "+30%"]
 PAR_DEFAUT = "Par défaut de Windows"
@@ -928,7 +929,7 @@ class Application(ctk.CTk):
         return m
 
     def creer_reglages(self, page):
-        from ingenieur.voix import VOIX_FR, VOIX_PIPER, VOIX_SUPERTONIC
+        from ingenieur.voix import VOIX_FR, VOIX_PIPER, VOIX_SUPERTONIC, effet_strategie_auto
         v = self.cfg["voix"]
 
         # ---------------------------------------------------------- ingénieur
@@ -1023,6 +1024,31 @@ class Application(ctk.CTk):
         self.choix_son_radio.pack(side="left", padx=(0, 12))
         ctk.CTkButton(z, text="Écouter un essai", command=self.tester_voix, height=30, width=60).pack(side="left")
 
+        # ---------------------------------------------------------- équipe : ingénieur + stratège
+        s = self.section(page, "Ton équipe à la radio", "Deux agents IA, chacun avec sa voix : l'INGÉNIEUR (pilotage, "
+                                                        "voiture, incidents) et le STRATÈGE (carburant, arrêts, pneus, "
+                                                        "météo, rivaux). Ta question va automatiquement au bon.")
+        z = self.reglage(s, "Agents")
+        self.menu_reglage(z, AGENTS, "agents", "mode", "deux", largeur=300)
+        z = self.reglage(s, "Voix du stratège", "Choisis un timbre bien différent de celui de l'ingénieur.")
+        self.choix_voix_strategie = self.menu_reglage(z, VOIX_FR, "voix", "voix_strategie",
+                                                      "fr-FR-VivienneMultilingualNeural", largeur=300)
+        ctk.CTkButton(z, text="Écouter le stratège", command=lambda: self.tester_voix("strategie"), height=30,
+                      width=60, **SECONDAIRE).pack(side="left")
+        z = self.reglage(s, "Hors ligne", "Voix du stratège quand Internet lâche (Supertonic, puis Piper).")
+        self.menu_reglage(z, VOIX_SUPERTONIC, "voix", "voix_super_strategie", "F1", largeur=110)
+        self.menu_reglage(z, VOIX_PIPER, "voix", "voix_piper_strategie", "fr_FR-tom-medium", largeur=130)
+        z = self.reglage(s, "Effet radio du stratège", "Un peu plus propre que l'ingénieur par défaut : il parle "
+                                                       "depuis le muret des stands.")
+        self.curseur_effet_strategie = ctk.CTkSlider(z, from_=0, to=100, number_of_steps=20, width=240,
+                                                     command=self.changer_effet_strategie)
+        self.texte_effet_strategie = ctk.CTkLabel(z, text="", width=150, anchor="w")
+        valeur = v.get("effet_strategie", "") or str(effet_strategie_auto(v["effet_radio"]))
+        self.curseur_effet_strategie.set(float(valeur))
+        self.curseur_effet_strategie.pack(side="left", padx=(0, 8))
+        self.texte_effet_strategie.pack(side="left")
+        self.changer_effet_strategie(float(valeur), enregistrer=False)
+
         # ---------------------------------------------------------- radio
         s = self.section(page, "Radio et volant")
         z = self.reglage(s, "Bouton du volant", "« Appuyer / rappuyer » : pratique si ton bouton est difficile à "
@@ -1050,6 +1076,17 @@ class Application(ctk.CTk):
                       **SECONDAIRE).pack(side="left", padx=(0, 6))
         ctk.CTkButton(z, text="Journal technique", command=self.ouvrir_journal_technique, height=30, width=60,
                       **SECONDAIRE).pack(side="left")
+
+    def changer_effet_strategie(self, valeur, enregistrer=True):
+        valeur = int(round(float(valeur)))
+        self.texte_effet_strategie.configure(text=f"{valeur} %")
+        voix = getattr(self.radio, "voix_strategie", None) if self.radio else None
+        if voix is not None:
+            voix.effet_radio = float(valeur)
+        if enregistrer:
+            if getattr(self, "_effet_strat_attente", None):
+                self.after_cancel(self._effet_strat_attente)
+            self._effet_strat_attente = self.after(400, lambda: self.modifier("voix", "effet_strategie", valeur))
 
     def changer_taille(self, libelle):
         ctk.set_widget_scaling(TAILLES[libelle])
@@ -1131,32 +1168,40 @@ class Application(ctk.CTk):
 
     def telecharger_piper(self):
         from ingenieur.voix import telecharger_piper
-        nom = self.cfg["voix"]["voix_piper"]
+        noms = {self.cfg["voix"]["voix_piper"], self.cfg["voix"].get("voix_piper_strategie", "") or "fr_FR-tom-medium"}
 
         def progression(fraction):
-            self.dans_ui(self.carte_voix.afficher, "gris", f"Téléchargement de la voix Piper... {fraction:.0%}")
+            self.dans_ui(self.carte_voix.afficher, "gris", f"Téléchargement des voix Piper... {fraction:.0%}")
 
-        self._telecharger_voix("piper", self.bouton_piper, "la voix Piper",
-                               lambda: telecharger_piper(nom, progression))
+        def tout():
+            for nom in sorted(noms):  # la voix de l'ingénieur et celle du stratège
+                telecharger_piper(nom, progression)
+
+        self._telecharger_voix("piper", self.bouton_piper, "les voix Piper", tout)
 
     def telecharger_super(self):
         from ingenieur.voix import telecharger_supertonic
         self._telecharger_voix("supertonic", self.bouton_super, "la voix Supertonic (400 Mo, quelques minutes)",
                                telecharger_supertonic)
 
-    def tester_voix(self):
+    def tester_voix(self, agent="ingenieur"):
         if self.radio:
             return
         self.bouton_test_voix.configure(state="disabled")
         self.carte_voix.afficher("gris", "Test en cours...")
         v = dict(self.cfg["voix"])
         v["effet_radio"] = str(int(self.curseur_effet.get()))
+        if hasattr(self, "curseur_effet_strategie"):
+            v["effet_strategie"] = str(int(self.curseur_effet_strategie.get()))
+        phrase = ("Radio check. Les pneus sont en température, on rentre dans deux tours. Tu m'entends bien ?"
+                  if agent == "ingenieur" else
+                  "Ici la stratégie. On vise un arrêt au tour 14, carburant et pneus. Je surveille la pluie.")
 
         def test():
             from ingenieur.voix import Voix
-            voix = Voix.depuis_config(v)
+            voix = Voix.depuis_config(v, agent)
             voix.bip(aigu=True)
-            voix.dire("Radio check. Les pneus sont en température, on rentre dans deux tours. Tu m'entends bien ?")
+            voix.dire(phrase)
             voix.bip(aigu=False)
             return voix.dernier_moteur
 
@@ -1185,6 +1230,13 @@ class Application(ctk.CTk):
         self.temoin = ctk.CTkLabel(c.zone, text="relâché", text_color=COULEURS["gris"], width=90,
                                    font=ctk.CTkFont(weight="bold"))
         self.temoin.pack(side="left", padx=8)
+        l = c.ligne()
+        ctk.CTkLabel(l, text="Stratège", text_color=TEXTE_2).pack(side="left", padx=(0, 6))
+        self.bouton_lier_strat = c.bouton("Lier un 2e bouton", lambda: self.lier_bouton("strategie"), ligne=l,
+                                          secondaire=True)
+        c.bouton("Effacer", self.effacer_bouton_strategie, ligne=l, secondaire=True, width=80)
+        self.texte_bouton_strat = ctk.CTkLabel(l, text="", text_color=TEXTE_2)
+        self.texte_bouton_strat.pack(side="left", padx=6)
         l = c.ligne()
         ctk.CTkLabel(l, text="Appareil", text_color=TEXTE_2).pack(side="left", padx=(0, 6))
         self.choix_appareil = c.menu([APPAREIL_AUTO], self.changer_appareil, ligne=l, largeur=380, valeur=APPAREIL_AUTO)
@@ -1235,6 +1287,10 @@ class Application(ctk.CTk):
 
     def afficher_bouton(self):
         appareils = self.maj_appareils()
+        bs = self.cfg.getint("radio", "bouton_strategie", fallback=-1)
+        self.texte_bouton_strat.configure(
+            text=f"{self.cfg.get('radio', 'manette_strategie', fallback='')}, bouton {bs + 1}" if bs >= 0 else
+            "aucun : ta question va automatiquement au bon agent")
         b = self.cfg.getint("volant", "bouton")
         nom = self.cfg["volant"]["manette"]
         noms = [a["nom"] for a in appareils]
@@ -1255,27 +1311,34 @@ class Application(ctk.CTk):
         else:
             self.carte_volant.afficher("rouge", f"{nom} (bouton {b + 1}) n'est pas branché.")
 
-    def lier_bouton(self):
+    def lier_bouton(self, cible="ingenieur"):
         if self.manettes.erreur:
             self.carte_volant.afficher("rouge", f"Lecture des manettes impossible : {self.manettes.erreur}")
             return
         appareil = self.cfg.get("volant", "appareil", fallback="")
-        self.carte_volant.afficher("gris", f"Appuie maintenant sur le bouton {'de ' + appareil if appareil else 'du volant'}"
-                                           "... (15 s)")
+        quoi = "du stratège" if cible == "strategie" else "qui ouvrira la radio"
+        self.carte_volant.afficher("gris", f"Appuie maintenant sur le bouton {quoi}"
+                                           f"{' (' + appareil + ')' if appareil else ''}... (15 s)")
         self.bouton_lier.configure(state="disabled")
+        self.bouton_lier_strat.configure(state="disabled")
         self._capture_en_cours = time.monotonic()
 
         def recu(nom, bouton):  # appelé depuis le fil des manettes
-            self.dans_ui(self._bouton_recu, nom, bouton)
+            self.dans_ui(self._bouton_recu, nom, bouton, cible)
 
         self.manettes.capturer_sur(appareil or None, recu)
         self.after(15000, self._fin_capture, self._capture_en_cours)
 
-    def _bouton_recu(self, nom, bouton):
+    def _bouton_recu(self, nom, bouton, cible="ingenieur"):
         self._capture_en_cours = None
         self.bouton_lier.configure(state="normal")
-        self.modifier("volant", "manette", nom)
-        self.modifier("volant", "bouton", bouton)
+        self.bouton_lier_strat.configure(state="normal")
+        if cible == "strategie":
+            self.modifier("radio", "manette_strategie", nom)
+            self.modifier("radio", "bouton_strategie", bouton)
+        else:
+            self.modifier("volant", "manette", nom)
+            self.modifier("volant", "bouton", bouton)
         self.afficher_bouton()
         if self.radio:
             self.radio.cfg = self.cfg
@@ -1285,7 +1348,14 @@ class Application(ctk.CTk):
             self.manettes.annuler_capture()
             self._capture_en_cours = None
             self.bouton_lier.configure(state="normal")
+            self.bouton_lier_strat.configure(state="normal")
             self.afficher_bouton()
+
+    def effacer_bouton_strategie(self):
+        self.modifier("radio", "bouton_strategie", -1)
+        self.afficher_bouton()
+        if self.radio:
+            self.radio.cfg = self.cfg
 
     def effacer_bouton(self):
         self.modifier("volant", "bouton", -1)
@@ -1399,6 +1469,8 @@ class Application(ctk.CTk):
         self.journal.tag_config("pilote", foreground="#6aaee8")
         self.journal.tag_config("inge", foreground="#5cc994")
         self.journal.tag_config("annonce", foreground="#e3b25c")
+        self.journal.tag_config("strategie", foreground="#b79cf0")
+        self.journal.tag_config("annonce_strategie", foreground="#d6a8e8")
         self.journal.tag_config("erreur", foreground="#e07a72")
         self.journal.tag_config("info", foreground="#7f8b99")
         pied = ctk.CTkFrame(parent, fg_color="transparent")
@@ -1424,10 +1496,11 @@ class Application(ctk.CTk):
             self.compteur.configure(text=f"Questions cette session : {self.questions}  ·  dépensé : {cout:.3f} centime")
 
     def ecrire(self, texte, genre="info"):
-        prefixe = {"pilote": "Toi  > ", "inge": "Ingé > ", "annonce": "Ingé (annonce) > "}.get(genre, "")
+        prefixe = {"pilote": "Toi  > ", "inge": "Ingé > ", "annonce": "Ingé (annonce) > ", "strategie": "Stratège > ",
+                   "annonce_strategie": "Stratège (annonce) > "}.get(genre, "")
         self.journal.insert("end", f"{time.strftime('%H:%M:%S')}  {prefixe}{texte}\n", genre)
         self.journal.see("end")
-        if genre == "inge":
+        if genre in ("inge", "strategie"):
             self.questions += 1
             self.maj_compteur()
         if genre == "erreur" and "Se connecter" in texte:
