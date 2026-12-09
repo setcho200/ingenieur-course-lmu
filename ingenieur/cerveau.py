@@ -89,9 +89,14 @@ TONS = {
 
 
 def consignes_personnalisees(cfg=None):
-    """Les consignes de base, plus les préférences du pilote (prénom, style, ton, unités)."""
+    """Les consignes de base (un seul agent), plus les préférences du pilote (prénom, style, ton, unités)."""
+    return CONSIGNES + preferences_pilote(cfg)
+
+
+def preferences_pilote(cfg=None):
+    """Les préférences du pilote, à ajouter aux consignes d'un agent (texte vide sans préférence)."""
     if cfg is None or not cfg.has_section("ingenieur"):
-        return CONSIGNES
+        return ""
     i = cfg["ingenieur"]
     ajouts = [STYLES.get(i.get("style", "normal"), ""), TONS.get(i.get("ton", "calme"), "")]
     prenom = i.get("prenom", "").strip()
@@ -104,7 +109,7 @@ def consignes_personnalisees(cfg=None):
     elif pression == "bar":
         ajouts.append("Donne les pressions de pneus en bar (1 bar = 100 kPa), arrondies au centième.")
     ajouts = [a for a in ajouts if a]
-    return CONSIGNES + ("\nPRÉFÉRENCES DU PILOTE\n" + "\n".join(f"- {a}" for a in ajouts) + "\n" if ajouts else "")
+    return "\nPRÉFÉRENCES DU PILOTE\n" + "\n".join(f"- {a}" for a in ajouts) + "\n" if ajouts else ""
 
 
 NB_ECHANGES_MEMOIRE = 3  # échanges précédents rappelés à Claude
