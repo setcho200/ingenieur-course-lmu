@@ -81,6 +81,22 @@ def decouper_phrases(texte):
     return [m for m in morceaux[:-1] if m.strip()], morceaux[-1]
 
 
+MOTS_AVANT_COUPE = 3
+
+
+def couper_debut(texte):
+    """Coupe le texte à la première virgule ou au premier deux-points précédé d'au moins 3 mots.
+
+    Renvoie (morceau à dire tout de suite, reste) ; ("", texte) si pas encore de coupe possible.
+    Les nombres comme « 6,9 » ne sont pas coupés (virgule suivie d'un chiffre ou fin du texte reçu).
+    """
+    for m in re.finditer(r"[,:;](?=\s)", texte):
+        avant = texte[:m.start() + 1]
+        if len(avant.split()) >= MOTS_AVANT_COUPE:
+            return avant.strip(), texte[m.end():].lstrip()
+    return "", texte
+
+
 def dossier_piper():
     return config.dossier() / "voix_piper"
 
@@ -400,6 +416,12 @@ class Parole:
 
     def ajouter(self, morceau):
         finies, self.texte_en_cours = decouper_phrases(self.texte_en_cours + morceau)
+        if not finies and not self.premiere_phrase_prete.is_set():
+            # Tout début de la réponse : on n'attend pas le point, on part dès la première virgule
+            # (ou deux-points) après quelques mots. Le pilote entend la réponse une à deux secondes plus tôt.
+            debut, self.texte_en_cours = couper_debut(self.texte_en_cours)
+            if debut:
+                finies = [debut]
         for p in finies:
             self.phrases.put(p)
             self.premiere_phrase_prete.set()

@@ -9,6 +9,7 @@ import time
 
 from ingenieur.cerveau import IngenieurCourse, message_erreur
 from ingenieur.contexte import construire_contexte, estimer_jetons
+from ingenieur import reponses_rapides
 from ingenieur.micro import FREQUENCE, Enregistreur, trouver_micro
 from ingenieur.sources import ouvrir_suivi
 
@@ -181,6 +182,14 @@ class Radio(threading.Thread):
                 message = suivi.erreur or suivi.instantane().get("message", "Pas encore en piste.")
                 self.journal(f"Télémétrie : {message}", "info")
                 voix.dire("Je n'ai pas encore de télémétrie, tu n'es pas en piste.")
+                continue
+            rapide = reponses_rapides.repondre(question, suivi)
+            if rapide:
+                # question simple : la réponse est déjà calculée, la voix part tout de suite, sans IA
+                self.etat("parle")
+                self.journal(f"{rapide}   [réponse immédiate, sans IA]", "inge")
+                self.ingenieur.echanges.append((question, rapide))
+                deja_appuye = bool(voix.dire(rapide, interrompre=self.appuye))
                 continue
             try:
                 tableau = construire_contexte(suivi, question)  # briefing + détail des sujets de la question
