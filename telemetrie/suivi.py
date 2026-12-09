@@ -69,6 +69,7 @@ class Voiture:
         self.cp_vitesse = {}    # n° de tour -> vitesses (km/h) aux points
         self.vmin = {}          # n° de tour -> vitesse mini (km/h) mesurée dans chaque virage
         self.vmax_tour = {}     # n° de tour -> vitesse de pointe (km/h)
+        self.freinage = {}      # n° de tour -> début du freinage (m avant le point le plus lent) dans chaque virage
         self.dernier_c = None   # distance continue (tours * longueur + distance dans le tour)
         self.dernier_t = None
         self.dernier_v = None
@@ -251,9 +252,25 @@ class SuiviCourse:
                 for vieux in [n for n in v.cp if n < ligne["tours"] - TOURS_CP_GARDES]:
                     del v.cp[vieux]
                     v.cp_vitesse.pop(vieux, None)
+            avant_t, avant_v = v.dernier_t, v.dernier_v
             v.dernier_c, v.dernier_t, v.dernier_v = c, et, vit
             if self.zones and vit > 0:
                 d = ligne["distance_tour_m"]
+                # Début du freinage : première forte décélération (> 25 km/h par seconde) dans les 700 m
+                # avant le point le plus lent du virage. Même méthode pour toutes les voitures (le jeu ne
+                # donne les pédales que pour le pilote) : les comparaisons restent justes.
+                if (avant_v is not None and avant_t is not None and 0 < et - avant_t < 0.5 and not ligne["aux_stands"]
+                        and (avant_v - vit) / (et - avant_t) > 25):
+                    # le prochain virage devant la voiture
+                    iz, z = min(enumerate(self.zones), key=lambda x: (x[1][2] - d) % L)
+                    avant_apex = (z[2] - d) % L
+                    if avant_apex <= 700 and avant_v > z[3] + 15:
+                        tour_apex = ligne["tours"] + (1 if d > z[2] else 0)
+                        fr = v.freinage.setdefault(tour_apex, [None] * len(self.zones))
+                        if len(fr) == len(self.zones) and fr[iz] is None:
+                            fr[iz] = round(avant_apex + vit / 3.6 * (et - avant_t) / 2)
+                for vieux in [n for n in v.freinage if n < ligne["tours"] - TOURS_CP_GARDES]:
+                    del v.freinage[vieux]
                 for iz, (debut, fin, _, _) in enumerate(self.zones):
                     if debut <= d < fin:
                         mins = v.vmin.setdefault(ligne["tours"], [None] * len(self.zones))
@@ -331,6 +348,14 @@ class SuiviCourse:
         for r in ROUES:
             if r in p:
                 tc["temps_pneus"][r].append(p[r]["temp_moy_c"])
+        # Freins : température maxi du tour (avant / arrière) et le virage où l'avant est le plus chaud
+        if p and not j["aux_stands"]:
+            av = max((p[r].get("temp_frein_c") or 0) for r in ("AVG", "AVD") if r in p) if "AVG" in p else 0
+            ar = max((p[r].get("temp_frein_c") or 0) for r in ("ARG", "ARD") if r in p) if "ARG" in p else 0
+            if av > tc.get("frein_av_max", 0):
+                tc["frein_av_max"] = av
+                tc["frein_av_ou"] = self.carte.situer(j.get("distance_tour_m")) if self.carte else None
+            tc["frein_ar_max"] = max(tc.get("frein_ar_max", 0), ar)
 
     def _finir_tour(self, tc, etat, et):
         j = etat["joueur"]
@@ -376,6 +401,9 @@ class SuiviCourse:
             "pluie_pct": m.get("pluie_pct"),
             "relais": self.relais[-1]["num"] if self.relais else 1,
             "vmax": _arrondi(tc.get("vmax"), 0),
+            "frein_av_max_c": _arrondi(tc.get("frein_av_max"), 0),
+            "frein_ar_max_c": _arrondi(tc.get("frein_ar_max"), 0),
+            "frein_av_ou": tc.get("frein_av_ou"),
             "humidite_piste_pct": m.get("humidite_piste_moy_pct"),
             "compose": p.get("AVG", {}).get("compose"),
             "_trace": tc["trace"],
@@ -410,6 +438,7 @@ class SuiviCourse:
                     if len(nouvelles) != len(self.zones):
                         for v in self.voitures.values():
                             v.vmin = {}
+                            v.freinage = {}
                     self.zones = nouvelles
                     if self.carte and nouvelles:
                         self.carte.recaler(nouvelles)
@@ -596,6 +625,7 @@ class SuiviCourse:
                 "rythme": self.analyse_rythme(),
                 "moyennes": {n: self.moyenne_tours(n) for n in FENETRES_MOYENNE},
                 "vitesses": self.analyse_vitesses(),
+                "freins": self.analyse_freins(),
                 "position_piste": self.position_piste(),
                 "secteurs": self.analyse_secteurs(),
                 "carburant": self.analyse_carburant(),
@@ -763,6 +793,17 @@ class SuiviCourse:
                 res["classe"]["nb"] = len(vmoy) + 1
         return res
 
+    def analyse_freins(self):
+        """Températures maxi des freins par tour (dernier tour, moyenne 5 tours) et où l'avant chauffe le plus."""
+        tours = [t for t in self.tours_joueur if t.get("frein_av_max_c") and not t["sortie_stands"]
+                 and not t["entree_stands"] and not t["jaune"]]
+        if not tours:
+            return {}
+        d, cinq = tours[-1], tours[-5:]
+        return {"dernier_av": d["frein_av_max_c"], "dernier_ar": d.get("frein_ar_max_c"), "ou_av": d.get("frein_av_ou"),
+                "moy5_av": _arrondi(_moyenne([t["frein_av_max_c"] for t in cinq]), 0),
+                "moy5_ar": _arrondi(_moyenne([t.get("frein_ar_max_c") for t in cinq]), 0)}
+
     def noter_analyse(self, texte, priorite=2):
         """Une remarque de l'analyse continue par Claude : à dire à la radio + gardée pour le tableau de bord."""
         with self._verrou:
@@ -826,7 +867,39 @@ class SuiviCourse:
                 res[nom] = {"voiture": l["voiture"], "secteurs": l.get("secteurs_dernier_tour"),
                             "moyenne_3": self._moyenne_secteurs(l["_id"])}
         res["moi_moyenne_3"] = _moyenne_secteurs([t["secteurs"] for t in self._propres(3) if t.get("secteurs")])
+        # Écarts par secteur précalculés (moi - lui : négatif = je suis plus rapide), sur 1, 3 et 5 tours
+        res["ecarts"] = []
+        for nom, l in (("devant", devant), ("derriere", derriere)):
+            if not l:
+                continue
+            fiche = {"role": nom, "voiture": l["voiture"]}
+            for n in (3, 5):
+                a, b = self.moyenne_tours(n).get("secteurs"), self.moyenne_tours(n, l["_id"]).get("secteurs")
+                if a and b:
+                    fiche[f"moy_{n}"] = [round(x - y, 2) for x, y in zip(a, b)]
+            a, b = j.get("secteurs_dernier_tour"), l.get("secteurs_dernier_tour")
+            if a and b and all(a) and all(b):
+                fiche["dernier"] = [round(x - y, 2) for x, y in zip(a, b)]
+            # Tour par tour sur les 5 derniers tours communs (hors stands) + tendance par secteur
+            par_tour = self._ecarts_secteurs_par_tour(l["_id"], 5)
+            if par_tour:
+                fiche["par_tour"] = par_tour
+                if len(par_tour) >= 3:
+                    fiche["tendance"] = [_arrondi(_pente([x[1][i] for x in par_tour]), 2) for i in range(3)]
+            if len(fiche) > 2:
+                res["ecarts"].append(fiche)
         return res
+
+    def _ecarts_secteurs_par_tour(self, id_voiture, n=5):
+        """[(n° de tour, [écart S1, S2, S3])] sur les n derniers tours bouclés par les deux voitures (moi - lui)."""
+        moi = self.voitures.get(self.dernier["joueur"]["_id"])
+        lui = self.voitures.get(id_voiture)
+        if not moi or not lui:
+            return []
+        mes = {t["num"]: t["secteurs"] for t in moi.tours if not t["stands"] and t.get("secteurs") and all(t["secteurs"])}
+        ses = {t["num"]: t["secteurs"] for t in lui.tours if not t["stands"] and t.get("secteurs") and all(t["secteurs"])}
+        communs = sorted(set(mes) & set(ses))[-n:]
+        return [(k, [round(a - b, 2) for a, b in zip(mes[k], ses[k])]) for k in communs]
 
     def _moyenne_secteurs(self, id_voiture):
         v = self.voitures.get(id_voiture)
@@ -977,7 +1050,65 @@ class SuiviCourse:
                         res["essence_a_mettre_pour_finir_l"] = round(min(besoin * cb["conso_moy"], cb.get("capacite_l") or 999), 1)
                     if cb["conso_ve_moy"]:
                         res["energie_a_mettre_pour_finir_pct"] = round(min(besoin * cb["conso_ve_moy"], 100), 1)
+        # Fenêtre du prochain arrêt : au plus tôt pour finir avec le même nombre d'arrêts, au plus tard = panne
+        if res.get("arrets_necessaires") and res.get("tour_arrivee") and res.get("tours_par_relais_plein"):
+            tot = math.ceil(res["tour_arrivee"] - res["arrets_necessaires"] * res["tours_par_relais_plein"])
+            tard = res.get("dernier_tour_possible")
+            tot = max(tot, j["tours_completes"] + 1)
+            if tard:
+                res["fenetre_prochain_arret"] = {"au_plus_tot": min(tot, tard), "au_plus_tard": tard}
+        # Ce que coûte un arrêt (temps perdu, places perdues si je m'arrête maintenant)
+        perte, mesuree = self.perte_arret()
+        if perte:
+            res["perte_arret_s"] = round(perte)
+            res["perte_arret_mesuree"] = mesuree
+            res["cout_arret"] = self._cout_arret(perte)
         self._memo["strat"] = res
+        return res
+
+    def perte_arret(self):
+        """(secondes perdues par un arrêt, mesurée ?). Mesurée sur mes arrêts : tour d'entrée + tour de
+        sortie moins deux tours normaux. Sinon : estimation du jeu (durée d'arrêt) + 25 s de voie des stands."""
+        tours = [t for t in self.tours_joueur if t.get("temps")]
+        pertes = []
+        for i, t in enumerate(tours[:-1]):
+            if t["entree_stands"] and tours[i + 1]["sortie_stands"]:
+                ref = [x["temps"] for x in tours if x.get("propre") and x["relais"] == t["relais"]][-3:]
+                if ref:
+                    p = t["temps"] + tours[i + 1]["temps"] - 2 * (sum(ref) / len(ref))
+                    if 5 < p < 300:
+                        pertes.append(p)
+        if pertes:
+            return sum(pertes[-3:]) / len(pertes[-3:]), True
+        estime = self.dernier.get("carburant", {}).get("arret_estime_s")
+        return ((estime + 25), False) if estime else (None, False)
+
+    def _cout_arret(self, perte):
+        """Si je m'arrête maintenant et perds `perte` secondes : places perdues en classe, et où je ressors."""
+        cl = self.dernier.get("classement", [])
+        moi = next((l for l in cl if l["est_joueur"]), None)
+        if not moi:
+            return None
+        meme = [l for l in cl if l["classe"] == moi["classe"] and not l["est_joueur"]
+                and l["tours_derriere_leader"] == moi["tours_derriere_leader"] and l["statut"] == "en course"]
+        apres = moi["ecart_leader_s"] + perte
+        doubles = [l for l in meme if moi["ecart_leader_s"] < l["ecart_leader_s"] < apres]
+        devant = [l for l in meme if l["ecart_leader_s"] <= apres]
+        derriere = [l for l in meme if l["ecart_leader_s"] > apres]
+        res = {"places_perdues": len(doubles), "position_classe_apres": len(devant) + 1,
+               "voitures_qui_passent": [l["voiture"] for l in sorted(doubles, key=lambda l: l["ecart_leader_s"])][:4]}
+        if devant:
+            x = max(devant, key=lambda l: l["ecart_leader_s"])
+            res["devant_apres"] = {"voiture": x["voiture"], "ecart_s": round(apres - x["ecart_leader_s"], 1)}
+        if derriere:
+            x = min(derriere, key=lambda l: l["ecart_leader_s"])
+            res["derriere_apres"] = {"voiture": x["voiture"], "ecart_s": round(x["ecart_leader_s"] - apres, 1)}
+        # Parmi celles qui me passent, combien doivent encore s'arrêter avant moi (relais déjà long) ?
+        res["doivent_encore_s_arreter"] = sum(
+            1 for l in doubles if self.voitures.get(l["_id"]) and self.voitures[l["_id"]].tour_dernier_arret is not None
+            and self.voitures[l["_id"]].longueurs_relais
+            and l["tours"] - self.voitures[l["_id"]].tour_dernier_arret
+            >= _moyenne(self.voitures[l["_id"]].longueurs_relais[-3:]) - 3)
         return res
 
     def analyse_pneus(self):
@@ -1075,6 +1206,13 @@ class SuiviCourse:
                 if diff is None:
                     return fiche
                 diff = round(diff, 2)  # > 0 : je suis plus rapide
+                diff5 = self._difference_rythme(l["_id"], n=5)
+                if diff5 is not None:
+                    fiche["je_suis_plus_rapide_de_s_par_tour_5"] = round(diff5, 2)
+                    if ecart < 0 and diff5 > 0.05:
+                        fiche["rattrape_dans_tours_5"] = round(-ecart / diff5, 1)
+                    if ecart > 0 and diff5 < -0.05:
+                        fiche["sur_moi_dans_tours_5"] = round(ecart / -diff5, 1)
                 fiche["je_suis_plus_rapide_de_s_par_tour"] = diff
                 if ecart < 0 and diff > 0.05:  # il est devant et je vais plus vite
                     fiche["rattrape_dans_tours"] = round(-ecart / diff, 1)
@@ -1140,7 +1278,8 @@ class SuiviCourse:
             son_tour = _dernier_tour_mesure(v, self.zones, exclure_stands=True)
             if son_tour is None:
                 continue
-            res["comparaisons"].append(_comparer(nom, voiture, mon_tour, son_tour, self.zones))
+            res["comparaisons"].append(_comparer(nom, voiture, mon_tour, son_tour, self.zones,
+                                                 moi.freinage.get(mon_tour["num"]), v.freinage.get(son_tour["num"])))
         # Moi contre mon propre meilleur tour (si mesuré)
         meilleurs = [t for t in self._propres() if t["num"] - 1 in moi.cp]
         if meilleurs:
@@ -1149,7 +1288,8 @@ class SuiviCourse:
                                      moi.vmin.get(ref["num"] - 1))
             if temps_ref and mon_tour["num"] != ref["num"] - 1:
                 res["comparaisons"].append(_comparer("mon meilleur tour", "moi", mon_tour,
-                                                     {"num": ref["num"] - 1, "zones": temps_ref}, self.zones))
+                                                     {"num": ref["num"] - 1, "zones": temps_ref}, self.zones,
+                                                     moi.freinage.get(mon_tour["num"]), moi.freinage.get(ref["num"] - 1)))
         res["virages"] = [{"n": i + 1, "nom": self.nom_virage(i + 1), "vitesse_mini": round(z[3])}
                           for i, z in enumerate(self.zones)]
         for c in res["comparaisons"]:
@@ -1304,13 +1444,37 @@ def _dernier_tour_mesure(v, zones, exclure_stands=True):
     return None
 
 
-def _comparer(nom, voiture, mon_tour, son_tour, zones):
+def _diagnostic(perte, mon_fr, son_fr, ma_v, sa_v):
+    """Pourquoi je perds du temps dans ce virage (prudent : seulement si les chiffres sont nets)."""
+    if perte < 0.05:
+        return None
+    if mon_fr is not None and son_fr is not None:
+        if mon_fr - son_fr >= 10 and (ma_v is None or sa_v is None or ma_v <= sa_v + 2):
+            return f"freine {mon_fr - son_fr} m plus tôt"
+        if son_fr - mon_fr >= 10 and ma_v is not None and sa_v is not None and ma_v < sa_v - 2:
+            return f"freine {son_fr - mon_fr} m plus tard mais vitesse mini plus basse : entrée trop rapide, apex manqué"
+    if ma_v is not None and sa_v is not None and ma_v < sa_v - 2:
+        return "vitesse mini plus basse : trop de freinage ou mauvaise trajectoire"
+    if ma_v is not None and sa_v is not None and abs(ma_v - sa_v) <= 2:
+        return "même vitesse mini : le temps se perd à la remise des gaz ou en sortie"
+    return None
+
+
+def _comparer(nom, voiture, mon_tour, son_tour, zones, mes_freinages=None, ses_freinages=None):
     ecarts = []
+    if mes_freinages is not None and len(mes_freinages) != len(zones):
+        mes_freinages = None
+    if ses_freinages is not None and len(ses_freinages) != len(zones):
+        ses_freinages = None
     for i, (a, b) in enumerate(zip(mon_tour["zones"], son_tour["zones"])):
         if a and b:
-            ecarts.append({"virage": i + 1, "perte_s": round(a[0] - b[0], 2),
-                           "ma_vitesse_mini": round(a[1]) if a[1] else None,
-                           "sa_vitesse_mini": round(b[1]) if b[1] else None})
+            ma_v, sa_v = (round(a[1]) if a[1] else None), (round(b[1]) if b[1] else None)
+            mon_fr = mes_freinages[i] if mes_freinages else None
+            son_fr = ses_freinages[i] if ses_freinages else None
+            perte = round(a[0] - b[0], 2)
+            ecarts.append({"virage": i + 1, "perte_s": perte, "ma_vitesse_mini": ma_v, "sa_vitesse_mini": sa_v,
+                           "mon_freinage_m": mon_fr, "son_freinage_m": son_fr,
+                           "diagnostic": _diagnostic(perte, mon_fr, son_fr, ma_v, sa_v)})
     pertes = sorted([e for e in ecarts if e["perte_s"] >= 0.05], key=lambda e: -e["perte_s"])[:3]
     gains = sorted([e for e in ecarts if e["perte_s"] <= -0.05], key=lambda e: e["perte_s"])[:2]
     return {"contre": nom, "voiture": voiture, "total_mesure_s": round(sum(e["perte_s"] for e in ecarts), 2),

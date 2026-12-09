@@ -228,6 +228,26 @@ def sections(suivi):
         ideal = f"  Tour idéal (somme de mes meilleurs secteurs) : {t(sc['tour_ideal'])}." if sc.get("tour_ideal") else ""
         R.rubrique = "secteurs"
         L.append(entete + "\n" + "\n".join(lignes) + ("\n" + ideal if ideal else ""))
+    if sc.get("ecarts"):
+        bloc = ["ÉCART PAR SECTEUR, déjà calculé (moi moins lui, en s : négatif = je suis plus rapide) :"]
+        for f in sc["ecarts"]:
+            morceaux = []
+            for cle, nom in (("dernier", "dernier tour"), ("moy_3", "moyenne 3 tours"), ("moy_5", "moyenne 5 tours")):
+                if f.get(cle):
+                    x = f[cle]
+                    morceaux.append(f"{nom} S1 {x[0]:+.2f} S2 {x[1]:+.2f} S3 {x[2]:+.2f} (total {sum(x):+.2f})")
+            role = "voiture devant" if f["role"] == "devant" else "voiture derrière"
+            bloc.append(f"  contre {role} ({f['voiture']}) : " + " ; ".join(morceaux))
+            if f.get("par_tour"):
+                bloc.append("    tour par tour : " + " | ".join(
+                    f"T{n} " + " ".join(f"{x:+.2f}" for x in e) for n, e in f["par_tour"]))
+            if f.get("tendance") and all(x is not None for x in f["tendance"]):
+                tend = f["tendance"]
+                sens = ["stable" if abs(x) < 0.03 else ("je reprends" if x < 0 else "je perds") + f" {abs(x):.2f} s/tour"
+                        for x in tend]
+                bloc.append(f"    tendance : S1 {sens[0]}, S2 {sens[1]}, S3 {sens[2]}")
+        R.rubrique = "secteurs"
+        L.append("\n".join(bloc))
     else:
         R.rubrique = "secteurs"
         manque.append("temps par secteur (pas encore de tour complet)")
@@ -236,10 +256,20 @@ def sections(suivi):
     vg = a.get("virages", {})
     if vg.get("disponible") and vg.get("comparaisons"):
         bloc = [f"VIRAGES ({vg['nb_virages']} repérés sur la courbe de vitesse, nommés d'après la carte du circuit ; "
-                "vitesse mini en km/h). Comparaison de mon dernier tour mesuré :"]
+                "vitesse mini en km/h ; freinage = début du freinage en mètres avant le point le plus lent, "
+                "plus grand = freine plus tôt). Comparaison de mon dernier tour mesuré :"]
+
+        def perte(x):
+            txt = (f"{x.get('nom') or 'virage ' + str(x['virage'])} {x['perte_s']:+.2f} s "
+                   f"(vitesse mini {x['ma_vitesse_mini']} contre {x['sa_vitesse_mini']}")
+            if x.get("mon_freinage_m") is not None and x.get("son_freinage_m") is not None:
+                txt += f", freinage {x['mon_freinage_m']} m contre {x['son_freinage_m']} m"
+            txt += ")"
+            if x.get("diagnostic"):
+                txt += f" → {x['diagnostic']}"
+            return txt
         for c in vg["comparaisons"]:
-            pertes = ", ".join(f"{x.get('nom') or 'virage ' + str(x['virage'])} ({x['ma_vitesse_mini']} contre {x['sa_vitesse_mini']} mini) "
-                               f"{x['perte_s']:+.2f} s" for x in c["plus_grosses_pertes"]) or "aucune notable"
+            pertes = ", ".join(perte(x) for x in c["plus_grosses_pertes"]) or "aucune notable"
             gains = ", ".join(f"{x.get('nom') or 'virage ' + str(x['virage'])} {x['perte_s']:+.2f} s" for x in c["plus_gros_gains"]) or "aucun notable"
             bloc.append(f"  contre {c['contre']} ({c['voiture']}), bilan {c['total_mesure_s']:+.2f} s : "
                         f"je perds : {pertes} ; je gagne : {gains}.")
@@ -314,6 +344,30 @@ def sections(suivi):
                      + " ; ".join(detail))
     if cb.get("arret_estime_s"):
         strat.append(f"durée d'arrêt estimée par le jeu {cb['arret_estime_s']:.0f} s")
+    fen = st.get("fenetre_prochain_arret")
+    if fen:
+        strat.append(f"FENÊTRE DU PROCHAIN ARRÊT : du tour {fen['au_plus_tot']} (au plus tôt pour garder le même nombre "
+                     f"d'arrêts) au tour {fen['au_plus_tard']} (au plus tard, autonomie)")
+    pn_ = a.get("pneus", {}).get("roues", {})
+    fins = {r: x["usure_fin_relais"] for r, x in pn_.items() if x.get("usure_fin_relais") is not None}
+    if fins:
+        pire = min(fins, key=fins.get)
+        strat.append(f"pneus à la fin de ce relais ≈ {fins[pire]:.0f} % au pire ({pire})")
+    if st.get("perte_arret_s"):
+        txt = (f"UN ARRÊT COÛTE ≈ {st['perte_arret_s']} s "
+               f"({'mesuré sur mes arrêts' if st.get('perte_arret_mesuree') else 'estimé : durée du jeu + voie des stands'})")
+        ca = st.get("cout_arret")
+        if ca:
+            txt += f" : si je m'arrête maintenant, je perds {ca['places_perdues']} place(s) en classe, ressortie P{ca['position_classe_apres']}"
+            if ca.get("voitures_qui_passent"):
+                txt += " (passent devant : " + ", ".join(ca["voitures_qui_passent"]) + ")"
+            if ca.get("devant_apres"):
+                txt += f", à {ca['devant_apres']['ecart_s']} s de {ca['devant_apres']['voiture']}"
+            if ca.get("derriere_apres"):
+                txt += f", {ca['derriere_apres']['ecart_s']} s devant {ca['derriere_apres']['voiture']}"
+            if ca.get("doivent_encore_s_arreter"):
+                txt += f" ; {ca['doivent_encore_s_arreter']} de ces voitures doivent bientôt s'arrêter aussi"
+        strat.append(txt)
     if strat:
         R.rubrique = "strategie"
         L.append("STRATÉGIE (calculée) : " + " ; ".join(strat) + ".")
@@ -341,6 +395,18 @@ def sections(suivi):
             bloc.append(ligne)
         R.rubrique = "pneus"
         L.append("\n".join(bloc))
+    fr = a.get("freins") or {}
+    if fr.get("dernier_av"):
+        txt = (f"FREINS (température maxi par tour) : dernier tour avant {fr['dernier_av']:.0f} °C"
+               + (f" ({fr['ou_av']})" if fr.get("ou_av") else "")
+               + f", arrière {fr.get('dernier_ar') or 0:.0f} °C")
+        if fr.get("moy5_av"):
+            txt += f" ; moyenne des maxi sur 5 tours : avant {fr['moy5_av']:.0f}, arrière {fr['moy5_ar']:.0f} °C"
+        usure = [f"{r} {x['frein_restant_pct']} %" for r, x in pn.get("roues", {}).items() if x.get("frein_restant_pct") is not None]
+        if usure:
+            txt += " ; épaisseur restante " + ", ".join(usure)
+        R.rubrique = "pneus"
+        L.append(txt + ".")
 
     # ---------------------------------------------------------------- dégâts et voiture
     dg = e.get("degats", {})
@@ -398,6 +464,13 @@ def sections(suivi):
             ligne += f", je le rattrape dans ≈ {f['rattrape_dans_tours']} tours"
         if f.get("sur_moi_dans_tours"):
             ligne += f", il sera sur moi dans ≈ {f['sur_moi_dans_tours']} tours"
+        if f.get("je_suis_plus_rapide_de_s_par_tour_5") is not None:
+            d5 = f["je_suis_plus_rapide_de_s_par_tour_5"]
+            ligne += f" ; sur 5 tours, moi {'plus rapide' if d5 > 0 else 'plus lent'} de {abs(d5):.2f} s/tour"
+            if f.get("rattrape_dans_tours_5"):
+                ligne += f", rattrapé dans ≈ {f['rattrape_dans_tours_5']} tours"
+            if f.get("sur_moi_dans_tours_5"):
+                ligne += f", sur moi dans ≈ {f['sur_moi_dans_tours_5']} tours"
         bloc.append(ligne)
     if bloc:
         R.rubrique = "rivaux"
@@ -431,18 +504,19 @@ SUJETS = {
                   "tour de plus", "box", "stand", "arret", "ravitail", "plein", "strateg", "finir", "jusqu'au bout",
                   "economis", "batterie", "relais"),
     "pneus": ("pneu", "gomme", "usure", "pression", "temperature", "chaud", "froid", "grip", "carross",
-              "frein", "double relais", "glisse", "degrad"),
-    "rythme": ("rythme", "chrono", "temps au tour", "pointe", "top speed", "vmax", "moyenne", "derniers tours", "mon tour", "dernier tour", "meilleur tour", "rapide", "lent",
-               "perd", "gagne", "secteur", "virage", "ameliore", "freinage", "vitesse", "progress", "regulier",
+              "frein", "double relais", "glisse", "degrad", "surchauff"),
+    "rythme": ("rythme", "chrono", "temps au tour", "temps autour", "pointe", "top speed", "vmax", "moyenne", "derniers tours", "mon tour", "dernier tour", "meilleur tour", "rapide", "lent",
+               "perd", "gagne", "secteur", "virage", "ameliore", "freinage", "freine", "trop tot", "trop tard",
+               "apex", "trajectoire", "corde", "sortie de virage", "vitesse", "progress", "regulier",
                "delta", "attaque", "pousse"),
     "rivaux": ("devant", "derriere", "ecart", "rival", "adversaire", "leader", "rattrap", "revient", "depass",
                "position", "place", "classement", "trafic", "bleu", "concurrent", "toyota", "porsche", "ferrari",
                "cadillac", "bmw", "alpine", "peugeot", "lmp2", "gt3", "hypercar", "les autres", "aux autres",
-               "autres voitures", "les gens"),
+               "autres voitures", "des autres", "les gens", "defend", "laisse passer", "laisser passer", "bataille", "attaquer"),
     "degats": ("degat", "dommage", "casse", "choc", "aero", "suspension", "repar", "crev", "touche", "contact",
                "abime", "carrosserie"),
     "meteo": ("meteo", "pluie", "pleuv", "ciel", "nuage", "temperature piste", "piste mouill", "prevision",
-              "temps sec", "piste seche", "humid", "mouill"),
+              "temps sec", "piste seche", "humid", "mouill", "de la piste", "temp piste", "vent"),
     "voiture": ("moteur", "huile", "eau", "tc", "traction", "abs", "carto", "repartition", "batterie", "reglage"),
 }
 RUBRIQUES_SUJET = {

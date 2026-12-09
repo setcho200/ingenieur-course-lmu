@@ -58,7 +58,7 @@ class TestTelemetrieRangee(unittest.TestCase):
         noms = [v["nom"] for v in self.suivi.carte.virages]
         for nom in ("Tertre Rouge", "Mulsanne", "Indianapolis", "Arnage", "chicane Ford"):
             self.assertIn(nom, noms)
-        self.assertEqual(self.suivi.carte.situer(10400), "dans V15 Arnage")
+        self.assertEqual(self.suivi.carte.situer(10400), "dans le virage 15, Arnage")
         self.assertIn("Hunaudières", self.suivi.carte.situer(3000))
         self.assertTrue(all(b is not None for b in self.suivi.carte.bornes_secteurs))
 
