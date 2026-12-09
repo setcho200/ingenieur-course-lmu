@@ -70,12 +70,44 @@ rejoué en accéléré pour que l'ingénieur ait déjà un historique.
 - Ton radio : 20 mots maximum par défaut, réponse exacte au nombre de tours demandé, repères en virages ou secteurs (jamais en kilomètres), prénom presque jamais (bloqué automatiquement s'il a été dit dans les 4 dernières réponses), pas de « je n'ai pas la donnée » à rallonge.
 - À valider sur le PC : le seuil de pluie et le ton en vraie course.
 
+## V0.7 à V1.0 : deux agents (stratège et ingénieur) nourris par une télémétrie complète, tout en local
+
+Objectifs fixés et mesurés sur la fausse course (tests unitaires) :
+- **V0.7 Muret** (`telemetrie/muret.py`) : essence (`mFuelFraction`, `mFuel`), énergie virtuelle, pneus,
+  usure et dégâts de CHAQUE voiture, relevés à chaque passage sur la ligne. Conso par tour, autonomie,
+  tour d'arrêt au plus tard, qui économise (−3 % de conso ou plus face aux autres), âge des pneus,
+  pneus doublés, durée et perte de chaque arrêt des rivaux. Flux de la direction de course
+  (`scoringStream`) : contacts, limites de piste et pénalités de tous. Objectif tenu : la voiture qui
+  économise dans la fausse course est trouvée, sans faux positif.
+- **V0.8 Coach** (`telemetrie/coach.py`, lecture à 50 Hz) : chaque virage en 4 phases (freinage, entrée,
+  corde, sortie) avec la perte chiffrée par phase, blocages et patinage par roue, ABS et TC actifs,
+  roue libre, trail braking, sous et survirage, sorties et limites par virage, effets en chaîne,
+  tour théorique. Une seule priorité à la fois, seulement si l'erreur revient 3 tours sur 5.
+  Lignes droites détectées en direct (gaz ≥ 90 %, volant ≤ 10 %, 1,5 s) : `suivi.ligne_droite()`.
+  Objectifs tenus : chaque défaut simulé trouvé au bon virage et dans la bonne phase (20 graines sur 20),
+  priorité = plus grosse perte à 0,005 s près, aucun conseil sur un tour isolé, 0,007 ms par échantillon.
+- **V0.9 Stratège** (`telemetrie/strategie.py`) : perte aux stands mesurée (moi puis rivaux), trafic à la
+  sortie des stands, undercut / overcut chiffrés, dégradation des pneus corrigée du carburant, doubler
+  les pneus, opportunité FCY, projection des écarts jusqu'à l'arrivée, temps perdu dans le trafic,
+  prochain dépassement et drapeau bleu (où, en virage), usure des freins projetée, coût d'un dégât,
+  simulateur « et si » (`strategie.et_si(suivi, arret_au_tour=N)`).
+- **V1.0 Mémoire** (`telemetrie/memoire_longue.py`, SQLite local) : références par voiture × circuit ×
+  conditions, conso, dégradation, perte aux stands, habitudes du coach d'une session à l'autre, conso des
+  rivaux, notes de circuit par distance, import des résultats XML de LMU, briefing d'avant-course.
+- **Deux agents** : `construire_contexte(suivi, question, agent="strategie" | "ingenieur")`. Le stratège
+  reçoit course, carburant, muret, calculs du stratège, météo, incidents ; l'ingénieur reçoit rythme,
+  secteurs, virages, COACHING, pilotage par virage, pneus, voiture, dégâts. Chaque tableau fait moins de
+  1 900 mots (au lieu d'un seul tableau de plus de 2 000).
+
 ## À valider sur ton PC (impossible à tester sans le jeu)
 
 - [ ] Lecture des nouvelles valeurs dans LMU : secteurs des autres voitures, dégâts, énergie.
 - [ ] API web du jeu (port 6397) : dégâts aéro/suspension, freins, prévisions.
 - [ ] Sens de l'usure des pneus (1 = neuf ?) et ordre des zones de carrosserie.
 - [ ] Seuil de « choc » (force) à ajuster.
+- [ ] Carburant, énergie et usure des AUTRES voitures (TinyPedal les lit ; à confirmer dans LMU).
+- [ ] Format du flux de résultats (`scoringStream`) et dossier des résultats XML.
+- [ ] Lecture 50 Hz : signe des glisses de roue, codes de surface, rayon des roues (coach).
 - [ ] Délai réel avant la voix avec Haiku 5.5 et avec Sonnet 5.5 (affiché dans le journal).
 
 ## Prochaines étapes

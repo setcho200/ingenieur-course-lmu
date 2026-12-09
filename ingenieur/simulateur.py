@@ -135,6 +135,9 @@ class _Voiture:
         self.temp_freins = {r: 400.0 for r in ROUES}
         self.freins_mm = [32.0] * 4
         self.economie = 0.0  # lift and coast (fraction)
+        self.compose = "Medium"
+        self.tours_pneus = 0      # tours faits avec ce train (pour les composés et l'âge des pneus des rivaux)
+        self.degats = 0           # rivaux : dégâts de carrosserie (somme des zones touchées)
         self.conso_facteur = 1.0
 
     @property
@@ -220,6 +223,17 @@ class SimulateurCourse:
         self.tour_invalide = False
         self.dernier_reel = None
         self.delta = 0.0
+        # V0.7 Muret : deux rivaux économisent (relais plus long), un roule en pneus durs
+        for v in self.voitures:
+            if v.nom.startswith("Toyota GR010 #8"):
+                v.economie = 0.02
+            elif v.nom.startswith("Porsche 963 #6"):
+                v.compose = "Hard"
+            elif v.nom.startswith("Ferrari 296 GT3 #55"):
+                v.economie = 0.025
+        self.rng_flux = random.Random(f"flux-{graine}")  # hasard à part : ne change pas le reste de la course
+        self.flux_xml = []        # flux de résultats en ligne (même balises que le XML de LMU)
+        self._flux_lecteur = None
         self._preparer_coach(graine)  # V0.8 Coach : défauts de pilotage récurrents (voir plus bas)
 
     # ------------------------------------------------------------------ évolution
@@ -256,6 +270,7 @@ class SimulateurCourse:
         # incidents
         if self.rng.random() < dt / 2400:  # environ un jaune toutes les 40 min
             self.jaunes[self.rng.randint(1, 3)] = self.et + self.rng.uniform(40, 110)
+        self._flux_incidents(dt)
         if self.rng.random() < dt / 14400 and not fcy:  # full course yellow : environ toutes les 4 h
             self.fcy_jusqua = self.et + self.rng.uniform(150, 300)
 
@@ -303,6 +318,7 @@ class SimulateurCourse:
         for r in ROUES:
             facteur = 1.2 if r in ("AVG", "ARG") else 1.0
             facteur *= 1.15 if r.startswith("AV") else 1.0
+            facteur *= 0.75 if v.compose == "Hard" else 1.0
             v.usure[r] = max(0.0, v.usure[r] - 1.25 * facteur * part * regime)
         if v.joueur:
             self._thermique(v, dt)
@@ -322,11 +338,43 @@ class SimulateurCourse:
             v.debut_tour_et = self.et - dt * (1 - (ligne - avant) / (v.c - avant))
             v.temps_dans_tour = self.et - v.debut_tour_et
 
+    def _flux_incidents(self, dt):
+        """Flux de résultats de TOUS : contacts, limites de piste, pénalités (balises du XML LMU)."""
+        autres = [v for v in self.voitures if not v.joueur]
+        et = round(self.et, 1)
+        if self.rng_flux.random() < dt / 420:     # contact entre deux autres voitures (~ toutes les 7 min)
+            a, b = self.rng_flux.sample(autres, 2)
+            a.degats += 1
+            b.degats += 1
+            force = round(self.rng_flux.uniform(800, 9000), 1)
+            self.flux_xml.append(f'<Incident et="{et}">{a.pilote}({a.id}) reported contact '
+                                 f'({force:.2f}) with another vehicle {b.pilote}({b.id})</Incident>')
+        if self.rng_flux.random() < dt / 180:     # limites de piste (~ toutes les 3 min)
+            v = self.rng_flux.choice(autres)
+            v.points_limites = getattr(v, "points_limites", 0) + 1
+            self.flux_xml.append(f'<TrackLimits et="{et}" Driver="{v.pilote}" ID="{v.id}" Lap="{v.tours + 1}" '
+                                 f'WarningPoints="1" CurrentPoints="{v.points_limites}" Resolution="1"></TrackLimits>')
+            if v.points_limites % 5 == 0:
+                v.penalites = getattr(v, "penalites", 0) + 1
+                self.flux_xml.append(f'<Penalty et="{et}" Driver="{v.pilote}" ID="{v.id}" Penalty="Drive Thru" Time="0" '
+                                     f'Laps="3" Reason="Track Limits">{v.pilote} received Drive Thru penalty</Penalty>')
+        if len(self.flux_xml) > 300:
+            self.flux_xml = self.flux_xml[-300:]
+
+    def _flux_evenements(self):
+        if self._flux_lecteur is None:
+            from telemetrie.resultats_xml import FluxResultats
+            self._flux_lecteur = FluxResultats()
+        if not self.flux_xml:
+            return []
+        return self._flux_lecteur.ajouter("<Stream>\n" + "\n".join(self.flux_xml) + "\n")
+
     def _secteur(self, d):
         return 1 if d < FIN_S1 else 2 if d < FIN_S2 else 3
 
     def _fin_tour(self, v, t_tour):
         v.tours += 1
+        v.tours_pneus += 1
         s1, s12 = v.secteurs_cours
         if v.tours > 1 and s1 and s12:
             v.dernier = round(t_tour, 3)
@@ -373,6 +421,7 @@ class SimulateurCourse:
         if v.relais_pneus >= 1 or min(v.usure.values()) < 70:
             v.usure = {r: 100.0 for r in ROUES}
             v.relais_pneus = 0
+            v.tours_pneus = 0
             if v.joueur:
                 self.temp_pneus_neufs()
         else:
@@ -451,9 +500,17 @@ class SimulateurCourse:
                 "au_garage": False,
                 "etat_stands": {0: "aucun", 2: "entrée", 3: "arrêté", 4: "sortie"}.get(v.etat_stands, "aucun"),
                 "arrets": v.arrets,
-                "penalites": 0,
+                "penalites": getattr(v, "penalites", 0),
                 "statut": "en course",
                 "est_joueur": v.joueur,
+                "carburant_pct": round(v.carbu / v.reservoir * 100, 1),
+                "litres": round(v.carbu, 2),
+                "capacite_l": v.reservoir,
+                **({"energie_virtuelle_pct": round(v.ve, 2)} if v.ve is not None else {}),
+                "compose_avant": v.compose, "compose_arriere": v.compose,
+                "usure_pneus_pct": [round(v.usure[r], 1) for r in ROUES],
+                "degats_carrosserie": v.degats if not v.joueur else sum(self.carrosserie.values()),
+                "pneus_creves": 0,
             })
         moi = next(l for l in lignes if l["est_joueur"])
         idx = lignes.index(moi)
@@ -550,6 +607,7 @@ class SimulateurCourse:
                 "drapeau_bleu": False, "penalites_en_attente": 0,
             },
             "classement": lignes,
+            "flux_evenements": self._flux_evenements() if avancer else [],
             "joueur": joueur,
             "carburant": {
                 "litres": round(m.carbu, 2), "capacite_l": m.reservoir,

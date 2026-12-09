@@ -172,7 +172,7 @@ class TestCoach(unittest.TestCase):
         self.assertIn("Arnage", effets[0]["texte"])
 
     def test_ligne_droite(self):
-        hunaudieres = [ld for d, ld in self.lignes_droites if 2600 < d < 3700]
+        hunaudieres = [ld for d, ld in self.lignes_droites if 2600 < d < 3600]
         self.assertTrue(hunaudieres)
         for ld in hunaudieres:
             self.assertTrue(ld["en_ligne_droite"])

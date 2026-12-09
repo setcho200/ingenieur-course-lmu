@@ -28,7 +28,9 @@ import time
 from collections import deque
 from pathlib import Path
 
+from . import muret, strategie
 from .circuits import CarteCircuit
+from .coach import Coach
 
 ROUES = ("AVG", "AVD", "ARG", "ARD")
 PAS_CP_M = 50.0             # un point de passage tous les 50 m
@@ -79,6 +81,14 @@ class Voiture:
         self.aux_stands = bool(ligne["aux_stands"])
         self.tour_dernier_arret = None
         self.longueurs_relais = []
+        # V0.7 Muret : essence / énergie / pneus de CHAQUE voiture, relevés à chaque passage sur la ligne
+        self.passages = deque(maxlen=TOURS_VOITURE_GARDES)  # dicts : num, carbu_pct, litres, ve, usure, stands
+        self.conso = deque(maxlen=TOURS_VOITURE_GARDES)     # dicts : num, conso_pct, conso_l, conso_ve
+        self.tour_pneus_neufs = ligne["tours"]
+        self.composes = []          # (n° de tour, composé) à chaque changement
+        self.arrets_mesures = []    # dicts : tour, duree_arret_s (voiture à l'arrêt), duree_voie_s, pneus, essence
+        self._arret_en_cours = None
+        self.degats = 0
         self.maj(ligne)
 
     def maj(self, ligne):
@@ -88,8 +98,12 @@ class Voiture:
 
 
 class SuiviCourse:
-    def __init__(self, source, frequence_hz=10, dossier_historique=None):
+    def __init__(self, source, frequence_hz=10, dossier_historique=None, memoire=None, frequence_rapide_hz=50):
         self.source = source
+        self.memoire = memoire               # telemetrie/memoire_longue.MemoireLongue (ou None)
+        self.periode_rapide = 1 / frequence_rapide_hz
+        self._verrou_rapide = threading.RLock()
+        self._fil_rapide = None
         self.periode = 1 / frequence_hz
         self.dossier_historique = Path(dossier_historique) if dossier_historique else None
         self._verrou = threading.RLock()
@@ -126,15 +140,65 @@ class SuiviCourse:
         self.freins_mm_neufs = None
         self.dernier_usure = {}
         self._position_ligne = None
+        self.flux = deque(maxlen=200)    # flux de résultats : incidents, limites, pénalités de tous
+        self.flux_par_pilote = {}
+        self.coach = Coach()             # V0.8 : coaching par virage, nourri par la lecture rapide
+        self.dernier_rapide = None
+        self._memoire_pret = False
+        self._debut_session = None       # habitudes / références de la mémoire longue chargées ?
+        self._refs_memoire = None
 
     def demarrer(self):
         if hasattr(self.source, "avance_rapide"):
             # Simulateur : on rejoue le début de course en accéléré pour avoir un historique.
-            self.source.avance_rapide(self.ingerer)
+            self.source.avance_rapide(self._ingerer_simulation)
             self.alertes.clear()  # rien à annoncer sur le passé
         self._fil = threading.Thread(target=self._boucle, daemon=True, name="suivi-course")
         self._fil.start()
+        if hasattr(self.source, "lire_rapide") and not getattr(self.source, "simulation", False):
+            # Vrai jeu : lecture rapide de MA voiture à 50 Hz pour le coach (pédales, volant, roues)
+            self._fil_rapide = threading.Thread(target=self._boucle_rapide, daemon=True, name="suivi-rapide")
+            self._fil_rapide.start()
         return self
+
+    def _ingerer_simulation(self, etat):
+        """Simulateur : la lecture rapide suit la même horloge (10 Hz suffisent au coach)."""
+        self.ingerer(etat)
+        if hasattr(self.source, "lire_rapide"):
+            self.ingerer_rapide(self.source.lire_rapide(avancer=False))
+
+    def _boucle_rapide(self):
+        while not self._arret.is_set():
+            debut = time.monotonic()
+            try:
+                self.ingerer_rapide(self.source.lire_rapide())
+            except Exception:  # le coaching est un bonus : jamais bloquant
+                pass
+            self._arret.wait(max(0.0, self.periode_rapide - (time.monotonic() - debut)))
+
+    def ingerer_rapide(self, ech):
+        """Un échantillon de lire_rapide() (ma voiture) : nourrit le coach et la détection des lignes droites."""
+        if not ech:
+            return
+        with self._verrou_rapide:
+            self.dernier_rapide = ech
+            self.coach.ingerer(ech)
+
+    def ligne_droite(self):
+        """Suis-je dans une ligne droite (gaz ≥ 90 %, volant ≤ 10 % depuis 1,5 s) ? Le bon moment pour parler.
+        {en_ligne_droite, depuis_s, reste_m (avant le prochain freinage), nom (si la carte le connaît)}.
+        Sans lecture rapide, repli sur la carte apprise (hors de toute zone de virage)."""
+        with self._verrou_rapide:
+            if self.dernier_rapide:
+                return self.coach.ligne_droite()
+        j = self.dernier.get("joueur") or {}
+        d = j.get("distance_tour_m")
+        if self.carte and self.carte.recale and d is not None:
+            dans, reste = self.carte.en_ligne_droite(d)
+            gaz = (j.get("accelerateur_pct") or 0) >= 90
+            return {"en_ligne_droite": bool(dans and gaz), "depuis_s": None, "reste_m": reste,
+                    "nom": self.carte.nom_ligne_droite(d) if dans else None}
+        return {"en_ligne_droite": False, "depuis_s": 0.0, "reste_m": None, "nom": None}
 
     def arreter(self):
         self._arret.set()
@@ -148,7 +212,10 @@ class SuiviCourse:
         while not self._arret.is_set():
             debut = time.monotonic()
             try:
-                self.ingerer(self.source.lire())
+                if getattr(self.source, "simulation", False):
+                    self._ingerer_simulation(self.source.lire())
+                else:
+                    self.ingerer(self.source.lire())
                 self.erreur = None
             except Exception as err:  # ne jamais arrêter le suivi
                 self.erreur = str(err)
@@ -183,6 +250,12 @@ class SuiviCourse:
                     # Circuit déjà recalé lors d'un roulage précédent : virages connus dès le 1er tour.
                     self.zones = [(v["debut"], v["fin"], v["apex"], v.get("vitesse_mini") or 0)
                                   for v in self.carte.virages]
+            if self.carte and self.carte.recale and self.coach.carte is not self.carte:
+                with self._verrou_rapide:
+                    self.coach.changer_carte(self.carte)
+            if not self._memoire_pret and etat.get("joueur"):
+                self._memoire_pret = True
+                self._charger_memoire(etat)
             m = etat.get("meteo", {})
             if m and (not self.meteo_historique or et - self.meteo_historique[-1][0] >= PAS_METEO_S):
                 self.meteo_historique.append((et, m.get("pluie_pct"), m.get("humidite_piste_moy_pct"),
@@ -195,6 +268,7 @@ class SuiviCourse:
             if etat.get("joueur"):
                 self._suivre_joueur(etat, ancien, et)
                 self._suivre_evenements(etat, ancien, et)
+                muret.suivre_flux(self, etat, et)
 
     # ------------------------------------------------------------------ toutes les voitures
     def _suivre_voitures(self, etat, et):
@@ -207,6 +281,7 @@ class SuiviCourse:
             v.maj(ligne)
             # Tour terminé ?
             if ligne["tours"] > v.tours_vus:
+                muret.noter_passage(v, ligne)
                 if ligne["tours"] == v.tours_vus + 1:
                     v.attente = {"num": ligne["tours"], "et": et, "ancien_temps": ligne["dernier_tour_s"],
                                  "stands": v.stands_pendant_tour, "vmax": v.vmax_tour.get(ligne["tours"] - 1)}
@@ -221,6 +296,7 @@ class SuiviCourse:
             # Arrêts aux stands
             if ligne["aux_stands"]:
                 v.stands_pendant_tour = True
+            muret.suivre_arret(v, ligne, et)
             if ligne["aux_stands"] and not v.aux_stands:
                 if v.tour_dernier_arret is not None and ligne["tours"] - v.tour_dernier_arret > 2:
                     v.longueurs_relais.append(ligne["tours"] - v.tour_dernier_arret)
@@ -332,6 +408,14 @@ class SuiviCourse:
             }
         if j["aux_stands"]:
             tc["stands"] = True
+        # Trafic : temps passé à moins d'une seconde derrière une voiture d'une AUTRE classe (plus lente)
+        dt = et - tc.get("dernier_et", et)
+        tc["dernier_et"] = et
+        if 0 < dt < 1 and not j["aux_stands"] and (j.get("vitesse_kmh") or 0) > 30:
+            gene = strategie.gene_trafic(etat, self.longueur)
+            if gene:
+                tc["trafic_s"] = tc.get("trafic_s", 0.0) + dt
+                tc.setdefault("trafic_voitures", set()).add(gene)
         if dr.get("full_course_yellow") or dr.get("drapeau_rouge"):
             tc["jaune"] = True
         if dr.get("jaunes_par_secteur", {}).get(f"S{j.get('secteur_actuel')}"):
@@ -406,6 +490,9 @@ class SuiviCourse:
             "frein_av_ou": tc.get("frein_av_ou"),
             "humidite_piste_pct": m.get("humidite_piste_moy_pct"),
             "compose": p.get("AVG", {}).get("compose"),
+            "trafic_s": _arrondi(tc.get("trafic_s"), 1),
+            "age_pneus": tc["base"] - self.tour_debut_pneus + 1,
+            "aero_degats_pct": etat.get("degats", {}).get("aero_degats_pct"),
             "_trace": tc["trace"],
         }
         self.tours_joueur.append(tour)
@@ -442,10 +529,87 @@ class SuiviCourse:
                     self.zones = nouvelles
                     if self.carte and nouvelles:
                         self.carte.recaler(nouvelles)
+                        with self._verrou_rapide:
+                            self.coach.changer_carte(self.carte)
         # Garder la mémoire raisonnable : on ne garde les courbes que des derniers tours
         for t in self.tours_joueur[:-3]:
             t["_trace"] = []
         self._enregistrer(tour)
+        self._memoriser(tour)
+
+    # ------------------------------------------------------------------ mémoire longue (V1.0)
+    def contexte_memoire(self, etat=None):
+        """Clé « voiture × circuit × conditions » pour la mémoire longue."""
+        e = etat or self.dernier
+        s, j, m = e.get("session", {}), e.get("joueur", {}), e.get("meteo", {})
+        return {"circuit": s.get("circuit"), "voiture": e.get("voiture", {}).get("modele") or j.get("voiture"),
+                "classe": j.get("classe"), "type_session": s.get("type"), "longueur_m": s.get("longueur_circuit_m"),
+                "capacite_l": e.get("carburant", {}).get("capacite_l"), "temp_piste_c": m.get("temp_piste_c"),
+                "humidite_piste_pct": m.get("humidite_piste_moy_pct"),
+                "session": f"{s.get('circuit')}|{s.get('type')}|{self._debut_session}"}
+
+    def _charger_memoire(self, etat):
+        self._debut_session = time.strftime("%Y-%m-%d %H:%M")
+        if not self.memoire:
+            return
+        try:
+            ctx = self.contexte_memoire(etat)
+            h = self.memoire.habitudes(ctx["circuit"], ctx["voiture"])
+            if h and h.get("virages"):
+                with self._verrou_rapide:
+                    self.coach.charger_habitudes(h)
+            self._refs_memoire = self.memoire.references(ctx["circuit"], ctx["voiture"], etat.get("meteo"),
+                                                         longueur_m=ctx["longueur_m"])
+        except Exception as err:  # la mémoire est un bonus : jamais bloquante
+            self.erreur = f"mémoire longue : {err}"
+
+    def _memoriser(self, tour):
+        """Chaque tour terminé part dans la base locale (et l'arrêt mesuré, les habitudes, la conso des rivaux)."""
+        if not self.memoire:
+            return
+        try:
+            ctx = self.contexte_memoire()
+            self.memoire.enregistrer_tour(ctx, {k: v for k, v in tour.items() if not k.startswith("_")})
+            tours = [t for t in self.tours_joueur if t.get("temps")]
+            if tour.get("sortie_stands") and len(tours) >= 2 and tours[-2].get("entree_stands"):
+                perte, mesuree = self.perte_arret()
+                if mesuree:
+                    self.memoire.enregistrer_arret(ctx, {"tour": tour["num"] - 1, "perte_s": round(perte, 1),
+                                                         "pneus": tour.get("age_pneus") == 1})
+            if tour["num"] % 3 == 0:
+                with self._verrou_rapide:
+                    h = self.coach.habitudes()
+                if h.get("virages"):
+                    self.memoire.enregistrer_habitudes(ctx["circuit"], ctx["voiture"], h, session=ctx["session"])
+                for v in self.voitures.values():
+                    c = muret.conso_voiture(v)
+                    if v.id != self.dernier["joueur"]["_id"] and (c.get("conso_l") or c.get("conso_ve")):
+                        self.memoire.enregistrer_conso_rival(ctx["circuit"], muret.modele_voiture(v.voiture), v.classe,
+                                                             c.get("conso_l"), c.get("conso_ve"),
+                                                             session_cle=ctx["session"])
+                self._refs_memoire = self.memoire.references(ctx["circuit"], ctx["voiture"], self.dernier.get("meteo"),
+                                                             longueur_m=ctx["longueur_m"])
+        except Exception as err:
+            self.erreur = f"mémoire longue : {err}"
+
+    def briefing_avant_course(self):
+        """Texte court, calculé en local, à lire avant le départ (référence, conso, arrêts, habitudes)."""
+        if not self.memoire or not self.dernier.get("joueur"):
+            return None
+        ctx = self.contexte_memoire()
+        try:
+            return self.memoire.briefing_avant_course(ctx["circuit"], ctx["voiture"], self.dernier.get("meteo"),
+                                                      self.dernier.get("session", {}).get("temps_restant_s"))
+        except Exception:
+            return None
+
+    def analyse_coach(self):
+        with self._verrou_rapide:
+            a = self.coach.analyse()
+            a["priorite"] = self.coach.priorite()
+            a["rappels"] = self.coach.rappels_habitudes()[:2]
+            a["symptomes"] = self.coach.symptomes()
+            return a
 
     def _enregistrer(self, tour):
         if not self.dossier_historique:
@@ -633,6 +797,12 @@ class SuiviCourse:
                 "pneus": self.analyse_pneus(),
                 "rivaux": self.analyse_rivaux(),
                 "virages": self.analyse_virages(),
+                "muret": muret.analyse_muret(self),
+                "strategie_avancee": strategie.analyse(self),
+                "coach": self.analyse_coach(),
+                "memoire": self._refs_memoire,
+                "ligne_droite": self.ligne_droite(),
+                "flux": muret.resume_flux(self),
                 "relais": dict(self.relais[-1]) if self.relais else None,
                 "tours": [{k: v for k, v in t.items() if not k.startswith("_")} for t in self.tours_joueur[-6:]],
                 "evenements": list(self.evenements)[-8:],

@@ -141,6 +141,7 @@ class SourceLMU:
         self._mm = None
         self._rest = None
         self._avec_rest = api_rest
+        self._flux_resultats = None
 
     def ouvrir(self):
         self._mm = ouvrir_memoire(S.NOM_MEMOIRE, ctypes.sizeof(S.MemoireLMU))
@@ -194,7 +195,10 @@ class SourceLMU:
         etat["session"] = self._session(info, nb)
         etat["meteo"] = self._meteo(info)
         etat["drapeaux"] = self._drapeaux(info, joueur)
-        etat["classement"] = self._classement(voitures)
+        telem_par_id = {v.mID: v for v in d.telemetry.telemInfo[:min(d.telemetry.activeVehicles, S.MAX_VEHICULES)]}
+        etat["classement"] = self._classement(voitures, telem_par_id)
+        etat["flux_evenements"] = self._flux(d.scoring)
+        etat["dossier_resultats"] = texte(d.paths.stewardResults) or None
         if joueur is not None:
             etat["joueur"] = self._joueur(joueur, telem, etat["classement"])
         if telem is not None:
@@ -376,7 +380,47 @@ class SourceLMU:
             drapeaux["penalites_en_attente"] = joueur.mNumPenalties
         return drapeaux
 
-    def _classement(self, voitures):
+    def _flux(self, scoring):
+        """Nouveaux événements du flux de résultats en ligne (incidents, limites de piste,
+        pénalités de TOUTES les voitures). Le jeu y écrit un morceau du XML de résultats."""
+        try:
+            brut = bytes(scoring.scoringStream).split(b"\0", 1)[0]
+            if not brut:
+                return []
+            if self._flux_resultats is None:
+                from .resultats_xml import FluxResultats
+                self._flux_resultats = FluxResultats()
+            return self._flux_resultats.ajouter(brut)
+        except Exception:  # le flux est un bonus : jamais bloquant
+            return []
+
+    @staticmethod
+    def _rival(t):
+        """Ce que la télémétrie dit de la voiture d'un autre pilote (même structure que la nôtre).
+        HYPOTHÈSE : LMU remplit ces champs pour toutes les voitures (TinyPedal les lit ainsi)."""
+        if t is None:
+            return {}
+        res = {}
+        if t.mFuel > 0:
+            res["litres"] = round(t.mFuel, 2)
+        if t.mFuelCapacity > 0:
+            res["capacite_l"] = round(t.mFuelCapacity, 1)
+        if t.mVirtualEnergy > 0:
+            res["energie_virtuelle_pct"] = round(t.mVirtualEnergy * 100, 2)
+        av, ar = texte(t.mFrontTireCompoundName), texte(t.mRearTireCompoundName)
+        if av:
+            res["compose_avant"], res["compose_arriere"] = av, ar or av
+        usures = [r.mWear for r in t.mWheels]
+        if any(0 < u <= 1 for u in usures):
+            res["usure_pneus_pct"] = [round(u * 100, 1) for u in usures]
+        degats = sum(t.mDentSeverity)
+        res["degats_carrosserie"] = int(degats)
+        if t.mLastImpactET > 0:
+            res["dernier_choc_temps_s"] = round(t.mLastImpactET, 1)
+        res["pneus_creves"] = sum(1 for r in t.mWheels if r.mFlat)
+        return res
+
+    def _classement(self, voitures, telem_par_id=None):
         tri = sorted(voitures, key=lambda v: v.mPlace or 999)
         par_classe = {}
         lignes = []
@@ -413,6 +457,10 @@ class SourceLMU:
                 "penalites": v.mNumPenalties,
                 "statut": STATUTS_FIN.get(v.mFinishStatus, str(v.mFinishStatus)),
                 "est_joueur": bool(v.mIsPlayer),
+                # mFuelFraction : essence restante de CHAQUE voiture, 0-255 (= 0-100 %)
+                "carburant_pct": round(v.mFuelFraction / 255 * 100, 1),
+                "limite_stands_m": round(v.mPitLapDist, 1) if v.mPitLapDist > 0 else None,
+                **self._rival((telem_par_id or {}).get(v.mID)),
             })
         return lignes
 
