@@ -8,7 +8,7 @@ import threading
 import time
 
 from ingenieur.cerveau import IngenieurCourse, message_erreur
-from ingenieur.contexte import construire_contexte
+from ingenieur.contexte import construire_contexte, estimer_jetons
 from ingenieur.micro import FREQUENCE, Enregistreur, trouver_micro
 from ingenieur.sources import ouvrir_suivi
 
@@ -170,13 +170,14 @@ class Radio(threading.Thread):
                 voix.dire("Je n'ai pas encore de télémétrie, tu n'es pas en piste.")
                 continue
             try:
-                tableau = construire_contexte(suivi)
+                tableau = construire_contexte(suivi, question)  # briefing + détail des sujets de la question
             except Exception as err:
                 self.journal(f"Télémétrie illisible : {err}", "erreur")
                 voix.dire("Je n'arrive pas à lire la télémétrie.")
                 continue
 
             self.etat("reflexion")
+            self.jetons = estimer_jetons(tableau) + estimer_jetons(getattr(self.ingenieur, "consignes", ""))
             deja_appuye = self._repondre(question, tableau, voix)
 
     def _repondre(self, question, etat, voix):
@@ -216,6 +217,8 @@ class Radio(threading.Thread):
             if ecoute is not None:
                 delais.append(f"voix {ecoute:.1f} s")
             delais.append(f"fini {duree:.0f} s")
+            if getattr(self, "jetons", None):
+                delais.append(f"≈{self.jetons / 1000:.1f} k jetons envoyés")
             if getattr(self.ingenieur, "abonnement", False):
                 detail = ", ".join(delais) + ", inclus dans l'abonnement"
             else:

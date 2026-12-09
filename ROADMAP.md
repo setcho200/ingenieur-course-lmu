@@ -52,6 +52,17 @@ voiture derrière dans la seconde, gain ou perte de place.
 arrêts aux stands, énergie virtuelle, pneus, contacts rares, jaunes et FCY ; le début de course est
 rejoué en accéléré pour que l'ingénieur ait déjà un historique.
 
+## Fait en V0.5.1 : moins de jetons, même intelligence
+
+- Briefing permanent d'environ 150 jetons (position, rythme, autonomie, pneus, rivaux, dégâts,
+  derniers événements), toujours envoyé.
+- Tri par sujet de la question (carburant, pneus, rythme, rivaux, dégâts, météo, voiture) : seul le
+  détail utile est ajouté. Question générale ou inconnue : tableau complet, par sécurité.
+- Mesure : environ 2 900 jetons par question avant (consignes 1 300 + tableau 1 600),
+  1 500 à 2 400 maintenant. Le journal affiche l'estimation à chaque réponse.
+- L'analyse continue (10 fois par seconde) et les annonces automatiques tournent sur ton PC et ne
+  consomment aucun jeton : Claude n'est appelé que quand tu poses une question.
+
 ## À valider sur ton PC (impossible à tester sans le jeu)
 
 - [ ] Lecture des nouvelles valeurs dans LMU : secteurs des autres voitures, dégâts, énergie.

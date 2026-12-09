@@ -88,3 +88,26 @@ class TestOutils(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBriefing(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.sim, cls.suivi = course(graine=6, minutes_en_plus=10)
+
+    def test_sujets(self):
+        from ingenieur.contexte import sujets_question
+        self.assertEqual(sujets_question("Combien de tours avec l'essence ?"), {"carburant"})
+        self.assertEqual(sujets_question("Comment vont mes pneus ?"), {"pneus"})
+        self.assertNotIn("meteo", sujets_question("Dans le dernier secteur, je suis plus rapide que les gens devant ?"))
+        self.assertEqual(sujets_question("Fais-moi un point complet"), set())
+
+    def test_tableau_reduit(self):
+        from ingenieur.contexte import construire_contexte
+        complet = construire_contexte(self.suivi)
+        pneus = construire_contexte(self.suivi, "Comment vont mes pneus ?")
+        self.assertIn("BRIEFING", pneus)
+        self.assertIn("PNEUS", pneus)
+        self.assertNotIn("SECTEURS", pneus)
+        self.assertLess(len(pneus), len(complet) * 0.6)
+        self.assertEqual(construire_contexte(self.suivi, "test, tu m'entends ?"), complet)
