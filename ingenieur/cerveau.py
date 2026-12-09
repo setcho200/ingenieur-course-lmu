@@ -45,6 +45,36 @@ Pilote : ça va les pneus ?
 Toi : Oui, 88 pour cent à l'avant gauche, le plus usé. Ça tiendra un double relais, il resterait autour de 55 pour cent.
 """
 
+STYLES = {
+    "court": "STYLE CHOISI PAR LE PILOTE : très court. Une seule phrase, 15 mots au maximum, sauf s'il demande de détailler.",
+    "normal": "",
+    "detaille": "STYLE CHOISI PAR LE PILOTE : détaillé. Tu peux aller jusqu'à 3 phrases et 50 mots pour expliquer le pourquoi.",
+}
+TONS = {
+    "calme": "",
+    "motivant": "TON CHOISI PAR LE PILOTE : motivant. Encourage-le franchement quand il progresse, pousse-le à attaquer quand c'est le moment.",
+    "direct": "TON CHOISI PAR LE PILOTE : direct. Que l'information utile, aucun encouragement ni formule.",
+}
+
+
+def consignes_personnalisees(cfg=None):
+    """Les consignes de base, plus les préférences du pilote (prénom, style, ton, unités)."""
+    if cfg is None or not cfg.has_section("ingenieur"):
+        return CONSIGNES
+    i = cfg["ingenieur"]
+    ajouts = [STYLES.get(i.get("style", "normal"), ""), TONS.get(i.get("ton", "calme"), "")]
+    prenom = i.get("prenom", "").strip()
+    if prenom:
+        ajouts.append(f"Le pilote s'appelle {prenom[:40]} : appelle-le par son prénom de temps en temps, pas à chaque message.")
+    pression = i.get("pression", "kPa")
+    if pression == "psi":
+        ajouts.append("Donne les pressions de pneus en psi (1 psi = 6,895 kPa), arrondies au dixième.")
+    elif pression == "bar":
+        ajouts.append("Donne les pressions de pneus en bar (1 bar = 100 kPa), arrondies au centième.")
+    ajouts = [a for a in ajouts if a]
+    return CONSIGNES + ("\nPRÉFÉRENCES DU PILOTE\n" + "\n".join(f"- {a}" for a in ajouts) + "\n" if ajouts else "")
+
+
 NB_ECHANGES_MEMOIRE = 3  # échanges précédents rappelés à Claude
 
 # Modèles qui acceptent le "plan B" automatique de l'API en cas de refus (rare).
@@ -96,8 +126,9 @@ def creer_client(cle_api=""):
 
 
 class IngenieurCourse:
-    def __init__(self, modele="claude-haiku-5-5", effort="low", client=None, cle_api=""):
+    def __init__(self, modele="claude-haiku-5-5", effort="low", client=None, cle_api="", consignes=None):
         self.client = client or creer_client(cle_api)
+        self.consignes = consignes or CONSIGNES
         self.modele = modele
         self.effort = effort
         self.echanges = []  # [(question, reponse), ...]
@@ -118,7 +149,7 @@ class IngenieurCourse:
         parametres = dict(
             model=self.modele,
             max_tokens=500,  # réponses radio courtes
-            system=CONSIGNES,
+            system=self.consignes,
             messages=[{"role": "user", "content": message}],
             **options_vitesse(self.modele, self.effort),
         )

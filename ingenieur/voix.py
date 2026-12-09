@@ -2,9 +2,13 @@
 
 - "edge" : voix Microsoft Edge en ligne (edge-tts). Gratuite, très naturelle, besoin d'Internet.
   Ce n'est pas un service officiel : il peut ne pas répondre.
-- "piper" : voix Piper, sur ton PC, hors ligne (environ 60 Mo à télécharger une fois). Naturelle.
+- "supertonic" : voix Supertonic 3, sur ton PC, hors ligne (environ 400 Mo une fois). La plus
+  naturelle des voix hors ligne (10 voix, 5 hommes et 5 femmes).
+- "piper" : voix Piper, sur ton PC, hors ligne (environ 60 Mo à télécharger une fois). Correcte.
 - "windows" : voix intégrée à Windows (SAPI), hors ligne, plus robotique. Toujours là.
-- "auto" (conseillé) : Microsoft si Internet répond, sinon Piper si elle est téléchargée, sinon Windows.
+- "auto" (conseillé) : Microsoft si Internet répond, sinon Supertonic, Piper ou Windows.
+
+Toutes les voix passent ensuite par l'effet « radio d'équipe » réglable (ingenieur/radio_fx.py).
 
 Pour répondre plus vite, la réponse est lue phrase par phrase : la première phrase part
 dans le casque pendant que Claude écrit encore la suite.
@@ -31,13 +35,22 @@ from ingenieur import config
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
+# Les voix « Multilingual » de Microsoft sont les plus naturelles (intonation plus vivante).
 VOIX_FR = {
+    "Rémy (homme, la plus naturelle)": "fr-FR-RemyMultilingualNeural",
+    "Vivienne (femme, la plus naturelle)": "fr-FR-VivienneMultilingualNeural",
     "Henri (homme)": "fr-FR-HenriNeural",
     "Denise (femme)": "fr-FR-DeniseNeural",
-    "Rémy (homme)": "fr-FR-RemyMultilingualNeural",
-    "Vivienne (femme)": "fr-FR-VivienneMultilingualNeural",
-    "Antoine (Québec)": "fr-CA-AntoineNeural",
+    "Eloise (femme)": "fr-FR-EloiseNeural",
+    "Fabrice (homme, Suisse)": "fr-CH-FabriceNeural",
+    "Gérard (homme, Belgique)": "fr-BE-GerardNeural",
+    "Antoine (homme, Québec)": "fr-CA-AntoineNeural",
+    "Jean (homme, Québec)": "fr-CA-JeanNeural",
 }
+
+VOIX_SUPERTONIC = {**{f"Homme {i}": f"M{i}" for i in range(1, 6)}, **{f"Femme {i}": f"F{i}" for i in range(1, 6)}}
+ETAPES_SUPERTONIC = 6       # qualité / vitesse (5 = rapide, 12 = meilleur)
+FREQUENCE_SORTIE = 44100
 
 VOIX_PIPER = {
     "Siwis (femme)": "fr_FR-siwis-medium",
@@ -113,6 +126,48 @@ def charger_piper(nom):
     return _voix_piper[nom]
 
 
+def dossier_supertonic():
+    return config.dossier() / "supertonic3"
+
+
+def supertonic_present():
+    try:
+        from supertonic.loader import has_all_onnx_modules
+        return has_all_onnx_modules(dossier_supertonic())
+    except Exception:
+        return False
+
+
+def telecharger_supertonic():
+    """Télécharge le modèle Supertonic 3 (≈ 400 Mo, une seule fois)."""
+    from supertonic.loader import download_model
+    dossier_supertonic().parent.mkdir(parents=True, exist_ok=True)
+    download_model(dossier_supertonic(), "supertonic-3")
+
+
+_supertonic = []
+
+
+def charger_supertonic():
+    if not _supertonic:
+        from supertonic import TTS
+        _supertonic.append(TTS(model="supertonic-3", model_dir=dossier_supertonic(), auto_download=False))
+    return _supertonic[0]
+
+
+def lire_wav(fichier):
+    """Fichier wav (en mémoire) -> (échantillons float mono, fréquence)."""
+    with wave.open(fichier, "rb") as w:
+        sr, canaux, largeur = w.getframerate(), w.getnchannels(), w.getsampwidth()
+        brut = w.readframes(w.getnframes())
+    if largeur != 2:
+        raise RuntimeError(f"format wav inattendu ({largeur * 8} bits)")
+    x = np.frombuffer(brut, dtype=np.int16).astype(np.float32) / 32768
+    if canaux > 1:
+        x = x.reshape(-1, canaux).mean(axis=1)
+    return x, sr
+
+
 def vitesse_en_facteur(vitesse):
     """« +10% » -> 1.10"""
     try:
@@ -136,11 +191,15 @@ async def synthese_edge(texte, voix, vitesse):
 
 class Voix:
     def __init__(self, moteur="auto", voix_edge="fr-FR-HenriNeural", vitesse="+10%", sortie="",
-                 voix_piper="fr_FR-siwis-medium"):
+                 voix_piper="fr_FR-siwis-medium", voix_super="M1", effet_radio=0, son_radio="f1", volume=100):
         self.moteur = moteur
         self.voix_edge = voix_edge
         self.voix_piper = voix_piper
+        self.voix_super = voix_super
         self.vitesse = vitesse
+        self.effet_radio = float(effet_radio or 0)
+        self.son_radio = son_radio
+        self.volume = max(0.2, min(2.0, float(volume or 100) / 100))
         self.echecs_edge = 0
         self.edge_en_pause_jusqua = 0.0
         self.dernier_moteur = ""
@@ -149,37 +208,57 @@ class Voix:
             appareil = next((n for n in sorties_audio() if sortie.lower() in n.lower()), None)
         with _verrou_son:
             pygame.mixer.quit()
-            pygame.mixer.init(frequency=44100, size=-16, channels=2, devicename=appareil)
+            pygame.mixer.init(frequency=FREQUENCE_SORTIE, size=-16, channels=2, devicename=appareil)
+            self.frequence, _, self.canaux = pygame.mixer.get_init()
         self.sortie_trouvee = appareil is not None or not sortie
+        self.canal = None
+        self._bruits = {}
+
+    @classmethod
+    def depuis_config(cls, v):
+        """Crée la voix à partir de la section [voix] des réglages."""
+        return cls(v.get("moteur", "auto"), v.get("voix_edge", "fr-FR-HenriNeural"), v.get("vitesse", "+10%"),
+                   v.get("sortie", ""), v.get("voix_piper", "fr_FR-siwis-medium"), v.get("voix_super", "M1"),
+                   v.get("effet_radio", "0"), v.get("son_radio", "f1"), v.get("volume", "100"))
 
     def moteurs(self):
         """Ordre des voix à essayer, de la meilleure à la plus sûre."""
+        hors_ligne = ["supertonic", "piper", "windows"]
         if self.moteur == "windows":
             return ["windows"]
-        if self.moteur == "piper":
-            return ["piper", "windows"]
+        if self.moteur in ("piper", "supertonic"):
+            return [self.moteur] + [m for m in hors_ligne if m != self.moteur]
         if self.moteur == "edge":
-            return ["edge", "piper", "windows"]
-        ordre = ["edge", "piper", "windows"]
+            return ["edge"] + hors_ligne
         if time.monotonic() < self.edge_en_pause_jusqua:
-            ordre.remove("edge")
-        return ordre
+            return hors_ligne
+        return ["edge"] + hors_ligne
 
     # ------------------------------------------------------------------ fabrication du son
     def synthetiser(self, texte):
-        """Renvoie le son (fichier en mémoire) et son type : ("mp3" ou "wav")."""
+        """Fabrique la phrase, applique l'effet radio, et renvoie un son prêt à jouer."""
+        echantillons, sr = self.synthetiser_brut(texte)
+        return self.preparer(echantillons, sr, effet=True)
+
+    def synthetiser_brut(self, texte):
+        """Renvoie (échantillons float mono, fréquence) avec la meilleure voix disponible."""
         derniere_erreur = None
         for moteur in self.moteurs():
             try:
                 if moteur == "edge":
-                    son = asyncio.run(asyncio.wait_for(self._edge(texte), DELAI_EDGE_S)), "mp3"
+                    mp3 = asyncio.run(asyncio.wait_for(self._edge(texte), DELAI_EDGE_S))
+                    son = self._decoder(mp3)
                     self.echecs_edge = 0
+                elif moteur == "supertonic":
+                    if not supertonic_present():
+                        continue
+                    son = self._supertonic(texte)
                 elif moteur == "piper":
                     if not piper_presente(self.voix_piper):
                         continue
-                    son = self._piper(texte), "wav"
+                    son = lire_wav(self._piper(texte))
                 else:
-                    son = self._windows(texte), "wav"
+                    son = lire_wav(self._windows(texte))
                 self.dernier_moteur = moteur
                 return son
             except Exception as err:
@@ -190,8 +269,24 @@ class Voix:
                         self.edge_en_pause_jusqua = time.monotonic() + PAUSE_EDGE_S
         raise RuntimeError(f"aucune voix disponible ({derniere_erreur})")
 
+    def _decoder(self, fichier):
+        """mp3 (ou autre) -> échantillons, en passant par le lecteur de pygame."""
+        with _verrou_son:
+            tableau = pygame.sndarray.array(pygame.mixer.Sound(file=fichier))
+        tableau = tableau.astype(np.float32) / 32768
+        if tableau.ndim == 2:
+            tableau = tableau.mean(axis=1)
+        return tableau, self.frequence
+
     async def _edge(self, texte):
         return await synthese_edge(texte, self.voix_edge, self.vitesse)
+
+    def _supertonic(self, texte):
+        tts = charger_supertonic()
+        style = tts.get_voice_style(voice_name=self.voix_super)
+        wav, _ = tts.synthesize(texte, voice_style=style, total_steps=ETAPES_SUPERTONIC, lang="fr",
+                                speed=1.05 * vitesse_en_facteur(self.vitesse), silence_duration=0.15)
+        return np.asarray(wav, dtype=np.float32).reshape(-1), tts.sample_rate
 
     def _piper(self, texte):
         from piper_tts import SynthesisConfig
@@ -224,34 +319,61 @@ class Voix:
         return io.BytesIO(donnees)
 
     # ------------------------------------------------------------------ lecture
-    def jouer(self, son, type_son, interrompre=None):
+    def preparer(self, echantillons, sr, effet=False):
+        """Échantillons float mono -> son pygame à la fréquence de la sortie (avec l'effet radio)."""
+        x = np.asarray(echantillons, dtype=np.float32)
+        if sr != self.frequence and len(x):
+            duree = len(x) / sr
+            x = np.interp(np.arange(0, duree, 1 / self.frequence), np.arange(len(x)) / sr, x).astype(np.float32)
+        if effet and self.effet_radio > 0:
+            from ingenieur.radio_fx import appliquer_effet
+            x = appliquer_effet(x, self.frequence, self.effet_radio)
+        elif len(x):
+            m = float(np.max(np.abs(x)))
+            if m > 1e-6:
+                x = x * (0.9 / m)
+        donnees = (np.clip(x * self.volume, -1, 1) * 32767).astype(np.int16)
+        with _verrou_son:
+            return pygame.sndarray.make_sound(np.repeat(donnees[:, None], self.canaux, axis=1).copy())
+
+    def jouer(self, son, interrompre=None):
         """Joue un son. Renvoie True si interrompre() est devenu vrai pendant la lecture."""
         with _verrou_son:
-            pygame.mixer.music.load(son, type_son)
-            pygame.mixer.music.play()
+            self.canal = son.play()
+        if self.canal is None:
+            return False
         while True:
             with _verrou_son:
-                occupe = pygame.mixer.music.get_busy()
+                occupe = self.canal.get_busy()
             if not occupe:
                 return False
             if interrompre and interrompre():
                 with _verrou_son:
-                    pygame.mixer.music.stop()
+                    self.canal.stop()
                 return True
             time.sleep(0.02)
 
     def dire(self, texte, interrompre=None):
         if not texte.strip():
             return False
-        return self.jouer(*self.synthetiser(texte), interrompre)
+        return self.jouer(self.synthetiser(texte), interrompre)
 
     def bip(self, aigu=True):
+        """Son d'ouverture (aigu=True) ou de fermeture du micro : style radio F1, ou simple bip."""
+        cle = (self.son_radio, aigu)
+        if cle not in self._bruits:
+            from ingenieur import radio_fx
+            if self.son_radio == "bip":
+                x = radio_fx.bip(self.frequence, aigu)
+            else:
+                x = radio_fx.son_ouverture(self.frequence) if aigu else radio_fx.son_fermeture(self.frequence)
+            donnees = (np.clip(x * self.volume, -1, 1) * 32767).astype(np.int16)
+            with _verrou_son:
+                self._bruits[cle] = pygame.sndarray.make_sound(np.repeat(donnees[:, None], self.canaux, axis=1).copy())
+        son = self._bruits[cle]
         with _verrou_son:
-            freq, _, canaux = pygame.mixer.get_init()
-            t = np.arange(int(freq * 0.08)) / freq
-            onde = (np.sin(2 * np.pi * (1200 if aigu else 700) * t) * 0.25 * 32767).astype(np.int16)
-            pygame.sndarray.make_sound(np.repeat(onde[:, None], canaux, axis=1).copy()).play()
-        time.sleep(0.09)
+            son.play()
+        time.sleep(son.get_length() + 0.01)
 
     def parole(self):
         return Parole(self)
@@ -307,10 +429,10 @@ class Parole:
             element = self.sons.get()
             if element is None:
                 return False
-            if element[0] == "erreur":
+            if isinstance(element, tuple) and element[0] == "erreur":
                 continue
             if self.debut_lecture_s is None:
                 self.debut_lecture_s = time.monotonic() - self.debut
-            if self.voix.jouer(*element, interrompre):
+            if self.voix.jouer(element, interrompre):
                 self.annule = True
                 return True
