@@ -30,7 +30,7 @@ class TestFiches(unittest.TestCase):
 
     def test_seuil_reglable(self):
         cfg = configparser.ConfigParser()
-        cfg.read_dict({"ingenieur": {"seuil_pneus_pluie": "8"}})
+        cfg.read_dict({"telemetrie": {"seuil_pluie_pct": "8"}})
         self.assertIn("dès environ 8 %", savoir_pour("pluie ?", "", cfg))
         self.assertIn("environ 5 %", fiche_pluie())
 

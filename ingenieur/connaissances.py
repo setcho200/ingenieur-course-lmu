@@ -14,8 +14,8 @@ en jeu (bascule pneus pluie). Les chiffres marqués « environ » sont des ordre
 import re
 
 # Humidité moyenne de la piste (en %) à partir de laquelle le pneu pluie devient plus rapide que le
-# slick dans LMU. Retour du pilote en jeu : dès environ 5 %. Réglable dans config.ini :
-# [ingenieur] seuil_pneus_pluie = 5
+# slick dans LMU. Retour du pilote en jeu : dès environ 5 %. Réglable dans config.ini, même réglage
+# que la télémétrie : [telemetrie] seuil_pluie_pct = 5
 SEUIL_PNEUS_PLUIE_PCT = 5
 
 
@@ -100,7 +100,7 @@ MOTS_REGLES = ("penalit", "drive", "stop and go", "stop-and-go", "limite", "trac
 
 def _seuil(cfg):
     try:
-        return max(1, min(50, int(float(cfg.get("ingenieur", "seuil_pneus_pluie", fallback=SEUIL_PNEUS_PLUIE_PCT)))))
+        return max(1, min(50, round(float(cfg.get("telemetrie", "seuil_pluie_pct", fallback=SEUIL_PNEUS_PLUIE_PCT)))))
     except (AttributeError, ValueError, TypeError):
         return SEUIL_PNEUS_PLUIE_PCT
 

@@ -65,7 +65,7 @@ rejoué en accéléré pour que l'ingénieur ait déjà un historique.
 
 ## V0.6 : un ingénieur expert de LMU, qui parle comme à la radio
 - Savoir LMU (`ingenieur/connaissances.py`) : énergie virtuelle (Hypercar et LMGT3, stop-and-go de 100 s à 0 %), rapport carburant, hybrides LMH et LMDh, pneus et trains limités, pluie, multiclasse et drapeaux bleus, limites de piste, départ, Full Course Yellow. Seules les fiches utiles à la question partent à Claude (environ 100 à 450 jetons).
-- Pneus pluie : plus rapides que les slicks dès environ 5 % d'humidité moyenne de piste (retour du pilote ; aucun chiffre officiel trouvé). Réglable : `[ingenieur] seuil_pneus_pluie = 5`.
+- Pneus pluie : plus rapides que les slicks dès environ 5 % d'humidité moyenne de piste (retour du pilote ; aucun chiffre officiel trouvé). Réglable : `[telemetrie] seuil_pluie_pct = 5`.
 - Enjeux selon la session (essais, qualification, course, warm-up), lus sur la première ligne du tableau de bord.
 - Ton radio : 20 mots maximum par défaut, réponse exacte au nombre de tours demandé, repères en virages ou secteurs (jamais en kilomètres), prénom presque jamais (bloqué automatiquement s'il a été dit dans les 4 dernières réponses), pas de « je n'ai pas la donnée » à rallonge.
 - À valider sur le PC : le seuil de pluie et le ton en vraie course.
