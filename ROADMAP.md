@@ -70,6 +70,11 @@ rejoué en accéléré pour que l'ingénieur ait déjà un historique.
 - Ton radio : 20 mots maximum par défaut, réponse exacte au nombre de tours demandé, repères en virages ou secteurs (jamais en kilomètres), prénom presque jamais (bloqué automatiquement s'il a été dit dans les 4 dernières réponses), pas de « je n'ai pas la donnée » à rallonge.
 - À valider sur le PC : le seuil de pluie et le ton en vraie course.
 
+## V0.6.1 : annonces d'incidents intelligentes
+- `telemetrie/incidents.py` : repère les voitures arrêtées ou très lentes hors stands (plus de 2 s sous 40 km/h), les accrochages (plusieurs voitures au même endroit) et les abandons, puis les relie aux drapeaux jaunes et aux Full Course Yellow.
+- Le lieu est toujours dit (« dans Arnage », « entre Mulsanne et Indianapolis », sinon « secteur 2 »). Si c'est la classe du pilote ou son rival direct, l'ingénieur nomme les voitures ; sinon, seulement « attention, drapeau jaune » et le lieu, sauf une voiture lente juste devant lui. Le détail complet part toujours dans le journal du tableau de bord.
+- Le tout tourne en local, sans IA : ça marche pareil avec Claude, ChatGPT ou Gemini.
+
 ## V0.6.3 : réponses plus rapides et mieux ciblées
 - Réponses immédiates, sans IA, aux questions simples (`ingenieur/reponses_rapides.py`) : essence, énergie, autonomie, position, écart devant ou derrière, temps et tours restants, nombre d'arrêts, dernier et meilleur tour, moyenne sur 3, 5 ou 10 tours, vitesse de pointe. Dès qu'il y a une décision, une comparaison, un secteur ou deux questions à la fois, c'est l'IA qui répond.
 - La voix part dès la première virgule après 3 mots, sans attendre la fin de la phrase.
