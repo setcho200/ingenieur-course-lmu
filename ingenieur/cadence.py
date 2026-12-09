@@ -1,0 +1,111 @@
+"""Quand la radio a le droit de parler d'elle-même : dans les lignes droites, sauf urgence.
+
+Idée reprise de LMU Engineer (« waits for straights ») et des vrais ingénieurs : on ne parle pas au
+pilote au freinage ni en plein virage. Règles :
+- priorité 1 (box ce tour, crevaison, gros choc, pénalité, drapeau sur ma trajectoire) : tout de suite ;
+- le reste attend une ligne droite (accélérateur à fond, pas de frein, vite, depuis 1,5 s),
+  dans la limite de [annonces] max_par_tour messages par tour (10 par défaut, comme LMU Engineer) ;
+- une annonce qui a trop attendu n'a plus de sens : elle est oubliée (« voiture derrière » vieille
+  de 40 s, par exemple).
+Les réponses aux questions du pilote ne passent pas par ici : il a demandé, on répond tout de suite.
+"""
+
+import time
+
+ACCEL_MINI = 90        # % d'accélérateur
+VITESSE_MINI = 150     # km/h
+DUREE_MINI_S = 1.5     # en ligne droite depuis au moins...
+PEREMPTION_S = {1: 60, 2: 40, 3: 20}  # au-delà, l'annonce n'est plus d'actualité
+
+
+def en_ligne_droite_brut(joueur):
+    """Instantané « on est en ligne droite » à partir des pédales et de la vitesse."""
+    if not joueur:
+        return False
+    volant = joueur.get("volant_pct")
+    return ((joueur.get("accelerateur_pct") or 0) >= ACCEL_MINI and (joueur.get("frein_pct") or 0) <= 2
+            and (joueur.get("vitesse_kmh") or 0) >= VITESSE_MINI and (volant is None or abs(volant) <= 10))
+
+
+class Cadence:
+    def __init__(self, suivi, max_par_tour=10, horloge=time.monotonic):
+        self.suivi = suivi
+        self.max_par_tour = max(1, int(max_par_tour))
+        self.horloge = horloge
+        self.attente = []          # [priorité, catégorie, texte, arrivée]
+        self._depuis = None        # début de la ligne droite en cours
+        self._tour = None
+        self.dits_ce_tour = 0
+
+    @classmethod
+    def depuis_config(cls, cfg, suivi):
+        try:
+            n = cfg.getint("annonces", "max_par_tour", fallback=10)
+        except (ValueError, AttributeError):
+            n = 10
+        return cls(suivi, n)
+
+    # ------------------------------------------------------------ ligne droite
+    def ligne_droite(self):
+        """True si on peut parler sans gêner : ligne droite établie, ou voiture arrêtée / aux stands."""
+        maintenant = self.horloge()
+        f = getattr(self.suivi, "ligne_droite", None)
+        if callable(f):  # détection du suivi (carte du circuit) quand elle existe
+            try:
+                ld = f()
+                if isinstance(ld, dict):
+                    return bool(ld.get("en_ligne_droite"))
+            except Exception:
+                pass
+        j = (self.suivi.instantane() or {}).get("joueur") or {}
+        if j.get("aux_stands") or (j.get("vitesse_kmh") or 0) < 5:
+            self._depuis = None
+            return True  # au garage, à l'arrêt ou dans la voie des stands : rien à gêner
+        if en_ligne_droite_brut(j):
+            if self._depuis is None:
+                self._depuis = maintenant
+            return maintenant - self._depuis >= DUREE_MINI_S
+        self._depuis = None
+        return False
+
+    def _compter_tour(self):
+        j = (self.suivi.instantane() or {}).get("joueur") or {}
+        tour = j.get("tours_completes")
+        if tour != self._tour:
+            self._tour, self.dits_ce_tour = tour, 0
+
+    # ------------------------------------------------------------ annonces
+    def _ramasser(self, niveau_max):
+        while True:
+            a = self.suivi.prendre_alerte(niveau_max, details=True)
+            if not a:
+                break
+            if isinstance(a, str):  # ancien suivi : texte seul
+                a = (2, "", a)
+            prio, cat, texte = a
+            if any(x[2] == texte for x in self.attente):
+                continue
+            self.attente.append([prio, cat, texte, self.horloge()])
+
+    def ajouter(self, priorite, categorie, texte):
+        """Annonce venue d'ailleurs que le suivi (coaching du débrief...)."""
+        if texte and not any(x[2] == texte for x in self.attente):
+            self.attente.append([priorite, categorie, texte, self.horloge()])
+
+    def prochaine(self, niveau_max):
+        """(priorité, catégorie, texte) de l'annonce à dire maintenant, ou None (attendre)."""
+        if not niveau_max:
+            return None
+        self._ramasser(niveau_max)
+        maintenant = self.horloge()
+        self.attente = [a for a in self.attente if maintenant - a[3] <= PEREMPTION_S.get(a[0], 30)]
+        if not self.attente:
+            return None
+        self.attente.sort(key=lambda a: (a[0], a[3]))
+        self._compter_tour()
+        prio = self.attente[0][0]
+        if prio > 1 and (self.dits_ce_tour >= self.max_par_tour or not self.ligne_droite()):
+            return None
+        a = self.attente.pop(0)
+        self.dits_ce_tour += 1
+        return a[0], a[1], a[2]

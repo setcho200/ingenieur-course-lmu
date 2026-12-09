@@ -1,0 +1,272 @@
+"""Débrief de relais ou de session, calculé en local (zéro jeton) et dit par l'ingénieur.
+
+Idées reprises de LMU Engineer (débrief de session), Track Titan (une seule cause à la fois, chiffrée
+en dixièmes) et Coach Dave Delta (tour théorique, où se perd le temps) :
+- tour théorique (somme des meilleurs secteurs) contre meilleur tour et moyenne ;
+- régularité (écart type des tours propres) ;
+- les 3 virages où le pilote perd le plus, en moyenne sur la session, avec la cause probable ;
+- UN objectif pour le prochain relais ;
+- une note sur 100 (rythme, régularité, propreté, voiture intacte).
+
+Déclenché quand le pilote dit « débrief » / « bilan », et tout seul à la fin de la session.
+"""
+
+import json
+import re
+import statistics
+import time
+from pathlib import Path
+
+DEMANDE = re.compile(r"\b(d[ée]brief\w*|bilan|r[ée]sum[ée] (du|de mon|de la) (relais|session|course))\b", re.I)
+
+
+def est_demande(question):
+    return bool(DEMANDE.search(question or ""))
+
+
+def _propres(tours):
+    return [t for t in tours if t.get("temps") and t.get("complet", True) and not t.get("invalide")
+            and not t.get("entree_stands") and not t.get("sortie_stands") and not t.get("jaune")
+            and not t.get("secteur_jaune")]
+
+
+def _dixiemes(s):
+    """0.34 -> « 3 dixièmes », 1.2 -> « 1 seconde 2 »."""
+    s = abs(s)
+    if s < 1:
+        return f"{max(1, round(s * 10))} dixième{'s' if round(s * 10) > 1 else ''}"
+    entier, dec = int(s), round((s - int(s)) * 10)
+    if dec == 10:
+        entier, dec = entier + 1, 0
+    return f"{entier} seconde{'s' if entier > 1 else ''}" + (f" {dec}" if dec else "")
+
+
+def _temps_tour(t):
+    m, s = divmod(t, 60)
+    return f"{int(m)} minutes {s:04.1f}".replace(".", " et ") if m else f"{s:.1f} secondes"
+
+
+class Bilan:
+    """Accumule, tour après tour, le temps perdu dans chaque virage (l'analyse du suivi ne porte que sur
+    le dernier tour). observer() est appelé souvent ; le travail n'est fait qu'une fois par tour."""
+
+    def __init__(self):
+        self._dernier_tour = None
+        self.pertes = {}      # virage -> [pertes en s]
+        self.noms = {}        # virage -> nom parlé
+        self.diagnostics = {}  # virage -> {diagnostic: nombre}
+        self.session_finie_annoncee = False
+        self.historique = []   # par tour mesuré : {virage: perte}
+        self.coaching_dit = {}  # virage -> n° de tour du dernier conseil
+        self.conseils = []      # conseils de coaching à dire (pris par la radio)
+
+    def observer(self, suivi):
+        tours = getattr(suivi, "tours_joueur", None) or []
+        n = len(tours)
+        if n == self._dernier_tour:
+            return
+        self._dernier_tour = n
+        try:
+            vir = suivi.analyse_virages()
+        except Exception:
+            return
+        if not vir.get("disponible"):
+            return
+        # Référence : mon meilleur tour si mesuré (erreurs de pilotage), sinon la voiture devant.
+        comps = vir.get("comparaisons") or []
+        ref = next((c for c in comps if c.get("contre") == "mon meilleur tour"), None) or (comps[0] if comps else None)
+        if not ref:
+            return
+        ce_tour = {}
+        for x in ref.get("plus_grosses_pertes") or []:
+            if x.get("virage") is not None and (x.get("perte_s") or 0) > 0:
+                ce_tour[x["virage"]] = x["perte_s"]
+        self.historique.append(ce_tour)
+        self._coaching(n)
+        for x in ref.get("plus_grosses_pertes") or []:
+            v = x.get("virage")
+            if v is None or (x.get("perte_s") or 0) <= 0:
+                continue
+            self.pertes.setdefault(v, []).append(x["perte_s"])
+            self.noms[v] = x.get("nom") or f"virage {v}"
+            if x.get("diagnostic"):
+                d = self.diagnostics.setdefault(v, {})
+                d[x["diagnostic"]] = d.get(x["diagnostic"], 0) + 1
+
+    def _coaching(self, tour):
+        """Conseil seulement si la même erreur revient (3 tours sur les 4 derniers, au moins 15 centièmes),
+        un seul virage à la fois, et pas deux fois de suite le même conseil avant 5 tours (méthode LMU Engineer)."""
+        recents = self.historique[-4:]
+        if len(recents) < 3:
+            return
+        candidats = []
+        for v in set().union(*recents):
+            pertes = [h[v] for h in recents if h.get(v, 0) >= PERTE_COACHING_S]
+            if len(pertes) >= 3 and tour - self.coaching_dit.get(v, -99) >= 5:
+                candidats.append((sum(pertes) / len(pertes), v))
+        if not candidats:
+            return
+        perte, v = max(candidats)
+        self.coaching_dit[v] = tour
+        diag = max(self.diagnostics.get(v, {"": 0}).items(), key=lambda kv: kv[1])[0]
+        self.conseils.append(f"{self.noms.get(v, f'virage {v}')} : tu y laisses {_dixiemes(perte)} à chaque tour, "
+                             f"{_conseil(diag)}.")
+
+    def prendre_conseil(self):
+        return self.conseils.pop(0) if self.conseils else None
+
+    def pires_virages(self, n=3, tours_mesures=None):
+        """Les n virages où je perds le plus en moyenne sur la session (s par tour)."""
+        tours_mesures = tours_mesures or max((len(p) for p in self.pertes.values()), default=1)
+        res = []
+        for v, pertes in self.pertes.items():
+            moyenne = sum(pertes) / max(tours_mesures, len(pertes))  # un tour sans perte compte pour 0
+            diag = max(self.diagnostics.get(v, {"": 0}).items(), key=lambda kv: kv[1])[0]
+            res.append({"virage": v, "nom": self.noms.get(v, f"virage {v}"), "perte_moy_s": round(moyenne, 2),
+                        "frequence": len(pertes), "diagnostic": diag})
+        return sorted(res, key=lambda r: -r["perte_moy_s"])[:n]
+
+    def session_terminee(self, suivi):
+        """True une seule fois, quand la session passe à « terminée »."""
+        phase = ((suivi.instantane() or {}).get("session") or {}).get("phase", "")
+        if "termin" in (phase or "") and not self.session_finie_annoncee:
+            self.session_finie_annoncee = True
+            return True
+        return False
+
+
+PERTE_COACHING_S = 0.15
+
+
+def _conseil(diag):
+    diag = diag or ""
+    return ("freine un peu plus tôt et garde de la vitesse au point de corde" if "mini plus basse" in diag
+            else "remets les gaz plus tôt, sortie propre" if "sortie" in diag or "remise" in diag
+            else "freine plus tard, en dégressif" if "tôt" in diag
+            else "même point de freinage à chaque tour")
+
+
+def calculer(suivi, bilan=None):
+    """Le débrief chiffré (dict) ; None s'il n'y a pas encore assez de tours."""
+    tours = [t for t in (getattr(suivi, "tours_joueur", None) or []) if t.get("temps")]
+    propres = _propres(tours)
+    if len(propres) < 2:
+        return None
+    temps = [t["temps"] for t in propres]
+    meilleur = min(temps)
+    moyenne = sum(temps) / len(temps)
+    # Tour théorique : meilleurs secteurs (tous tours propres)
+    secteurs = [t["secteurs"] for t in propres if t.get("secteurs") and len(t["secteurs"]) == 3
+                and all(s for s in t["secteurs"])]
+    meilleurs_s = [min(s[i] for s in secteurs) for i in range(3)] if secteurs else None
+    theorique = round(sum(meilleurs_s), 3) if meilleurs_s else meilleur
+    moy_s = [sum(s[i] for s in secteurs) / len(secteurs) for i in range(3)] if secteurs else None
+    perte_secteurs = [round(moy_s[i] - meilleurs_s[i], 2) for i in range(3)] if secteurs else None
+    # Régularité : écart type sans le pire tour (un trafic n'est pas une faute)
+    serie = sorted(temps)[:-1] if len(temps) >= 5 else temps
+    regularite = round(statistics.pstdev(serie), 2) if len(serie) >= 2 else 0.0
+    invalides = sum(1 for t in tours if t.get("invalide"))
+    incidents = 0
+    try:
+        a = suivi.analyse()
+        incidents = sum(1 for e in a.get("evenements") or [] if re.search(r"choc|touch|sortie|tête", e.get("texte", ""), re.I))
+        conso = (a.get("carburant") or {}).get("conso_moy")
+    except Exception:
+        conso = None
+    virages = (bilan.pires_virages(3, len(propres)) if bilan else [])
+    if not virages:
+        try:
+            vir = suivi.analyse_virages()
+            for c in vir.get("comparaisons") or []:
+                for x in c.get("plus_grosses_pertes") or []:
+                    if not any(v["virage"] == x["virage"] for v in virages):
+                        virages.append({"virage": x["virage"], "nom": x.get("nom") or f"virage {x['virage']}",
+                                        "perte_moy_s": x.get("perte_s", 0), "frequence": 1,
+                                        "diagnostic": x.get("diagnostic", "")})
+            virages = sorted(virages, key=lambda r: -r["perte_moy_s"])[:3]
+        except Exception:
+            pass
+
+    # Note sur 100
+    ecart_rythme = moyenne - theorique
+    p_rythme = max(0.0, 40 * (1 - ecart_rythme / 3.0))                    # 0 s -> 40 ; 3 s -> 0
+    p_regul = max(0.0, 30 * (1 - max(0.0, regularite - 0.2) / 1.3))       # 0,2 s -> 30 ; 1,5 s -> 0
+    p_propre = 20 * (1 - min(1.0, invalides / max(1, len(tours)) * 3))   # 1 tour invalide sur 3 -> 0
+    p_voiture = max(0, 10 - 4 * incidents)
+    note = round(p_rythme + p_regul + p_propre + p_voiture)
+
+    d = {"tours": len(tours), "tours_propres": len(propres), "meilleur": round(meilleur, 3),
+         "moyenne": round(moyenne, 3), "theorique": theorique, "ecart_meilleur_theorique": round(meilleur - theorique, 3),
+         "regularite": regularite, "perte_secteurs": perte_secteurs, "invalides": invalides, "incidents": incidents,
+         "conso_moy": conso, "virages": virages, "note": note,
+         "detail_note": {"rythme": round(p_rythme), "regularite": round(p_regul), "proprete": round(p_propre),
+                         "voiture": p_voiture}}
+    d["objectif"] = objectif(d)
+    return d
+
+
+def objectif(d):
+    """UN objectif pour le prochain relais, sur le point le plus coûteux (méthode Track Titan)."""
+    if d["invalides"] >= 2:
+        return "zéro tour invalide : garde de la marge sur les vibreurs."
+    v = d["virages"][0] if d["virages"] else None
+    gain_virage = v["perte_moy_s"] if v else 0
+    gain_regul = max(0.0, d["regularite"] - 0.3)
+    if v and gain_virage >= gain_regul:
+        conseil = _conseil(v.get("diagnostic"))
+        return f"{v['nom']} : {conseil}, il y a {_dixiemes(gain_virage)} à prendre."
+    if gain_regul > 0.2:
+        return f"régularité : tous tes tours dans 3 dixièmes (écart actuel {_dixiemes(d['regularite'])})."
+    return "garde ce rythme et gère les pneus, c'est propre."
+
+
+def texte_radio(d):
+    """Version courte, dite à la radio (on ne lit pas un rapport au pilote)."""
+    if not d:
+        return "Pas encore assez de tours propres pour un débrief."
+    parties = [f"Débrief : {d['note']} sur 100."]
+    parties.append(f"Meilleur {_temps_tour(d['meilleur'])}, théorique à {_dixiemes(d['ecart_meilleur_theorique'])}."
+                   if d["ecart_meilleur_theorique"] >= 0.05 else f"Meilleur {_temps_tour(d['meilleur'])}, c'est ton tour théorique.")
+    if d["virages"]:
+        noms = ["au " + v["nom"].replace(", ", " ") for v in d["virages"]]
+        liste = noms[0] if len(noms) == 1 else ", ".join(noms[:-1]) + " et " + noms[-1]
+        parties.append(f"Tu perds surtout {liste}.")
+    parties.append(f"Objectif : {d['objectif']}")
+    return " ".join(parties)
+
+
+def texte_complet(d):
+    """Version écrite (journal de la fenêtre, fichier)."""
+    if not d:
+        return "Pas encore assez de tours propres pour un débrief."
+    l = [f"DÉBRIEF — note {d['note']}/100 (rythme {d['detail_note']['rythme']}/40, régularité "
+         f"{d['detail_note']['regularite']}/30, propreté {d['detail_note']['proprete']}/20, voiture {d['detail_note']['voiture']}/10)",
+         f"{d['tours']} tours dont {d['tours_propres']} propres ; meilleur {d['meilleur']:.3f} s, moyenne {d['moyenne']:.3f} s, "
+         f"théorique {d['theorique']:.3f} s ; régularité ± {d['regularite']:.2f} s"]
+    if d["perte_secteurs"]:
+        l.append("Perte moyenne par secteur (contre ton meilleur) : " +
+                 ", ".join(f"S{i + 1} {p:.2f} s" for i, p in enumerate(d["perte_secteurs"])))
+    for v in d["virages"]:
+        l.append(f"- {v['nom']} : {v['perte_moy_s']:.2f} s par tour ({v['diagnostic'] or 'cause inconnue'})")
+    if d["invalides"]:
+        l.append(f"Tours invalidés (limites de piste) : {d['invalides']}")
+    if d["incidents"]:
+        l.append(f"Incidents (chocs, sorties) : {d['incidents']}")
+    if d.get("conso_moy"):
+        l.append(f"Consommation moyenne : {d['conso_moy']} L par tour")
+    l.append(f"OBJECTIF : {d['objectif']}")
+    return "\n".join(l)
+
+
+def enregistrer(d, dossier):
+    """Garde le débrief dans le dossier historique (débriefs_*.json), pour suivre ses progrès."""
+    if not d or not dossier:
+        return None
+    try:
+        dossier = Path(dossier)
+        dossier.mkdir(parents=True, exist_ok=True)
+        f = dossier / f"debrief_{time.strftime('%Y-%m-%d_%Hh%M')}.json"
+        f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        return f
+    except OSError:
+        return None

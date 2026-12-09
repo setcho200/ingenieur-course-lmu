@@ -138,6 +138,7 @@ class _Voiture:
         self.compose = "Medium"
         self.tours_pneus = 0      # tours faits avec ce train (pour les composés et l'âge des pneus des rivaux)
         self.degats = 0           # rivaux : dégâts de carrosserie (somme des zones touchées)
+        self.arretee_jusqua = 0.0  # incident : voiture immobilisée jusqu'à ce moment
         self.conso_facteur = 1.0
 
     @property
@@ -268,11 +269,21 @@ class SimulateurCourse:
         self.temp_piste += self.rng.uniform(-0.0006, 0.0005) * dt * 10
         self.temp_piste = min(45, max(18, self.temp_piste))
         # incidents
-        if self.rng.random() < dt / 2400:  # environ un jaune toutes les 40 min
-            self.jaunes[self.rng.randint(1, 3)] = self.et + self.rng.uniform(40, 110)
+        if self.rng.random() < dt / 2400:  # environ un jaune toutes les 40 min, pour une voiture arrêtée
+            secteur = self.rng.randint(1, 3)
+            fin = self.et + self.rng.uniform(40, 110)
+            self.jaunes[secteur] = fin
+            self._immobiliser(lambda v: self._secteur(v.d) == secteur, fin)
         self._flux_incidents(dt)
         if self.rng.random() < dt / 14400 and not fcy:  # full course yellow : environ toutes les 4 h
             self.fcy_jusqua = self.et + self.rng.uniform(150, 300)
+            self._immobiliser(lambda v: True, self.fcy_jusqua - 20)
+
+    def _immobiliser(self, ou, jusqua):
+        """Une voiture (pas le pilote) s'arrête sur la piste : sortie, panne ou accrochage."""
+        candidates = [v for v in self.voitures if not v.joueur and not v.aux_stands and ou(v)]
+        if candidates:
+            self.rng.choice(candidates).arretee_jusqua = jusqua
 
     def _pas_voiture(self, v, dt, fcy):
         d = v.d
@@ -286,6 +297,8 @@ class SimulateurCourse:
                 return
             vitesse = VITESSE_STANDS
             v.etat_stands = 4 if d < SORTIE_STANDS and v.arret_restant <= 0 else 2
+        elif v.arretee_jusqua > self.et:
+            vitesse = 3.0  # arrêtée sur le bord de la piste
         else:
             vitesse = v.vitesses[int(d)] * v.facteur_vitesse(fcy)
             if fcy:

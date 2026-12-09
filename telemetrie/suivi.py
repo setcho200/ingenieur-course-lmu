@@ -31,6 +31,7 @@ from pathlib import Path
 from . import muret, strategie
 from .circuits import CarteCircuit
 from .coach import Coach
+from .incidents import SurveillanceIncidents
 
 ROUES = ("AVG", "AVD", "ARG", "ARD")
 PAS_CP_M = 50.0             # un point de passage tous les 50 m
@@ -133,6 +134,7 @@ class SuiviCourse:
         self.temps_ref_zones = None
         self.dernier_et = None
         self._deja_alerte = set()
+        self.incidents = SurveillanceIncidents()
         self._memo = {}
         self._fichier = None
         self.usure_debut_pneus = None
@@ -638,8 +640,9 @@ class SuiviCourse:
         self._deja_alerte.add(cle)
         self.alertes.append((priorite, categorie, texte))
 
-    def prendre_alerte(self, niveau_max):
-        """La plus urgente des alertes en attente dont la priorité <= niveau_max, ou None."""
+    def prendre_alerte(self, niveau_max, details=False):
+        """La plus urgente des alertes en attente dont la priorité <= niveau_max, ou None.
+        details=True : renvoie (priorité, catégorie, texte) au lieu du texte seul (radio à deux agents)."""
         with self._verrou:
             for a in [a for a in self.alertes if a[0] > niveau_max]:
                 self.alertes.remove(a)  # celles qu'on ne dira pas ne s'accumulent pas
@@ -647,7 +650,7 @@ class SuiviCourse:
                 return None
             meilleure = min(self.alertes, key=lambda a: a[0])
             self.alertes.remove(meilleure)
-            return meilleure[2]
+            return meilleure if details else meilleure[2]
 
     def noter_annonce(self, texte):
         with self._verrou:
@@ -656,7 +659,6 @@ class SuiviCourse:
     def _suivre_evenements(self, etat, ancien, et):
         j = etat["joueur"]
         aj = ancien.get("joueur") if ancien else None
-        dr, adr = etat.get("drapeaux", {}), (ancien.get("drapeaux", {}) if ancien else {})
         tour = j["tours_completes"] + 1
         course = etat["session"].get("est_course")
         self._completer_temps()
@@ -679,25 +681,12 @@ class SuiviCourse:
                 self._evenement(et, tour, "Entrée aux stands.")
             if aj["aux_stands"] and not j["aux_stands"]:
                 self._evenement(et, tour, "Sortie des stands.")
-        # Drapeaux
-        if dr.get("full_course_yellow") and not adr.get("full_course_yellow"):
-            self._evenement(et, tour, "Full course yellow.")
-            self._alerte(("fcy", et), 1, "drapeau", "Full course yellow, full course yellow. Ralentis.")
-        if adr.get("full_course_yellow") and not dr.get("full_course_yellow"):
-            self._evenement(et, tour, "Fin de la full course yellow.")
-            self._alerte(("fcy_fin", et), 1, "drapeau", "Drapeau vert, vert, vert.")
-        if dr.get("drapeau_rouge") and not adr.get("drapeau_rouge"):
-            self._evenement(et, tour, "Drapeau rouge.")
-            self._alerte(("rouge", et), 1, "drapeau", "Drapeau rouge, rentre aux stands.")
-        jaunes = {k for k, v in dr.get("jaunes_par_secteur", {}).items() if v}
-        anciens = {k for k, v in adr.get("jaunes_par_secteur", {}).items() if v}
-        for s in sorted(jaunes - anciens):
-            self._evenement(et, tour, f"Drapeau jaune en {s}.")
-            num = int(s[1])
-            prochain = j.get("secteur_actuel") in (num, num - 1 if num > 1 else 3)
-            self._alerte(("jaune", s, et), 2 if prochain else 3, "drapeau", f"Jaune secteur {num}.")
-        if dr.get("drapeau_bleu") and not adr.get("drapeau_bleu"):
-            self._alerte(("bleu", round(et / 30)), 2, "drapeau", "Drapeau bleu, voiture plus rapide derrière.")
+        # Drapeaux et incidents (voitures arrêtées, accrochages, abandons) : telemetrie/incidents.py
+        for a in self.incidents.observer(etat, ancien, et, self.carte, self.longueur):
+            if a.evenement:
+                self._evenement(et, tour, a.evenement)
+            if a.texte:
+                self._alerte(a.cle, a.priorite, "drapeau", a.texte)
         # Dégâts
         dg, adg = etat.get("degats", {}), (ancien.get("degats", {}) if ancien else {})
         if dg.get("dernier_choc_temps_s") and dg.get("dernier_choc_temps_s") != adg.get("dernier_choc_temps_s"):
@@ -974,12 +963,13 @@ class SuiviCourse:
                 "moy5_av": _arrondi(_moyenne([t["frein_av_max_c"] for t in cinq]), 0),
                 "moy5_ar": _arrondi(_moyenne([t.get("frein_ar_max_c") for t in cinq]), 0)}
 
-    def noter_analyse(self, texte, priorite=2):
-        """Une remarque de l'analyse continue par Claude : à dire à la radio + gardée pour le tableau de bord."""
+    def noter_analyse(self, texte, priorite=2, categorie="analyse"):
+        """Une remarque de l'analyse continue par Claude : à dire à la radio + gardée pour le tableau de bord.
+        categorie : « analyse » (dite par l'ingénieur) ou « analyse_strategie » (dite par le stratège)."""
         with self._verrou:
             self.notes_veille.append((self.dernier_et, texte))
             self._memo = {}
-            self._alerte(("veille", self.dernier_et, texte), priorite, "analyse", texte)
+            self._alerte(("veille", self.dernier_et, texte), priorite, categorie, texte)
 
     def _propres(self, n=None, relais=None):
         tours = [t for t in self.tours_joueur if t.get("propre") and t.get("temps")]
