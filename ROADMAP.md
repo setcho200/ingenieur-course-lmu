@@ -70,6 +70,29 @@ rejoué en accéléré pour que l'ingénieur ait déjà un historique.
 - Ton radio : 20 mots maximum par défaut, réponse exacte au nombre de tours demandé, repères en virages ou secteurs (jamais en kilomètres), prénom presque jamais (bloqué automatiquement s'il a été dit dans les 4 dernières réponses), pas de « je n'ai pas la donnée » à rallonge.
 - À valider sur le PC : le seuil de pluie et le ton en vraie course.
 
+## V0.6.1 : annonces d'incidents intelligentes
+- `telemetrie/incidents.py` : repère les voitures arrêtées ou très lentes hors stands (plus de 2 s sous 40 km/h), les accrochages (plusieurs voitures au même endroit) et les abandons, puis les relie aux drapeaux jaunes et aux Full Course Yellow.
+- Le lieu est toujours dit (« dans Arnage », « entre Mulsanne et Indianapolis », sinon « secteur 2 »). Si c'est la classe du pilote ou son rival direct, l'ingénieur nomme les voitures ; sinon, seulement « attention, drapeau jaune » et le lieu, sauf une voiture lente juste devant lui. Le détail complet part toujours dans le journal du tableau de bord.
+- Le tout tourne en local, sans IA : ça marche pareil avec Claude, ChatGPT ou Gemini.
+
+## V0.6.3 : réponses plus rapides et mieux ciblées
+- Réponses immédiates, sans IA, aux questions simples (`ingenieur/reponses_rapides.py`) : essence, énergie, autonomie, position, écart devant ou derrière, temps et tours restants, nombre d'arrêts, dernier et meilleur tour, moyenne sur 3, 5 ou 10 tours, vitesse de pointe. Dès qu'il y a une décision, une comparaison, un secteur ou deux questions à la fois, c'est l'IA qui répond.
+- La voix part dès la première virgule après 3 mots, sans attendre la fin de la phrase.
+- Consignes : repérer le type de question (combien, comparé, où, décision, quand, pourquoi) et y répondre dans la bonne forme, respecter la portée (secteur par secteur, N tours), savoir dans quelle ligne du tableau chercher (écart par secteur, virages avec diagnostic de freinage, freins, fenêtre d'arrêt, coût d'un arrêt en places). Virages : « virage 10, Mulsanne », le nom seulement pour les virages célèbres.
+
+## V0.8 : deux agents, le stratège et l'ingénieur
+
+Objectifs fixés, et où on en est :
+- [x] Deux IA briefées chacune sur son rôle (`ingenieur/agents.py`). **Stratège** : carburant, énergie, arrêts, météo et pneus pluie, rivaux, position, scénarios. **Ingénieur** : pilotage et coaching, pneus et freins en température, voiture, réglages, dégâts, sécurité. Une voix chacun (stratège : Vivienne par défaut). Réglage `[agents] mode = deux | ingenieur_seul`.
+- [x] Routage automatique de chaque question : appel explicite (« stratège, … », « ingé, … »), sinon le sujet, sinon la suite de l'échange. 2e bouton du volant facultatif = stratège direct. Chaque agent sait ce que l'autre vient de dire.
+- [x] Annonces réparties : carburant, arrêts, météo, rivaux = stratège ; drapeaux, dégâts, pénalités, limites, voiture = ingénieur. L'analyse continue choisit aussi qui parle (« priorité|S ou I|message »).
+- [x] Radio en ligne droite seulement, sauf urgence (`ingenieur/cadence.py`, idée de LMU Engineer) : accélérateur à fond, pas de frein, plus de 150 km/h depuis 1,5 s ; 10 messages par tour au plus (`[annonces] max_par_tour`) ; une annonce trop vieille est oubliée.
+- [x] Scénarios « et si… » chiffrés en local pour le stratège (`ingenieur/scenarios.py`, idée du Race Strategist de Simulator Controller) : box ce tour (places perdues, qui passe devant), rester dehors (fin de fenêtre), arrêt sous Full Course Yellow, doubler les pneus, un tour de plus, un arrêt de moins, arrêts estimés des rivaux et undercut / overcut.
+- [x] Débrief local, sans IA (`ingenieur/debrief.py`, idées de LMU Engineer, Track Titan, Coach Dave Delta) : dis « débrief » ou attends la fin de session. Note sur 100, tour théorique, régularité, les 3 virages où tu perds le plus sur la session, UN objectif chiffré. Gardé dans le dossier historique.
+- [x] Coaching seulement quand une erreur se répète (même virage, 3 tours sur 4, au moins 15 centièmes), un seul conseil à la fois.
+- [x] Fiches de savoir « symptôme → réglage » et « pilotage en 4 phases » (freinage, entrée, milieu, sortie ; trail braking, blocages, patinage), envoyées seulement à l'ingénieur.
+- [ ] À valider en vrai : le routage sur tes vraies questions, la détection de ligne droite dans LMU, le débrief sur un vrai relais.
+
 ## À valider sur ton PC (impossible à tester sans le jeu)
 
 - [ ] Lecture des nouvelles valeurs dans LMU : secteurs des autres voitures, dégâts, énergie.

@@ -135,6 +135,7 @@ class _Voiture:
         self.temp_freins = {r: 400.0 for r in ROUES}
         self.freins_mm = [32.0] * 4
         self.economie = 0.0  # lift and coast (fraction)
+        self.arretee_jusqua = 0.0  # incident : voiture immobilisée jusqu'à ce moment
         self.conso_facteur = 1.0
 
     @property
@@ -210,10 +211,20 @@ class SimulateurCourse:
         self.temp_piste += self.rng.uniform(-0.0006, 0.0005) * dt * 10
         self.temp_piste = min(45, max(18, self.temp_piste))
         # incidents
-        if self.rng.random() < dt / 2400:  # environ un jaune toutes les 40 min
-            self.jaunes[self.rng.randint(1, 3)] = self.et + self.rng.uniform(40, 110)
+        if self.rng.random() < dt / 2400:  # environ un jaune toutes les 40 min, pour une voiture arrêtée
+            secteur = self.rng.randint(1, 3)
+            fin = self.et + self.rng.uniform(40, 110)
+            self.jaunes[secteur] = fin
+            self._immobiliser(lambda v: self._secteur(v.d) == secteur, fin)
         if self.rng.random() < dt / 14400 and not fcy:  # full course yellow : environ toutes les 4 h
             self.fcy_jusqua = self.et + self.rng.uniform(150, 300)
+            self._immobiliser(lambda v: True, self.fcy_jusqua - 20)
+
+    def _immobiliser(self, ou, jusqua):
+        """Une voiture (pas le pilote) s'arrête sur la piste : sortie, panne ou accrochage."""
+        candidates = [v for v in self.voitures if not v.joueur and not v.aux_stands and ou(v)]
+        if candidates:
+            self.rng.choice(candidates).arretee_jusqua = jusqua
 
     def _pas_voiture(self, v, dt, fcy):
         d = v.d
@@ -227,6 +238,8 @@ class SimulateurCourse:
                 return
             vitesse = VITESSE_STANDS
             v.etat_stands = 4 if d < SORTIE_STANDS and v.arret_restant <= 0 else 2
+        elif v.arretee_jusqua > self.et:
+            vitesse = 3.0  # arrêtée sur le bord de la piste
         else:
             vitesse = v.vitesses[int(d)] * v.facteur_vitesse(fcy)
             if fcy:
@@ -342,6 +355,14 @@ class SimulateurCourse:
         for r in ROUES:
             self.moi.temp_pneus[r] = 65.0
 
+    @staticmethod
+    def _freine(v):
+        """Le pilote freine si la vitesse prévue 30 m plus loin est nettement plus basse."""
+        if v.aux_stands:
+            return False
+        d = int(v.d)
+        return v.vitesse > v.vitesses[min(len(v.vitesses) - 1, d + 30)] * v.facteur_vitesse(False) + 8
+
     def _thermique(self, v, dt):
         """Températures des pneus et freins du pilote : chauffent avec la vitesse et les virages."""
         d = int(v.d)
@@ -435,8 +456,8 @@ class SimulateurCourse:
             "vitesse_kmh": round(m.vitesse, 1),
             "rapport": rapport,
             "regime_tr_min": round(4000 + (m.vitesse % 48) * 120) if m.vitesse > 5 else 1500,
-            "accelerateur_pct": 100 if m.vitesse > 200 else 60,
-            "frein_pct": 0,
+            "accelerateur_pct": 0 if self._freine(m) else (100 if m.vitesse > 200 else 60),
+            "frein_pct": 90 if self._freine(m) else 0,
             "delta_meilleur_tour_s": round((m.tour_facteur - 1) * -m.temps_dans_tour, 3),
             "tour_invalide": self.tour_invalide and m.temps_dans_tour > 60,
             "limiteur_stands": m.aux_stands,

@@ -28,8 +28,9 @@ from pathlib import Path
 
 # ---------------------------------------------------------------------------------------------
 # Tables de référence. Clés de recherche = mots du nom de circuit donné par le jeu (sans accents,
-# minuscules). Virages : (position approximative en m depuis la ligne, nom court, numéro officiel
-# ou None). Longueur en m (celle de la configuration principale dans LMU).
+# minuscules). Virages : (position approximative en m depuis la ligne, nom, numéro du virage).
+# Longueur en m (celle de la configuration principale dans LMU). « celebres » : les seuls virages
+# dont l'ingénieur dit le nom (« virage 10, Mulsanne ») ; les autres, juste le numéro (« virage 7 »).
 # Positions APPROXIMATIVES : le recalage automatique les corrige après un tour propre.
 # ---------------------------------------------------------------------------------------------
 CIRCUITS = {
@@ -37,6 +38,7 @@ CIRCUITS = {
         "nom": "Circuit des 24 Heures du Mans",
         "cles": ("sarthe", "le mans", "lemans", "24 heures", "24h"),
         "longueur": 13626,
+        "celebres": ("courbe Dunlop", "chicane Dunlop", "Tertre Rouge", "Mulsanne", "Indianapolis", "Arnage", "virages Porsche", "chicane Ford"),
         "virages": [
             (650, "courbe Dunlop", 1), (1050, "chicane Dunlop", 2), (1550, "S de la Forêt", 4),
             (2100, "Tertre Rouge", 6), (4000, "première chicane des Hunaudières", 7),
@@ -50,6 +52,7 @@ CIRCUITS = {
         "nom": "Circuit de Spa-Francorchamps",
         "cles": ("spa", "francorchamps"),
         "longueur": 7004,
+        "celebres": ("La Source", "Raidillon", "Les Combes", "Pouhon", "Blanchimont", "chicane de l'arrêt de bus"),
         "virages": [
             (330, "La Source", 1), (1100, "Raidillon", 4), (2250, "Les Combes", 5), (2600, "Malmedy", 7),
             (2950, "Bruxelles", 8), (3650, "Pouhon", 10), (4150, "Fagnes", 12), (4650, "Stavelot", 15),
@@ -61,6 +64,7 @@ CIRCUITS = {
         "nom": "Autodromo Nazionale Monza",
         "cles": ("monza",),
         "longueur": 5793,
+        "celebres": ("première chicane", "Lesmo 1", "Lesmo 2", "Ascari", "Parabolica"),
         "virages": [
             (900, "première chicane", 1), (1700, "Biassono", 3), (2200, "Roggia", 4),
             (2750, "Lesmo 1", 6), (3050, "Lesmo 2", 7), (4100, "Ascari", 8), (5150, "Parabolica", 11),
@@ -71,6 +75,7 @@ CIRCUITS = {
         "nom": "Sebring International Raceway",
         "cles": ("sebring",),
         "longueur": 6019,
+        "celebres": ("épingle", "Sunset Bend"),
         "virages": [
             (450, "virage 1", 1), (900, "virage 3", 3), (1250, "virage 5", 5), (1700, "épingle", 7),
             (2350, "virage 10", 10), (2750, "virage 11", 11), (3300, "virage 13", 13),
@@ -83,6 +88,7 @@ CIRCUITS = {
         "nom": "Autódromo Internacional do Algarve",
         "cles": ("portimao", "algarve"),
         "longueur": 4653,
+        "celebres": (),
         "virages": [
             (750, "virage 1", 1), (1150, "virage 3", 3), (1500, "virage 4", 4), (1900, "virage 5", 5),
             (2300, "virage 7", 7), (2650, "virage 8", 8), (2950, "virage 9", 9), (3350, "virage 10", 10),
@@ -94,6 +100,7 @@ CIRCUITS = {
         "nom": "Fuji Speedway",
         "cles": ("fuji",),
         "longueur": 4563,
+        "celebres": ("Coca-Cola", "100R", "épingle Advan", "Panasonic"),
         "virages": [
             (950, "TGR corner", 1), (1450, "Coca-Cola", 2), (1850, "100R", 3), (2250, "épingle Advan", 4),
             (2850, "300R", 5), (3350, "chicane Dunlop", 10), (3800, "virage 13", 13),
@@ -105,6 +112,7 @@ CIRCUITS = {
         "nom": "Bahrain International Circuit",
         "cles": ("bahrain", "bahrein", "sakhir"),
         "longueur": 5412,
+        "celebres": (),
         "virages": [
             (650, "virage 1", 1), (1350, "virage 4", 4), (1750, "virages 5 à 7", 6), (2150, "virage 8", 8),
             (2650, "virage 10", 10), (3100, "virage 11", 11), (3550, "virage 13", 13), (4600, "virage 14", 14),
@@ -115,6 +123,7 @@ CIRCUITS = {
         "nom": "Autodromo Enzo e Dino Ferrari",
         "cles": ("imola", "enzo e dino", "ferrari"),
         "longueur": 4909,
+        "celebres": ("Tamburello", "Villeneuve", "Tosa", "Piratella", "Acque Minerali", "Variante Alta", "Rivazza"),
         "virages": [
             (850, "Tamburello", 2), (1400, "Villeneuve", 4), (1900, "Tosa", 7), (2450, "Piratella", 9),
             (2900, "Acque Minerali", 11), (3550, "Variante Alta", 14), (4300, "Rivazza", 17),
@@ -125,6 +134,7 @@ CIRCUITS = {
         "nom": "Autódromo José Carlos Pace (Interlagos)",
         "cles": ("interlagos", "carlos pace"),
         "longueur": 4309,
+        "celebres": ("S de Senna", "Descida do Lago", "Ferradura", "Junção"),
         "virages": [
             (300, "S de Senna", 1), (750, "Curva do Sol", 3), (1500, "Descida do Lago", 4),
             (2000, "Ferradura", 6), (2400, "Laranjinha", 8), (2700, "Pinheirinho", 9),
@@ -136,6 +146,7 @@ CIRCUITS = {
         "nom": "Lusail International Circuit",
         "cles": ("lusail", "losail", "qatar"),
         "longueur": 5419,
+        "celebres": (),
         "virages": [
             (1150, "virage 1", 1), (1550, "virage 2", 2), (1900, "virage 4", 4), (2250, "virage 6", 6),
             (2650, "virage 7", 7), (3000, "virage 10", 10), (3500, "virage 12", 12), (4100, "virage 14", 14),
@@ -147,6 +158,7 @@ CIRCUITS = {
         "nom": "Circuit of the Americas",
         "cles": ("americas", "cota", "austin"),
         "longueur": 5513,
+        "celebres": ("Esses",),
         "virages": [
             (550, "virage 1", 1), (1050, "Esses", 4), (1600, "virage 9", 9), (1900, "virage 11", 11),
             (2900, "virage 12", 12), (3400, "virage 15", 15), (3800, "virage 16 à 18", 17),
@@ -158,6 +170,7 @@ CIRCUITS = {
         "nom": "Circuit Paul Ricard",
         "cles": ("ricard", "castellet"),
         "longueur": 5771,
+        "celebres": ("Signes", "Beausset"),
         "virages": [
             (500, "S de la Verrerie", 1), (1050, "virage de l'Hôtel", 3), (1450, "virage du Camp", 4),
             (2000, "virage de la Sainte-Baume", 6), (3050, "chicane Nord", 8), (4200, "Signes", 10),
@@ -170,6 +183,7 @@ CIRCUITS = {
         "nom": "Silverstone",
         "cles": ("silverstone",),
         "longueur": 5891,
+        "celebres": ("Abbey", "Luffield", "Copse", "Maggotts-Becketts", "Stowe", "Vale-Club"),
         "virages": [
             (450, "Abbey", 1), (850, "Village", 3), (1050, "The Loop", 4), (1300, "Aintree", 5),
             (2150, "Brooklands", 6), (2400, "Luffield", 7), (3100, "Copse", 9), (3550, "Maggotts-Becketts", 11),
@@ -185,6 +199,11 @@ TOLERANCE = 0.06    # écart max (fraction du tour) pour donner le nom d'un vira
 def _normaliser(texte):
     texte = unicodedata.normalize("NFD", (texte or "").lower())
     return "".join(c for c in texte if unicodedata.category(c) != "Mn")
+
+
+def _le(court):
+    """« virage 7 » -> « le virage 7 » (pour « dans le virage 7 », « entre le virage 7 et... »)."""
+    return f"le {court}" if court.startswith(("virage", "petit virage")) else court
 
 
 def trouver_circuit(nom_jeu):
@@ -266,9 +285,14 @@ class CarteCircuit:
             res.append(self._fiche(i, pos * k, pos * k - 150, pos * k + 150, nom, num, False))
         return res
 
-    @staticmethod
-    def _fiche(i, apex, debut, fin, nom, num, recale, vitesse_mini=None):
-        court = f"V{num} {nom}" if num and not nom.startswith("virage") else nom
+    def _fiche(self, i, apex, debut, fin, nom, num, recale, vitesse_mini=None):
+        celebres = self.ref.get("celebres", ()) if self.ref else ()
+        if num and nom in celebres:
+            court = f"virage {num}, {nom}"       # « virage 10, Mulsanne »
+        elif num:
+            court = f"virage {num}"              # virage peu connu : juste son numéro
+        else:
+            court = nom
         return {"n": i + 1, "nom": nom, "court": court, "numero": num, "apex": round(apex), "debut": round(debut),
                 "fin": round(fin), "recale": recale, "vitesse_mini": round(vitesse_mini) if vitesse_mini else None}
 
@@ -285,9 +309,9 @@ class CarteCircuit:
             if j is not None:
                 r = refs[j]
                 fiche = self._fiche(i, z[2], z[0], z[1], r["nom"], r["numero"], True, z[3])
-                dernier_nom = r["nom"]
+                dernier_nom = f"virage {r['numero']}" if r["numero"] else r["nom"]
             else:
-                nom = f"virage après {dernier_nom}" if dernier_nom else f"virage {i + 1}"
+                nom = f"petit virage après le {dernier_nom}" if dernier_nom else f"virage {i + 1}"
                 fiche = self._fiche(i, z[2], z[0], z[1], nom, None, True, z[3])
             res.append(fiche)
         self.virages = res
@@ -329,7 +353,7 @@ class CarteCircuit:
         for v in self.virages:
             # le virage lui-même : du freinage (≈ 250 m avant le point le plus lent) à la sortie (≈ 150 m après)
             if max(v["debut"], v["apex"] - 250) <= d <= min(v["fin"], v["apex"] + 150):
-                return f"dans {v['court']}"
+                return f"dans {_le(v['court'])}"
         if self.ref:
             for debut, fin, nom in self.ref.get("lignes_droites", []):
                 k = self._echelle()
@@ -338,10 +362,10 @@ class CarteCircuit:
         avant = [v for v in self.virages if v["apex"] < d]
         apres = [v for v in self.virages if v["apex"] > d]
         if avant and apres:
-            return f"entre {avant[-1]['court']} et {apres[0]['court']}"
+            return f"entre {_le(avant[-1]['court'])} et {_le(apres[0]['court'])}"
         if apres:
-            return f"avant {apres[0]['court']}"
-        return f"après {avant[-1]['court']}" if avant else None
+            return f"avant {_le(apres[0]['court'])}"
+        return f"après {_le(avant[-1]['court'])}" if avant else None
 
     def description_secteurs(self):
         """« S1 : courbe Dunlop → Tertre Rouge » pour les 3 secteurs (si les limites sont connues)."""

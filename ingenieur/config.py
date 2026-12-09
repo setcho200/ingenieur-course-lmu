@@ -10,13 +10,18 @@ import sys
 from pathlib import Path
 
 DEFAUTS = {
-    "volant": {"manette": "", "bouton": "-1"},
+    # appareil : vide = n'importe quel volant ou boîtier (détection automatique) ; marque : pour l'aide aux pilotes
+    "volant": {"manette": "", "bouton": "-1", "appareil": "", "marque": ""},
     "micro": {"appareil": ""},
     "ecoute": {"modele": "small", "materiel": "cpu"},
     # moteur : auto (Microsoft en ligne, sinon Piper hors ligne, sinon Windows), edge, piper ou windows
     "voix": {"moteur": "auto", "voix_edge": "fr-FR-RemyMultilingualNeural", "voix_piper": "fr_FR-siwis-medium",
              "voix_super": "M1", "effet_radio": "35", "son_radio": "f1", "volume": "100",
-             "vitesse": "+10%", "sortie": ""},
+             "vitesse": "+20%", "vitesse_choisie": "non", "sortie": "",
+             # voix du stratège (vide = Vivienne / Femme 1 / Tom) ; effet_strategie vide = 60 % de l'effet de l'ingénieur
+             "voix_strategie": "", "voix_super_strategie": "", "voix_piper_strategie": "", "effet_strategie": ""},
+    # Agents IA : deux (ingénieur + stratège, chacun sa voix) ou ingenieur_seul
+    "agents": {"mode": "deux"},
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)
     "cerveau": {"mode": "abonnement", "modele": "claude-haiku-5-5", "effort": "low", "cle_api": ""},
     # seuil_pluie_pct : humidité moyenne de la piste (%) à partir de laquelle les pneus pluie sont plus rapides
@@ -25,11 +30,13 @@ DEFAUTS = {
     # modele vide = le même que pour les questions.
     "veille": {"niveau": "arret", "modele": ""},
     # Annonces spontanées de l'ingénieur : aucune, critiques, importantes (conseillé) ou toutes
-    "annonces": {"niveau": "importantes"},
+    # max_par_tour : annonces spontanées par tour au plus (sauf urgences), dites en ligne droite
+    "annonces": {"niveau": "importantes", "max_par_tour": "10"},
     # Personnalité de l'ingénieur : style court / normal / detaille ; ton calme / motivant / direct
     "ingenieur": {"prenom": "", "style": "normal", "ton": "calme", "pression": "kPa"},
     # mode_bouton : maintenir (parler tant qu'on appuie) ou bascule (un appui ouvre, un appui ferme)
-    "radio": {"mode_bouton": "maintenir", "auto": "non"},
+    # bouton_strategie : 2e bouton pour parler directement au stratège (-1 = aucun, routage automatique)
+    "radio": {"mode_bouton": "maintenir", "auto": "non", "manette_strategie": "", "bouton_strategie": "-1"},
     "interface": {"taille": "1.0"},
 }
 
@@ -54,6 +61,9 @@ def charger():
         # Réglages d'une ancienne version : on garde la clé API si elle était utilisée.
         if lu.has_section("cerveau") and not lu.has_option("cerveau", "mode") and lu.get("cerveau", "cle_api", fallback=""):
             config.set("cerveau", "mode", "api")
+        # V0.6.1 : voix plus rapide par défaut (+20 %), sauf si le pilote a choisi lui-même sa vitesse.
+        if lu.get("voix", "vitesse", fallback="") == "+10%" and lu.get("voix", "vitesse_choisie", fallback="non") != "oui":
+            config.set("voix", "vitesse", "+20%")
         if lu.get("voix", "moteur", fallback="") == "edge":
             config.set("voix", "moteur", "auto")
     return config

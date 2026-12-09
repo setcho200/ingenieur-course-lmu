@@ -43,7 +43,7 @@ class TestFiches(unittest.TestCase):
 
 class TestTon(unittest.TestCase):
     def test_consignes(self):
-        self.assertIn("Jamais de kilomètres", CONSIGNES)
+        self.assertIn("jamais en kilomètres", CONSIGNES)
         self.assertIn("EXACTEMENT", CONSIGNES)
         self.assertIn("20 mots", CONSIGNES)
 

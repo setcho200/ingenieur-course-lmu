@@ -81,6 +81,22 @@ def decouper_phrases(texte):
     return [m for m in morceaux[:-1] if m.strip()], morceaux[-1]
 
 
+MOTS_AVANT_COUPE = 3
+
+
+def couper_debut(texte):
+    """Coupe le texte à la première virgule ou au premier deux-points précédé d'au moins 3 mots.
+
+    Renvoie (morceau à dire tout de suite, reste) ; ("", texte) si pas encore de coupe possible.
+    Les nombres comme « 6,9 » ne sont pas coupés (virgule suivie d'un chiffre ou fin du texte reçu).
+    """
+    for m in re.finditer(r"[,:;](?=\s)", texte):
+        avant = texte[:m.start() + 1]
+        if len(avant.split()) >= MOTS_AVANT_COUPE:
+            return avant.strip(), texte[m.end():].lstrip()
+    return "", texte
+
+
 def dossier_piper():
     return config.dossier() / "voix_piper"
 
@@ -168,6 +184,14 @@ def lire_wav(fichier):
     return x, sr
 
 
+def effet_strategie_auto(effet_ingenieur):
+    """Effet radio du stratège quand le pilote ne l'a pas choisi : 60 % de celui de l'ingénieur."""
+    try:
+        return int(round(float(effet_ingenieur or 0) * 0.6))
+    except ValueError:
+        return 0
+
+
 def vitesse_en_facteur(vitesse):
     """« +10% » -> 1.10"""
     try:
@@ -215,11 +239,21 @@ class Voix:
         self._bruits = {}
 
     @classmethod
-    def depuis_config(cls, v):
-        """Crée la voix à partir de la section [voix] des réglages."""
-        return cls(v.get("moteur", "auto"), v.get("voix_edge", "fr-FR-HenriNeural"), v.get("vitesse", "+10%"),
-                   v.get("sortie", ""), v.get("voix_piper", "fr_FR-siwis-medium"), v.get("voix_super", "M1"),
-                   v.get("effet_radio", "0"), v.get("son_radio", "f1"), v.get("volume", "100"))
+    def depuis_config(cls, v, agent="ingenieur"):
+        """Crée la voix à partir de la section [voix] des réglages.
+        agent : « ingenieur » ou « strategie » (le stratège a sa propre voix, et une radio un peu plus propre
+        par défaut, pour reconnaître tout de suite qui parle)."""
+        voix_edge = v.get("voix_edge", "fr-FR-HenriNeural")
+        voix_piper = v.get("voix_piper", "fr_FR-siwis-medium")
+        voix_super = v.get("voix_super", "M1")
+        effet = v.get("effet_radio", "0")
+        if agent == "strategie":
+            voix_edge = v.get("voix_strategie", "") or "fr-FR-VivienneMultilingualNeural"
+            voix_piper = v.get("voix_piper_strategie", "") or "fr_FR-tom-medium"
+            voix_super = v.get("voix_super_strategie", "") or "F1"
+            effet = v.get("effet_strategie", "") or str(effet_strategie_auto(effet))
+        return cls(v.get("moteur", "auto"), voix_edge, v.get("vitesse", "+20%"), v.get("sortie", ""), voix_piper,
+                   voix_super, effet, v.get("son_radio", "f1"), v.get("volume", "100"))
 
     def moteurs(self):
         """Ordre des voix à essayer, de la meilleure à la plus sûre."""
@@ -400,6 +434,12 @@ class Parole:
 
     def ajouter(self, morceau):
         finies, self.texte_en_cours = decouper_phrases(self.texte_en_cours + morceau)
+        if not finies and not self.premiere_phrase_prete.is_set():
+            # Tout début de la réponse : on n'attend pas le point, on part dès la première virgule
+            # (ou deux-points) après quelques mots. Le pilote entend la réponse une à deux secondes plus tôt.
+            debut, self.texte_en_cours = couper_debut(self.texte_en_cours)
+            if debut:
+                finies = [debut]
         for p in finies:
             self.phrases.put(p)
             self.premiere_phrase_prete.set()
