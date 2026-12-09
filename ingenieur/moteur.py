@@ -92,7 +92,7 @@ class Radio(threading.Thread):
                                f"Internet ? voir l'étape 3) : {err}") from err
         from ingenieur.voix import Voix
         v = c["voix"]
-        voix = Voix(v["moteur"], v["voix_edge"], v["vitesse"], v["sortie"], v.get("voix_piper", "fr_FR-siwis-medium"))
+        voix = Voix.depuis_config(v)
         if v["sortie"] and not voix.sortie_trouvee:
             self.journal(f"Sortie audio « {v['sortie']} » introuvable : j'utilise celle par défaut.", "erreur")
         micro = Enregistreur(trouver_micro(c["micro"]["appareil"]), self.niveau)
@@ -103,7 +103,9 @@ class Radio(threading.Thread):
         self.journal(f"Radio prête (réponses avec {mode}). Garde le bouton appuyé pour parler.", "info")
         voix.dire("Radio OK, je t'écoute.")
         if voix.dernier_moteur and voix.dernier_moteur != "edge":
-            nom = {"piper": "Piper (hors ligne)", "windows": "Windows"}[voix.dernier_moteur]
+            nom = {"supertonic": "Supertonic (hors ligne)", "piper": "Piper (hors ligne)",
+                   "windows": "Windows (robotique : Internet ? sinon télécharge Supertonic)"}.get(voix.dernier_moteur,
+                                                                                                voix.dernier_moteur)
             self.journal(f"Voix utilisée : {nom}.", "info")
 
         deja_appuye = False

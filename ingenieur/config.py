@@ -14,7 +14,8 @@ DEFAUTS = {
     "micro": {"appareil": ""},
     "ecoute": {"modele": "small", "materiel": "cpu"},
     # moteur : auto (Microsoft en ligne, sinon Piper hors ligne, sinon Windows), edge, piper ou windows
-    "voix": {"moteur": "auto", "voix_edge": "fr-FR-HenriNeural", "voix_piper": "fr_FR-siwis-medium",
+    "voix": {"moteur": "auto", "voix_edge": "fr-FR-RemyMultilingualNeural", "voix_piper": "fr_FR-siwis-medium",
+             "voix_super": "M1", "effet_radio": "35", "son_radio": "f1",
              "vitesse": "+10%", "sortie": ""},
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)
     "cerveau": {"mode": "abonnement", "modele": "claude-haiku-5-5", "effort": "low", "cle_api": ""},

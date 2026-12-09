@@ -32,7 +32,7 @@ import customtkinter as ctk  # noqa: E402
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 COULEURS = {"vert": "#2ecc71", "orange": "#f39c12", "rouge": "#e74c3c", "gris": "#7f8c8d", "bleu": "#5dade2"}
 SECONDAIRE = {"fg_color": "gray30", "hover_color": "gray38"}
 MODELES_CLAUDE = {
@@ -50,9 +50,11 @@ ANNONCES = {
 MOTEURS_VOIX = {
     "Auto (conseillé)": "auto",
     "Microsoft (en ligne)": "edge",
+    "Supertonic (hors ligne)": "supertonic",
     "Piper (hors ligne)": "piper",
     "Windows (secours)": "windows",
 }
+SONS_RADIO = {"Radio F1": "f1", "Bip": "bip"}
 VITESSES = ["-10%", "+0%", "+10%", "+20%", "+30%"]
 PAR_DEFAUT = "Par défaut de Windows"
 URL_CLES = "https://platform.claude.com/settings/keys"
@@ -634,9 +636,10 @@ class Application(ctk.CTk):
     # ================================================================== 5. voix
     def creer_voix(self, parent):
         c = self.carte_voix = self.carte("voix", parent, "5. Voix de l'ingénieur (gratuite)",
-                                         "Auto : voix Microsoft en ligne (la plus naturelle). Si Internet ne répond "
-                                         "pas, voix Piper hors ligne si tu l'as téléchargée, sinon voix Windows.")
-        from ingenieur.voix import VOIX_FR, VOIX_PIPER
+                                         "Auto : voix Microsoft en ligne (Rémy et Vivienne sont les plus naturelles). "
+                                         "Sans Internet : Supertonic ou Piper hors ligne si tu les as téléchargées, "
+                                         "sinon la voix Windows (robotique).")
+        from ingenieur.voix import VOIX_FR, VOIX_PIPER, VOIX_SUPERTONIC
         v = self.cfg["voix"]
         self.choix_sortie = c.menu([PAR_DEFAUT], lambda x: self.modifier("voix", "sortie", "" if x == PAR_DEFAUT else x),
                                    largeur=300)
@@ -644,19 +647,45 @@ class Application(ctk.CTk):
         l2 = c.ligne()
         self.choix_moteur = c.menu(list(MOTEURS_VOIX), lambda x: (self.modifier("voix", "moteur", MOTEURS_VOIX[x]),
                                                                   self.verifier_voix()),
-                                   ligne=l2, largeur=170, valeur=inverse(MOTEURS_VOIX, v["moteur"], "Auto (conseillé)"))
+                                   ligne=l2, largeur=190, valeur=inverse(MOTEURS_VOIX, v["moteur"], "Auto (conseillé)"))
         self.choix_voix = c.menu(list(VOIX_FR), lambda x: self.modifier("voix", "voix_edge", VOIX_FR[x]), ligne=l2,
-                                 largeur=160, valeur=inverse(VOIX_FR, v["voix_edge"], list(VOIX_FR)[0]))
+                                 largeur=250, valeur=inverse(VOIX_FR, v["voix_edge"], list(VOIX_FR)[0]))
         ctk.CTkLabel(l2, text="vitesse", text_color="gray60").pack(side="left", padx=(6, 4))
         self.choix_vitesse = c.menu(VITESSES, lambda x: self.modifier("voix", "vitesse", x), ligne=l2, largeur=80,
                                     valeur=v["vitesse"])
         l3 = c.ligne()
-        ctk.CTkLabel(l3, text="Hors ligne :", text_color="gray60").pack(side="left", padx=(0, 6))
+        ctk.CTkLabel(l3, text="Hors ligne :", text_color="gray60", width=80, anchor="w").pack(side="left")
+        self.choix_super = c.menu(list(VOIX_SUPERTONIC), lambda x: self.modifier("voix", "voix_super", VOIX_SUPERTONIC[x]),
+                                  ligne=l3, largeur=110, valeur=inverse(VOIX_SUPERTONIC, v["voix_super"], "Homme 1"))
+        self.bouton_super = c.bouton("Supertonic, naturelle (400 Mo)", self.telecharger_super, ligne=l3, secondaire=True)
         self.choix_piper = c.menu(list(VOIX_PIPER), lambda x: (self.modifier("voix", "voix_piper", VOIX_PIPER[x]),
                                                                self.verifier_voix()),
-                                  ligne=l3, largeur=150, valeur=inverse(VOIX_PIPER, v["voix_piper"], list(VOIX_PIPER)[0]))
-        self.bouton_piper = c.bouton("Télécharger la voix hors ligne (60 Mo)", self.telecharger_piper, ligne=l3,
-                                     secondaire=True)
+                                  ligne=l3, largeur=120, valeur=inverse(VOIX_PIPER, v["voix_piper"], list(VOIX_PIPER)[0]))
+        self.bouton_piper = c.bouton("Piper (60 Mo)", self.telecharger_piper, ligne=l3, secondaire=True)
+        l4 = c.ligne()
+        ctk.CTkLabel(l4, text="Effet radio :", text_color="gray60", width=80, anchor="w").pack(side="left")
+        self.curseur_effet = ctk.CTkSlider(l4, from_=0, to=100, number_of_steps=20, width=200,
+                                           command=self.changer_effet)
+        self.curseur_effet.set(float(v["effet_radio"]))
+        self.curseur_effet.pack(side="left", padx=(0, 6))
+        self.texte_effet = ctk.CTkLabel(l4, text="", width=120, anchor="w")
+        self.texte_effet.pack(side="left", padx=(0, 10))
+        self.changer_effet(float(v["effet_radio"]), enregistrer=False)
+        ctk.CTkLabel(l4, text="bruit du micro :", text_color="gray60").pack(side="left", padx=(0, 4))
+        self.choix_son_radio = ctk.CTkSegmentedButton(l4, values=list(SONS_RADIO),
+                                                      command=lambda x: self.modifier("voix", "son_radio", SONS_RADIO[x]))
+        self.choix_son_radio.set(inverse(SONS_RADIO, v["son_radio"], "Radio F1"))
+        self.choix_son_radio.pack(side="left")
+
+    def changer_effet(self, valeur, enregistrer=True):
+        valeur = int(round(float(valeur)))
+        nom = "voix propre" if valeur == 0 else "léger" if valeur <= 30 else "radio" if valeur <= 70 else "radio franche"
+        self.texte_effet.configure(text=f"{valeur} %  ({nom})")
+        if enregistrer:
+            # On enregistre quand le curseur s'arrête (pas à chaque pixel).
+            if getattr(self, "_effet_en_attente", None):
+                self.after_cancel(self._effet_en_attente)
+            self._effet_en_attente = self.after(400, lambda: self.modifier("voix", "effet_radio", valeur))
 
     def lister_sorties(self):
         def fin(noms):
@@ -676,39 +705,56 @@ class Application(ctk.CTk):
         self.tache("sorties", sorties_audio, fin)
 
     def verifier_voix(self):
-        from ingenieur.voix import piper_presente
+        from ingenieur.voix import piper_presente, supertonic_present
         v = self.cfg["voix"]
         piper = piper_presente(v["voix_piper"])
-        self.bouton_piper.configure(text="Voix hors ligne installée" if piper else "Télécharger la voix hors ligne (60 Mo)",
+        sup = supertonic_present()
+        self.bouton_piper.configure(text="Piper installée" if piper else "Piper (60 Mo)",
                                     state="disabled" if piper else "normal")
+        self.bouton_super.configure(text="Supertonic installée" if sup else "Supertonic, naturelle (400 Mo)",
+                                    state="disabled" if sup else "normal")
         moteur = v["moteur"]
         if moteur == "piper" and not piper:
-            self.carte_voix.afficher("orange", "Voix Piper choisie mais pas téléchargée : clique sur « Télécharger ».")
+            self.carte_voix.afficher("orange", "Voix Piper choisie mais pas téléchargée : clique sur « Piper (60 Mo) ».")
+        elif moteur == "supertonic" and not sup:
+            self.carte_voix.afficher("orange", "Voix Supertonic choisie mais pas téléchargée : clique sur « Supertonic ».")
         elif moteur == "windows":
-            self.carte_voix.afficher("vert", "Voix Windows (hors ligne, plus robotique).")
-        elif moteur == "piper":
-            self.carte_voix.afficher("vert", "Voix Piper hors ligne prête.")
+            self.carte_voix.afficher("orange", "Voix Windows : elle marche partout mais elle est robotique.")
+        elif moteur in ("piper", "supertonic"):
+            self.carte_voix.afficher("vert", f"Voix {moteur.capitalize()} hors ligne prête. Clique sur « Tester ».")
         else:
-            secours = "voix Piper hors ligne prête en secours" if piper else "voix Windows en secours (Piper pas téléchargée)"
-            self.carte_voix.afficher("vert", f"Voix Microsoft en ligne, {secours}. Clique sur « Tester ».")
+            secours = ("Supertonic" if sup else "Piper" if piper else None)
+            texte = (f"voix {secours} hors ligne prête en secours" if secours else
+                     "voix Windows (robotique) en secours : télécharge Supertonic pour un meilleur secours")
+            self.carte_voix.afficher("vert", f"Voix Microsoft en ligne, {texte}. Clique sur « Tester ».")
 
-    def telecharger_piper(self):
-        from ingenieur.voix import telecharger_piper
-        nom = self.cfg["voix"]["voix_piper"]
-        self.bouton_piper.configure(state="disabled")
-        self.carte_voix.afficher("gris", "Téléchargement de la voix hors ligne...")
-
-        def progression(fraction):
-            self.dans_ui(self.carte_voix.afficher, "gris", f"Téléchargement de la voix hors ligne... {fraction:.0%}")
+    def _telecharger_voix(self, nom_tache, bouton, libelle, fonction):
+        bouton.configure(state="disabled")
+        self.carte_voix.afficher("gris", f"Téléchargement de {libelle}... (garde l'appli ouverte)")
 
         def fin(r):
             if isinstance(r, Exception):
-                self.bouton_piper.configure(state="normal")
+                bouton.configure(state="normal")
                 self.carte_voix.afficher("rouge", f"Échec du téléchargement : {r}. Vérifie Internet et réessaie.")
             else:
                 self.verifier_voix()
 
-        self.tache("piper", lambda: telecharger_piper(nom, progression), fin)
+        self.tache(nom_tache, fonction, fin)
+
+    def telecharger_piper(self):
+        from ingenieur.voix import telecharger_piper
+        nom = self.cfg["voix"]["voix_piper"]
+
+        def progression(fraction):
+            self.dans_ui(self.carte_voix.afficher, "gris", f"Téléchargement de la voix Piper... {fraction:.0%}")
+
+        self._telecharger_voix("piper", self.bouton_piper, "la voix Piper",
+                               lambda: telecharger_piper(nom, progression))
+
+    def telecharger_super(self):
+        from ingenieur.voix import telecharger_supertonic
+        self._telecharger_voix("supertonic", self.bouton_super, "la voix Supertonic (400 Mo, quelques minutes)",
+                               telecharger_supertonic)
 
     def tester_voix(self):
         if self.radio:
@@ -716,22 +762,25 @@ class Application(ctk.CTk):
         self.bouton_test_voix.configure(state="disabled")
         self.carte_voix.afficher("gris", "Test en cours...")
         v = dict(self.cfg["voix"])
+        v["effet_radio"] = str(int(self.curseur_effet.get()))
 
         def test():
             from ingenieur.voix import Voix
-            voix = Voix(v["moteur"], v["voix_edge"], v["vitesse"], v["sortie"], v["voix_piper"])
-            voix.bip()
-            voix.dire("Radio check. Tu m'entends bien ?")
+            voix = Voix.depuis_config(v)
+            voix.bip(aigu=True)
+            voix.dire("Radio check. Les pneus sont en température, on rentre dans deux tours. Tu m'entends bien ?")
+            voix.bip(aigu=False)
             return voix.dernier_moteur
 
         def fin(r):
             self.bouton_test_voix.configure(state="normal")
-            noms = {"edge": "voix Microsoft en ligne", "piper": "voix Piper hors ligne", "windows": "voix Windows"}
+            noms = {"edge": "voix Microsoft en ligne", "supertonic": "voix Supertonic hors ligne",
+                    "piper": "voix Piper hors ligne", "windows": "voix Windows"}
             if isinstance(r, Exception):
                 self.carte_voix.afficher("rouge", f"Pas de voix : {r}")
-            elif r == "windows" and v["moteur"] in ("auto", "edge"):
-                self.carte_voix.afficher("orange", "Voix Microsoft injoignable (Internet ?) : la voix Windows a pris le relais. "
-                                                   "Télécharge la voix hors ligne pour un meilleur secours.")
+            elif r == "windows" and v["moteur"] != "windows":
+                self.carte_voix.afficher("orange", "Les autres voix n'ont pas répondu : c'est la voix Windows (robotique) "
+                                                   "que tu as entendue. Vérifie Internet, ou télécharge Supertonic.")
             else:
                 self.carte_voix.afficher("vert", f"Tu dois avoir entendu « Radio check » ({noms.get(r, r)}).")
 
@@ -992,6 +1041,45 @@ def verifier_installation(chemin_rapport):
         return ", ".join(tailles)
 
     etape("voix hors ligne (Piper)", voix_hors_ligne)
+
+    def voix_supertonic():
+        import time as t
+        from ingenieur.voix import VOIX_SUPERTONIC, Voix, supertonic_present, telecharger_supertonic
+        if not supertonic_present():
+            telecharger_supertonic()
+        v = Voix.__new__(Voix)
+        v.vitesse = "+10%"
+        resultats = []
+        for code in ("M1", "F1"):
+            v.voix_super = code
+            debut = t.monotonic()
+            x, sr = v._supertonic("Radio check. Les pneus sont en température, on rentre dans deux tours.")
+            resultats.append(f"{code} {len(x) / sr:.1f} s de voix en {t.monotonic() - debut:.1f} s")
+        return f"{len(VOIX_SUPERTONIC)} voix ; " + ", ".join(resultats)
+
+    etape("voix hors ligne (Supertonic)", voix_supertonic)
+
+    def chaine_son():
+        import asyncio
+
+        import numpy as np
+        import pygame
+
+        from ingenieur import radio_fx
+        from ingenieur.voix import synthese_edge
+        os.environ["SDL_AUDIODRIVER"] = "dummy"  # pas de carte son sur le serveur de test
+        pygame.mixer.init(44100, -16, 2)
+        resume = []
+        for nom in ("fr-FR-RemyMultilingualNeural", "fr-FR-VivienneMultilingualNeural", "fr-FR-DeniseNeural"):
+            mp3 = asyncio.run(synthese_edge("Radio check", nom, "+10%"))
+            x = pygame.sndarray.array(pygame.mixer.Sound(file=mp3)).astype(np.float32).mean(axis=1) / 32768
+            resume.append(f"{nom.split('-')[2][:6]} {len(x) / 44100:.1f} s")
+        y = radio_fx.appliquer_effet(x, 44100, 60)
+        assert np.isfinite(y).all() and len(y) == len(x)
+        resume.append(f"effet radio OK, bruits {len(radio_fx.son_ouverture(44100))}/{len(radio_fx.son_fermeture(44100))}")
+        return ", ".join(resume)
+
+    etape("voix Microsoft + effet radio", chaine_son)
     etape("voie abonnement", lambda: __import__("ingenieur.claude_code", fromlist=["x"]).etat_connexion()[1])
     etape("reconnaissance vocale", lambda: repr(__import__("ingenieur.ecoute", fromlist=["x"]).Ecoute("tiny").transcrire(
         __import__("numpy").zeros(16000, dtype="float32"))))

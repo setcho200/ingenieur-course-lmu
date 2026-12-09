@@ -38,9 +38,12 @@ L'application vérifie tout et met une pastille de couleur à chaque étape
    **Enable Plugins** = ON, puis quitte et relance complètement le jeu.
 3. **Reconnaissance vocale** : clique sur **Télécharger** une fois (environ 480 Mo pour `small`).
 4. **Micro** : choisis ton casque HyperX, clique sur **Tester (4 s)** et parle. L'application te dit ce qu'elle a compris.
-5. **Voix** : choisis la sortie (le casque) et une voix, clique sur **Tester** : tu dois entendre « Radio check ».
-   Conseillé : clique aussi sur **Télécharger la voix hors ligne** (60 Mo). En mode **Auto**, la voix
-   Microsoft en ligne est utilisée, et si Internet ne répond pas, la voix Piper hors ligne prend le relais.
+5. **Voix** : choisis la sortie (le casque) et une voix, puis clique sur **Tester**.
+   - Les voix les plus naturelles sont **Rémy** et **Vivienne** (Microsoft, en ligne, gratuites).
+   - Pour ne pas tomber sur la voix Windows (robotique) quand Internet lâche, télécharge
+     **Supertonic** (400 Mo, la plus naturelle hors ligne, 5 voix d'homme et 5 de femme) ou **Piper** (60 Mo).
+   - **Effet radio** : de 0 % (voix propre) à 100 % (vraie radio de stand : bande étroite, saturation,
+     souffle). **Bruit du micro** : « Radio F1 » (clic et grésillement à l'ouverture et à la fermeture) ou « Bip ».
 6. **Bouton du volant** : clique sur **Lier un bouton**, puis appuie sur le bouton du volant Moza
    qui servira à ouvrir la radio. Le témoin « APPUYÉ » s'allume quand tu appuies.
 
@@ -80,7 +83,7 @@ d'après-course). La feuille de route complète est dans [ROADMAP.md](ROADMAP.md
 | Télémétrie orange « Jeu connecté » | sors du garage, l'ingénieur a besoin d'être en piste |
 | Lancer le jeu ou l'appli « en administrateur » | évite : les deux doivent être lancés de la même façon |
 | Micro « son trop faible » | mauvais micro choisi, micro coupé sur le casque, ou Paramètres Windows > Confidentialité > Microphone |
-| Voix orange | pas d'Internet : télécharge la voix hors ligne, sinon la voix Windows prend le relais |
+| Voix robotique | c'est la voix Windows de secours : vérifie Internet, ou télécharge Supertonic (étape 5) |
 | Cerveau rouge « pas connecté » (abonnement) | clique sur **Se connecter** et termine la connexion dans le navigateur |
 | Cerveau orange « connecté avec une clé API » | Claude Code utilise une variable `ANTHROPIC_API_KEY` de ton PC : supprime-la pour revenir à l'abonnement |
 | « Limite d'utilisation atteinte » | limite de ton abonnement : attends un peu, ou passe en **Clé API** |
@@ -118,7 +121,7 @@ mémoire entre les sessions, stratégie complète (undercut, sortie des stands),
 
 ```
 Bouton volant ─► Micro ─► Reconnaissance vocale ─► Claude + télémétrie LMU ─► Voix ─► Casque
- (pygame-ce) (sounddevice)  (faster-whisper, PC)  (ton abonnement via        (edge-tts, Piper
+ (pygame-ce) (sounddevice)  (faster-whisper, PC)  (ton abonnement via        (edge-tts, Supertonic, Piper
                                                       Claude Code, ou clé API)    hors ligne)
 ```
 
@@ -127,7 +130,7 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► Claude + télém�
 | Bouton du volant (push-to-talk) | pygame-ce | gratuit |
 | Télémétrie LMU | mémoire partagée du jeu `LMU_Data` | gratuit |
 | Reconnaissance vocale | faster-whisper, sur ton PC (processeur, pas besoin de carte graphique) | gratuit |
-| Voix de l'ingénieur | edge-tts (voix Microsoft en ligne), Piper (hors ligne, sur ton PC), voix Windows en dernier secours | gratuit |
+| Voix de l'ingénieur | edge-tts (voix Microsoft en ligne), Supertonic 3 et Piper (hors ligne, sur ton PC), voix Windows en dernier secours, effet radio calculé par l'appli | gratuit |
 | **Cerveau** | **Claude Haiku 5.5 par défaut** : ton abonnement via Claude Code, ou l'API Claude | **inclus dans l'abonnement**, ou à l'usage avec une clé |
 
 ### Ton abonnement Claude : comment c'est possible (et autorisé)
