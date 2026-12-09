@@ -355,6 +355,14 @@ class SimulateurCourse:
         for r in ROUES:
             self.moi.temp_pneus[r] = 65.0
 
+    @staticmethod
+    def _freine(v):
+        """Le pilote freine si la vitesse prévue 30 m plus loin est nettement plus basse."""
+        if v.aux_stands:
+            return False
+        d = int(v.d)
+        return v.vitesse > v.vitesses[min(len(v.vitesses) - 1, d + 30)] * v.facteur_vitesse(False) + 8
+
     def _thermique(self, v, dt):
         """Températures des pneus et freins du pilote : chauffent avec la vitesse et les virages."""
         d = int(v.d)
@@ -448,8 +456,8 @@ class SimulateurCourse:
             "vitesse_kmh": round(m.vitesse, 1),
             "rapport": rapport,
             "regime_tr_min": round(4000 + (m.vitesse % 48) * 120) if m.vitesse > 5 else 1500,
-            "accelerateur_pct": 100 if m.vitesse > 200 else 60,
-            "frein_pct": 0,
+            "accelerateur_pct": 0 if self._freine(m) else (100 if m.vitesse > 200 else 60),
+            "frein_pct": 90 if self._freine(m) else 0,
             "delta_meilleur_tour_s": round((m.tour_facteur - 1) * -m.temps_dans_tour, 3),
             "tour_invalide": self.tour_invalide and m.temps_dans_tour > 60,
             "limiteur_stands": m.aux_stands,
