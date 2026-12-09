@@ -22,9 +22,15 @@ Tout le reste (reconnaissance vocale, voix) est gratuit.
 
 ## Utilisation : suis les pastilles
 
-L'application a deux onglets : **Préparer la session** (les vérifications, faites à chaque ouverture)
-et **Mes réglages** (prénom, longueur et ton des réponses, unités, voix, effet radio, volume, mode du
-bouton, lancement automatique de la radio, thème clair ou sombre, taille de l'affichage).
+L'application (thème sombre) a trois onglets en haut : **Préparer la session** (les vérifications,
+faites à chaque ouverture), **Mes réglages** (prénom, longueur et ton des réponses, unités, voix,
+effet radio, volume, mode du bouton, lancement automatique de la radio, taille de l'affichage) et
+**Télémétrie** (ce que l'ingénieur voit de ta voiture, rangé par rubriques, en direct quand la radio
+tourne). Le curseur **Effet radio** du panneau de droite se règle même pendant que l'ingénieur parle :
+le changement s'entend dès la phrase suivante.
+
+La reconnaissance vocale comprend les mots anglais du sim racing (« lift and coast », « box box »,
+« push », « undercut », « stint », « safety car »...).
 
 L'application vérifie tout et met une pastille de couleur à chaque étape
 (vert = OK, orange = presque, rouge = problème, gris = pas vérifié).

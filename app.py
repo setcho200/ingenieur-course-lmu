@@ -32,21 +32,22 @@ import customtkinter as ctk  # noqa: E402
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.5.3"
-COULEURS = {"vert": "#27ae60", "orange": "#e67e22", "rouge": "#e74c3c", "gris": "#95a5a6", "bleu": "#2e86de"}
+VERSION = "0.6.0"
+# Couleurs d'état, adoucies pour un fond sombre.
+COULEURS = {"vert": "#3fb97f", "orange": "#e0a35a", "rouge": "#d9675f", "gris": "#6c7785", "bleu": "#5a9bd8"}
 
-# Palette « stand d'endurance » : (couleur en thème clair, couleur en thème sombre).
-FOND = ("#e9edf2", "#111418")
-PANNEAU = ("#ffffff", "#1b2027")
-PANNEAU_2 = ("#f3f5f8", "#232a33")
-BORDURE = ("#d9dfe7", "#2d3540")
-TEXTE = ("#16202b", "#e9eef4")
-TEXTE_2 = ("#5d6b7a", "#93a0ae")
-ACCENT = ("#d42a20", "#e2382d")        # rouge course
-ACCENT_SURVOL = ("#b0221a", "#c22f25")
-NAV_ACTIF = ("#16202b", "#2d3540")
-SECONDAIRE = {"fg_color": ("#e3e8ee", "#2b333d"), "hover_color": ("#d3dae3", "#36404c"), "text_color": TEXTE}
-THEMES = {"Clair": "light", "Sombre": "dark"}
+# Palette « stand de nuit » : thème sombre seul, accent vert doux.
+FOND = "#14181d"
+PANNEAU = "#1c2127"
+PANNEAU_2 = "#242a32"
+BORDURE = "#313944"
+TEXTE = "#e6ebf0"
+TEXTE_2 = "#8f9baa"
+ACCENT = "#2f9e6e"          # vert stand
+ACCENT_SURVOL = "#278a5f"
+ROUGE_DOUX = "#b5524c"
+ROUGE_DOUX_SURVOL = "#9c4540"
+SECONDAIRE = {"fg_color": "#2a313a", "hover_color": "#353e49", "text_color": TEXTE}
 TAILLES = {"Normal": 1.0, "Grand": 1.12, "Compact": 0.92}
 STYLES = {"Très court": "court", "Normal (conseillé)": "normal", "Détaillé": "detaille"}
 TONS = {"Calme et précis (conseillé)": "calme", "Motivant": "motivant", "Direct, sans fioritures": "direct"}
@@ -56,31 +57,37 @@ VOLUMES = ["60 %", "80 %", "100 %", "120 %", "150 %"]
 
 
 def appliquer_theme():
-    """Couleurs et police de toute l'application (thème clair ou sombre)."""
+    """Couleurs et police de toute l'application (thème sombre seulement)."""
     t = ctk.ThemeManager.theme
+
+    def d(c):
+        return [c, c]  # customtkinter attend (clair, sombre) : on met la même couleur
+
     if sys.platform == "win32":
         t["CTkFont"]["family"] = "Segoe UI"
-    t["CTk"]["fg_color"] = list(FOND)
-    t["CTkToplevel"]["fg_color"] = list(FOND)
-    t["CTkFrame"]["fg_color"] = list(PANNEAU)
-    t["CTkFrame"]["top_fg_color"] = list(PANNEAU_2)
-    t["CTkFrame"]["border_color"] = list(BORDURE)
-    t["CTkLabel"]["text_color"] = list(TEXTE)
-    t["CTkButton"].update(fg_color=list(ACCENT), hover_color=list(ACCENT_SURVOL), text_color=["#ffffff", "#ffffff"],
+    t["CTk"]["fg_color"] = d(FOND)
+    t["CTkToplevel"]["fg_color"] = d(FOND)
+    t["CTkFrame"]["fg_color"] = d(PANNEAU)
+    t["CTkFrame"]["top_fg_color"] = d(PANNEAU_2)
+    t["CTkFrame"]["border_color"] = d(BORDURE)
+    t["CTkLabel"]["text_color"] = d(TEXTE)
+    t["CTkButton"].update(fg_color=d(ACCENT), hover_color=d(ACCENT_SURVOL), text_color=d("#ffffff"),
                           corner_radius=8)
-    t["CTkOptionMenu"].update(fg_color=list(PANNEAU_2), button_color=list(BORDURE), button_hover_color=list(ACCENT),
-                              text_color=list(TEXTE), corner_radius=8)
-    t["CTkSegmentedButton"].update(fg_color=list(BORDURE), selected_color=list(ACCENT),
-                                   selected_hover_color=list(ACCENT_SURVOL), unselected_color=list(PANNEAU_2),
-                                   unselected_hover_color=list(BORDURE), text_color=list(TEXTE))
-    t["CTkSlider"].update(button_color=list(ACCENT), button_hover_color=list(ACCENT_SURVOL),
-                          progress_color=list(ACCENT), fg_color=list(BORDURE))
-    t["CTkProgressBar"].update(progress_color=list(ACCENT), fg_color=list(BORDURE))
-    t["CTkSwitch"].update(progress_color=list(ACCENT), fg_color=list(BORDURE))
-    t["CTkEntry"].update(fg_color=list(PANNEAU_2), border_color=list(BORDURE), text_color=list(TEXTE))
-    t["CTkTextbox"].update(fg_color=list(PANNEAU_2), text_color=list(TEXTE), border_color=list(BORDURE))
-    t["CTkScrollableFrame"]["label_fg_color"] = list(PANNEAU_2)
-    t["CTkScrollbar"].update(button_color=list(BORDURE), button_hover_color=list(TEXTE_2))
+    t["CTkOptionMenu"].update(fg_color=d(PANNEAU_2), button_color=d(BORDURE), button_hover_color=d(ACCENT),
+                              text_color=d(TEXTE), corner_radius=8)
+    t["CTkSegmentedButton"].update(fg_color=d(BORDURE), selected_color=d(ACCENT),
+                                   selected_hover_color=d(ACCENT_SURVOL), unselected_color=d(PANNEAU_2),
+                                   unselected_hover_color=d(BORDURE), text_color=d(TEXTE))
+    t["CTkSlider"].update(button_color=d(ACCENT), button_hover_color=d(ACCENT_SURVOL),
+                          progress_color=d(ACCENT), fg_color=d(BORDURE))
+    t["CTkProgressBar"].update(progress_color=d(ACCENT), fg_color=d(BORDURE))
+    t["CTkSwitch"].update(progress_color=d(ACCENT), fg_color=d(BORDURE))
+    t["CTkEntry"].update(fg_color=d(PANNEAU_2), border_color=d(BORDURE), text_color=d(TEXTE))
+    t["CTkTextbox"].update(fg_color=d(PANNEAU_2), text_color=d(TEXTE), border_color=d(BORDURE))
+    t["CTkScrollableFrame"]["label_fg_color"] = d(PANNEAU_2)
+    t["CTkScrollbar"].update(button_color=d(BORDURE), button_hover_color=d(TEXTE_2))
+
+
 MODELES_CLAUDE = {
     "Haiku 5.5 (le plus rapide, conseillé)": "claude-haiku-5-5",
     "Sonnet 5.5 (plus lent en course)": "claude-sonnet-5-5",
@@ -101,6 +108,7 @@ MOTEURS_VOIX = {
     "Windows (secours)": "windows",
 }
 SONS_RADIO = {"Radio F1": "f1", "Bip": "bip"}
+NIVEAUX_VEILLE = {"Arrêt": "arret", "Éco": "eco", "Normale": "normal", "Intense": "intense"}
 VITESSES = ["-10%", "+0%", "+10%", "+20%", "+30%"]
 PAR_DEFAUT = "Par défaut de Windows"
 URL_CLES = "https://platform.claude.com/settings/keys"
@@ -222,7 +230,7 @@ class Application(ctk.CTk):
     def __init__(self):
         self.cfg = config.charger()
         appliquer_theme()
-        ctk.set_appearance_mode(self.cfg.get("interface", "theme", fallback="light"))
+        ctk.set_appearance_mode("dark")
         ctk.set_widget_scaling(float(self.cfg.get("interface", "taille", fallback="1.0")))
         super().__init__()
         self.title(f"Ingénieur de course IA  (V{VERSION})")
@@ -238,21 +246,23 @@ class Application(ctk.CTk):
         self.manettes = surveillance()
         self.diag_lmu = diagnostic.DiagnosticLMU()
 
-        self.grid_columnconfigure(0, weight=0)
-        self.grid_columnconfigure(1, weight=3, uniform="colonnes")
-        self.grid_columnconfigure(2, weight=2, uniform="colonnes")
-        self.grid_rowconfigure(1, weight=1)
+        self.grid_columnconfigure(0, weight=3, uniform="colonnes")
+        self.grid_columnconfigure(1, weight=2, uniform="colonnes")
+        self.grid_rowconfigure(2, weight=1)
         self.creer_entete()
-        self.creer_navigation()
+        self.creer_onglets()
         self.pages = {}
         session = self.creer_page("session", "Préparation de ta session",
                                   "On vérifie que tout est branché avant de rouler. Chaque étape passe au vert "
                                   "quand elle est prête ; sinon, le bouton à côté t'aide à la régler.")
         reglages = self.creer_page("reglages", "Mes réglages",
                                    "Ta façon de rouler avec l'ingénieur : sa personnalité, sa voix, la radio et "
-                                   "l'apparence de l'application. Tout est enregistré tout de suite.")
+                                   "l'affichage. Tout est enregistré tout de suite.")
+        telemetrie = self.creer_page("telemetrie", "Télémétrie en direct",
+                                     "Ce que l'ingénieur voit de ta voiture, rangé par rubriques et mis à jour "
+                                     "deux fois par seconde quand la radio tourne.")
         droite = ctk.CTkFrame(self, corner_radius=14, fg_color=PANNEAU, border_width=1, border_color=BORDURE)
-        droite.grid(row=1, column=2, sticky="nsew", padx=(7, 14), pady=(0, 14))
+        droite.grid(row=1, column=1, rowspan=2, sticky="nsew", padx=(7, 14), pady=(0, 14))
 
         self.cartes = {}
         self.creer_claude(session)
@@ -262,6 +272,7 @@ class Application(ctk.CTk):
         self.creer_voix(session)
         self.creer_volant(session)
         self.creer_reglages(reglages)
+        self.creer_telemetrie(telemetrie)
         self.creer_radio(droite)
         self.afficher_page("session")
         self.maj_resume()
@@ -273,6 +284,7 @@ class Application(ctk.CTk):
         self.after(100, self.rafraichir_rapide)
         self.after(300, self.verifier_tout)
         self.after(2000, self.verifier_lmu_auto)
+        self.after(1000, self.rafraichir_telemetrie)
 
     # ================================================================== outils
     def dans_ui(self, fonction, *args):
@@ -339,9 +351,9 @@ class Application(ctk.CTk):
     # ================================================================== en-tête : prêt à rouler ?
     def creer_entete(self):
         e = ctk.CTkFrame(self, corner_radius=14, fg_color=PANNEAU, border_width=1, border_color=BORDURE)
-        e.grid(row=0, column=0, columnspan=3, sticky="we", padx=14, pady=14)
+        e.grid(row=0, column=0, columnspan=2, sticky="we", padx=14, pady=(14, 8))
         e.grid_columnconfigure(2, weight=1)
-        # Bandeau aux couleurs d'une livrée d'endurance (rouge, puis deux filets).
+        # Bandeau aux couleurs d'une livrée d'endurance (vert, puis deux filets).
         bandes = ctk.CTkFrame(e, fg_color="transparent")
         bandes.grid(row=0, column=0, rowspan=2, padx=(16, 12), pady=12, sticky="ns")
         for largeur, couleur in ((8, ACCENT), (4, TEXTE), (2, TEXTE_2)):
@@ -356,37 +368,26 @@ class Application(ctk.CTk):
         self.puces_zone = ctk.CTkFrame(e, fg_color="transparent")
         self.puces_zone.grid(row=1, column=2, sticky="e", padx=16, pady=(0, 12))
         self.puces = {}
-        self.interrupteur_theme = ctk.CTkSwitch(e, text="Thème sombre", command=self.basculer_theme,
-                                                text_color=TEXTE_2)
-        if ctk.get_appearance_mode() == "Dark":
-            self.interrupteur_theme.select()
-        self.interrupteur_theme.grid(row=0, column=3, rowspan=2, padx=(4, 18))
-
-    def basculer_theme(self):
-        theme = "dark" if self.interrupteur_theme.get() else "light"
-        ctk.set_appearance_mode(theme)
-        self.modifier("interface", "theme", theme)
-        if hasattr(self, "choix_theme"):
-            self.choix_theme.set(inverse(THEMES, theme, "Clair"))
 
     # ================================================================== navigation et pages
-    def creer_navigation(self):
-        nav = ctk.CTkFrame(self, corner_radius=14, fg_color=PANNEAU, border_width=1, border_color=BORDURE, width=190)
-        nav.grid(row=1, column=0, sticky="nsw", padx=(14, 7), pady=(0, 14))
-        nav.grid_propagate(False)
+    def creer_onglets(self):
+        """Barre d'onglets horizontale, au-dessus des pages."""
+        barre = ctk.CTkFrame(self, fg_color="transparent")
+        barre.grid(row=1, column=0, sticky="we", padx=(14, 7), pady=(0, 8))
         self.boutons_nav = {}
-        for cle, numero, texte in (("session", "1", "Préparer\nla session"), ("reglages", "2", "Mes\nréglages")):
-            b = ctk.CTkButton(nav, text=f"  {numero}   {texte}", anchor="w", height=64, corner_radius=10,
-                              font=ctk.CTkFont(size=15, weight="bold"), command=lambda c=cle: self.afficher_page(c))
-            b.pack(fill="x", padx=10, pady=(12 if cle == "session" else 4, 4))
+        for cle, texte in (("session", "Préparer la session"), ("reglages", "Mes réglages"),
+                           ("telemetrie", "Télémétrie")):
+            b = ctk.CTkButton(barre, text=texte, height=38, corner_radius=19, width=60, border_width=1,
+                              font=ctk.CTkFont(size=14, weight="bold"), command=lambda c=cle: self.afficher_page(c))
+            b.pack(side="left", padx=(0, 8))
             self.boutons_nav[cle] = b
-        ctk.CTkLabel(nav, text="Le bouton du volant\nouvre la radio,\nmême en jeu.", text_color=TEXTE_2,
-                     font=ctk.CTkFont(size=12), justify="left").pack(side="bottom", anchor="w", padx=16, pady=16)
+        ctk.CTkLabel(barre, text="Le bouton du volant ouvre la radio, même en jeu.", text_color=TEXTE_2,
+                     font=ctk.CTkFont(size=12)).pack(side="right", padx=(8, 4))
 
     def creer_page(self, cle, titre, sous_titre):
         page = ctk.CTkScrollableFrame(self, corner_radius=14, fg_color=FOND)
         page.grid_columnconfigure(0, weight=1)
-        ctk.CTkLabel(page, text=titre, font=ctk.CTkFont(size=24, weight="bold"), anchor="w").grid(
+        ctk.CTkLabel(page, text=titre, font=ctk.CTkFont(size=21, weight="bold"), anchor="w").grid(
             sticky="w", padx=6, pady=(4, 0))
         ctk.CTkLabel(page, text=sous_titre, text_color=TEXTE_2, anchor="w", justify="left", wraplength=640).grid(
             sticky="w", padx=6, pady=(0, 8))
@@ -396,13 +397,13 @@ class Application(ctk.CTk):
     def afficher_page(self, cle):
         for nom, page in self.pages.items():
             if nom == cle:
-                page.grid(row=1, column=1, sticky="nsew", padx=7, pady=(0, 14))
+                page.grid(row=2, column=0, sticky="nsew", padx=(14, 7), pady=(0, 14))
             else:
                 page.grid_forget()
         for nom, b in self.boutons_nav.items():
             actif = nom == cle
-            b.configure(fg_color=ACCENT if actif else "transparent", hover_color=ACCENT_SURVOL if actif else BORDURE,
-                        text_color="#ffffff" if actif else TEXTE)
+            b.configure(fg_color=ACCENT if actif else PANNEAU, hover_color=ACCENT_SURVOL if actif else PANNEAU_2,
+                        border_color=ACCENT if actif else BORDURE, text_color="#ffffff" if actif else TEXTE_2)
 
     def ajouter_puce(self, cle, nom):
         f = ctk.CTkFrame(self.puces_zone, fg_color="transparent")
@@ -790,7 +791,7 @@ class Application(ctk.CTk):
         # ---------------------------------------------------------- ingénieur
         s = self.section(page, "Ton ingénieur", "Sa personnalité et sa façon de te parler. Les changements "
                                                 "s'appliquent à la prochaine radio.")
-        z = self.reglage(s, "Ton prénom", "Il t'appellera par ton prénom de temps en temps (laisser vide sinon).")
+        z = self.reglage(s, "Ton prénom", "Il ne l'utilise que quand c'est utile, comme un vrai ingénieur (laisser vide sinon).")
         self.champ_prenom = ctk.CTkEntry(z, width=260, placeholder_text="ex : Tancrède")
         self.champ_prenom.insert(0, self.cfg.get("ingenieur", "prenom", fallback=""))
         self.champ_prenom.pack(side="left")
@@ -809,6 +810,31 @@ class Application(ctk.CTk):
         z = self.reglage(s, "Modèle Claude", "Haiku répond le plus vite : idéal en course.")
         self.choix_modele = self.menu_reglage(z, MODELES_CLAUDE, "cerveau", "modele", "claude-haiku-5-5", largeur=300,
                                               apres=self.verifier_claude)
+        try:
+            from ingenieur import veille
+        except ImportError:
+            veille = None
+        if veille is not None and self.cfg.has_section("veille"):
+            z = self.reglage(s, "Veille de l'ingénieur", "Il analyse la télémétrie en continu et te prévient de "
+                                                         "lui-même. Plus c'est intense, plus il consomme.")
+            self.texte_veille = ctk.CTkLabel(z, text="", text_color=TEXTE_2, anchor="w")
+
+            def maj_veille():
+                try:
+                    texte = veille.estimation(self.cfg.get("veille", "niveau", fallback="arret")).get("texte", "")
+                except Exception as err:
+                    texte = f"estimation indisponible : {err}"
+                self.texte_veille.configure(text=texte)
+
+            def changer_veille():
+                maj_veille()
+                en_cours = getattr(self.radio, "veille", None) if self.radio else None
+                if en_cours is not None and hasattr(en_cours, "changer_niveau"):
+                    en_cours.changer_niveau(self.cfg.get("veille", "niveau", fallback="arret"))  # à chaud
+
+            self.menu_reglage(z, NIVEAUX_VEILLE, "veille", "niveau", "arret", largeur=130, apres=changer_veille)
+            self.texte_veille.pack(side="left", padx=(6, 0))
+            maj_veille()
 
         # ---------------------------------------------------------- voix
         s = self.section(page, "Voix de l'ingénieur", "Toutes gratuites. Les plus naturelles : Rémy et Vivienne "
@@ -875,10 +901,6 @@ class Application(ctk.CTk):
 
         # ---------------------------------------------------------- application
         s = self.section(page, "Application")
-        z = self.reglage(s, "Thème")
-        self.choix_theme = ctk.CTkSegmentedButton(z, values=list(THEMES), command=self.changer_theme)
-        self.choix_theme.set(inverse(THEMES, self.cfg.get("interface", "theme", fallback="light"), "Clair"))
-        self.choix_theme.pack(side="left")
         z = self.reglage(s, "Taille de l'affichage")
         self.choix_taille = ctk.CTkSegmentedButton(z, values=list(TAILLES), command=self.changer_taille)
         self.choix_taille.set(inverse(TAILLES, float(self.cfg.get("interface", "taille", fallback="1.0")), "Normal"))
@@ -889,20 +911,24 @@ class Application(ctk.CTk):
         ctk.CTkButton(z, text="Journal technique", command=self.ouvrir_journal_technique, height=30, width=60,
                       **SECONDAIRE).pack(side="left")
 
-    def changer_theme(self, libelle):
-        theme = THEMES[libelle]
-        ctk.set_appearance_mode(theme)
-        self.modifier("interface", "theme", theme)
-        (self.interrupteur_theme.select if theme == "dark" else self.interrupteur_theme.deselect)()
-
     def changer_taille(self, libelle):
         ctk.set_widget_scaling(TAILLES[libelle])
         self.modifier("interface", "taille", TAILLES[libelle])
 
     def changer_effet(self, valeur, enregistrer=True):
+        """Curseur d'effet radio (réglages ou panneau radio) : les deux restent synchronisés,
+        et la radio en marche l'applique dès la phrase suivante."""
         valeur = int(round(float(valeur)))
         nom = "voix propre" if valeur == 0 else "léger" if valeur <= 30 else "radio" if valeur <= 70 else "radio franche"
-        self.texte_effet.configure(text=f"{valeur} %  ({nom})")
+        for curseur, texte in ((getattr(self, "curseur_effet", None), getattr(self, "texte_effet", None)),
+                               (getattr(self, "curseur_effet_radio", None), getattr(self, "texte_effet_radio", None))):
+            if curseur is not None and int(round(curseur.get())) != valeur:
+                curseur.set(valeur)
+            if texte is not None:
+                texte.configure(text=f"{valeur} %  ({nom})")
+        voix = getattr(self.radio, "voix", None) if self.radio else None
+        if voix is not None:
+            voix.effet_radio = float(valeur)
         if enregistrer:
             # On enregistre quand le curseur s'arrête (pas à chaque pixel).
             if getattr(self, "_effet_en_attente", None):
@@ -1068,13 +1094,75 @@ class Application(ctk.CTk):
         if self.radio:
             self.radio.cfg = self.cfg
 
+    # ================================================================== télémétrie en direct
+    def creer_telemetrie(self, page):
+        s = self.section(page, "Tableau de bord de l'ingénieur",
+                         "Exactement ce que l'ingénieur reçoit avant de te répondre. Lance la radio pour le voir "
+                         "en direct.")
+        self.texte_telemetrie = ctk.CTkTextbox(s, wrap="word", height=520, corner_radius=10,
+                                               font=ctk.CTkFont(family="Consolas" if sys.platform == "win32"
+                                                                else "DejaVu Sans Mono", size=13))
+        self.texte_telemetrie.grid(row=s._rang, column=0, columnspan=2, sticky="nsew", padx=14, pady=(4, 14))
+        self.texte_telemetrie.tag_config("titre", foreground="#5cc994")
+        self.texte_telemetrie.tag_config("titre_alerte", foreground="#e3b25c")
+        self.texte_telemetrie.insert("1.0", "La radio est éteinte : lance-la pour voir la télémétrie en direct.")
+        self.texte_telemetrie.configure(state="disabled")
+
+    def lire_telemetrie(self):
+        """Rubriques à afficher : liste de {"titre", "lignes", "alerte"} (rangement du suivi s'il existe),
+        sinon le texte du contexte envoyé à l'IA, ou None si la radio est éteinte."""
+        suivi = getattr(self.radio, "suivi", None) if self.radio else None
+        if suivi is None:
+            return None
+        try:
+            from telemetrie import themes
+        except ImportError:
+            themes = None
+        if themes is not None and hasattr(themes, "resume_affichage"):
+            return themes.resume_affichage(suivi)
+        from ingenieur.contexte import construire_contexte
+        return construire_contexte(suivi)
+
+    def afficher_telemetrie(self, contenu):
+        boite = self.texte_telemetrie
+        boite.configure(state="normal")
+        boite.delete("1.0", "end")
+        if isinstance(contenu, str):
+            boite.insert("1.0", contenu)
+        else:
+            for rubrique in contenu:
+                alerte = bool(rubrique.get("alerte"))
+                titre = rubrique.get("titre") or rubrique.get("theme", "")
+                boite.insert("end", ("⚠ " if alerte else "■ ") + titre.upper() + "\n",
+                             "titre_alerte" if alerte else "titre")
+                for ligne in rubrique.get("lignes", []):
+                    boite.insert("end", f"   {ligne}\n")
+                boite.insert("end", "\n")
+        boite.configure(state="disabled")
+
+    def rafraichir_telemetrie(self):
+        """Deux fois par seconde, si l'onglet Télémétrie est affiché."""
+        page = self.pages.get("telemetrie")
+        if page is not None and page.winfo_ismapped():
+            try:
+                contenu = self.lire_telemetrie()
+            except Exception as err:
+                contenu = f"Lecture impossible : {err}"
+            contenu = contenu or "La radio est éteinte : lance-la pour voir la télémétrie en direct."
+            if contenu != getattr(self, "_derniere_telemetrie", None):
+                self._derniere_telemetrie = contenu
+                haut = self.texte_telemetrie.yview()[0]
+                self.afficher_telemetrie(contenu)
+                self.texte_telemetrie.yview_moveto(haut)
+        self.after(500, self.rafraichir_telemetrie)
+
     # ================================================================== radio (colonne de droite)
     def creer_radio(self, parent):
         parent.grid_columnconfigure(0, weight=1)
-        parent.grid_rowconfigure(5, weight=1)
+        parent.grid_rowconfigure(6, weight=1)
         self.bouton_radio = ctk.CTkButton(parent, text="▶  LANCER LA RADIO", height=64, corner_radius=12,
                                           font=ctk.CTkFont(size=20, weight="bold"),
-                                          fg_color="#1e8449", hover_color="#196f3d", command=self.basculer_radio)
+                                          fg_color=ACCENT, hover_color=ACCENT_SURVOL, command=self.basculer_radio)
         self.bouton_radio.grid(row=0, column=0, sticky="we", padx=16, pady=(16, 10))
 
         etat = ctk.CTkFrame(parent, fg_color=PANNEAU_2, corner_radius=10)
@@ -1093,19 +1181,29 @@ class Application(ctk.CTk):
         self.barre_radio = ctk.CTkProgressBar(parent, height=10)
         self.barre_radio.set(0)
         self.barre_radio.grid(row=3, column=0, sticky="we", padx=16, pady=6)
+        effet = ctk.CTkFrame(parent, fg_color=PANNEAU_2, corner_radius=10)
+        effet.grid(row=4, column=0, sticky="we", padx=16, pady=(4, 4))
+        ctk.CTkLabel(effet, text="Effet radio", font=ctk.CTkFont(size=13, weight="bold")).pack(
+            side="left", padx=(12, 8), pady=8)
+        self.curseur_effet_radio = ctk.CTkSlider(effet, from_=0, to=100, number_of_steps=20, width=150,
+                                                 command=self.changer_effet)
+        self.curseur_effet_radio.set(float(self.cfg["voix"]["effet_radio"]))
+        self.curseur_effet_radio.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.texte_effet_radio = ctk.CTkLabel(effet, text="", width=130, anchor="w", text_color=TEXTE_2)
+        self.texte_effet_radio.pack(side="left", padx=(0, 10))
+        self.changer_effet(float(self.cfg["voix"]["effet_radio"]), enregistrer=False)
         self.compteur = ctk.CTkLabel(parent, text="", anchor="w", text_color=TEXTE_2)
-        self.compteur.grid(row=4, column=0, sticky="we", padx=16)
+        self.compteur.grid(row=5, column=0, sticky="we", padx=16)
         self.maj_compteur()
         self.journal = ctk.CTkTextbox(parent, wrap="word", font=ctk.CTkFont(size=14), corner_radius=10)
-        self.journal.grid(row=5, column=0, sticky="nsew", padx=16, pady=(6, 8))
-        # Couleurs lisibles sur fond clair comme sur fond sombre.
-        self.journal.tag_config("pilote", foreground="#2e86de")
-        self.journal.tag_config("inge", foreground="#1e9e57")
-        self.journal.tag_config("annonce", foreground="#d68910")
-        self.journal.tag_config("erreur", foreground="#e74c3c")
-        self.journal.tag_config("info", foreground="#8a96a3")
+        self.journal.grid(row=6, column=0, sticky="nsew", padx=16, pady=(6, 8))
+        self.journal.tag_config("pilote", foreground="#6aaee8")
+        self.journal.tag_config("inge", foreground="#5cc994")
+        self.journal.tag_config("annonce", foreground="#e3b25c")
+        self.journal.tag_config("erreur", foreground="#e07a72")
+        self.journal.tag_config("info", foreground="#7f8b99")
         pied = ctk.CTkFrame(parent, fg_color="transparent")
-        pied.grid(row=6, column=0, sticky="we", padx=16, pady=(0, 14))
+        pied.grid(row=7, column=0, sticky="we", padx=16, pady=(0, 14))
         ctk.CTkButton(pied, text="Effacer", width=80, height=26, command=lambda: self.journal.delete("1.0", "end"),
                       **SECONDAIRE).pack(side="left", padx=(0, 6))
         ctk.CTkButton(pied, text="Dossier des réglages", height=26, command=self.ouvrir_reglages,
@@ -1165,7 +1263,7 @@ class Application(ctk.CTk):
                            etat=lambda e: self.dans_ui(self.afficher_etat_radio, e))
         self.radio.start()
         self.maj_compteur()
-        self.bouton_radio.configure(text="■  ARRÊTER LA RADIO", fg_color="#922b21", hover_color="#7b241c")
+        self.bouton_radio.configure(text="■  ARRÊTER LA RADIO", fg_color=ROUGE_DOUX, hover_color=ROUGE_DOUX_SURVOL)
         self.bouton_parler.configure(state="normal")
         for b in (self.bouton_test_micro, self.bouton_test_voix):
             b.configure(state="disabled")
@@ -1174,7 +1272,7 @@ class Application(ctk.CTk):
         self.radio = None
         self.ecrire("Radio arrêtée.", "info")
         self.afficher_etat_radio("arret")
-        self.bouton_radio.configure(state="normal", text="▶  LANCER LA RADIO", fg_color="#1e8449", hover_color="#196f3d")
+        self.bouton_radio.configure(state="normal", text="▶  LANCER LA RADIO", fg_color=ACCENT, hover_color=ACCENT_SURVOL)
         self.bouton_parler.configure(state="disabled")
         for b in (self.bouton_test_micro, self.bouton_test_voix):
             b.configure(state="normal")
