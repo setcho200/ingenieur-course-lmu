@@ -13,8 +13,11 @@ DEFAUTS = {
     "volant": {"manette": "", "bouton": "-1"},
     "micro": {"appareil": ""},
     "ecoute": {"modele": "small", "materiel": "cpu"},
-    "voix": {"moteur": "edge", "voix_edge": "fr-FR-HenriNeural", "vitesse": "+10%", "sortie": ""},
-    "cerveau": {"modele": "claude-haiku-5-5", "effort": "low", "cle_api": ""},
+    # moteur : auto (Microsoft en ligne, sinon Piper hors ligne, sinon Windows), edge, piper ou windows
+    "voix": {"moteur": "auto", "voix_edge": "fr-FR-HenriNeural", "voix_piper": "fr_FR-siwis-medium",
+             "vitesse": "+10%", "sortie": ""},
+    # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)
+    "cerveau": {"mode": "abonnement", "modele": "claude-haiku-5-5", "effort": "low", "cle_api": ""},
     "telemetrie": {"source": "simulation"},
 }
 
@@ -33,7 +36,14 @@ def charger():
     config = configparser.ConfigParser(interpolation=None)
     config.read_dict(DEFAUTS)
     if FICHIER.exists():
+        lu = configparser.ConfigParser(interpolation=None)
+        lu.read(FICHIER, encoding="utf-8")
         config.read(FICHIER, encoding="utf-8")
+        # Réglages d'une ancienne version : on garde la clé API si elle était utilisée.
+        if lu.has_section("cerveau") and not lu.has_option("cerveau", "mode") and lu.get("cerveau", "cle_api", fallback=""):
+            config.set("cerveau", "mode", "api")
+        if lu.get("voix", "moteur", fallback="") == "edge":
+            config.set("voix", "moteur", "auto")
     return config
 
 

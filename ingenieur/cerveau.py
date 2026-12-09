@@ -1,7 +1,8 @@
 """Le cerveau de l'ingénieur : envoie la télémétrie + la question du pilote à Claude.
 
-C'est la SEULE partie payante du projet (API Claude, facturée à l'usage).
-Le modèle se choisit dans config.ini, section [cerveau].
+Deux façons de joindre Claude :
+- avec ton abonnement Claude, via Claude Code installé et connecté sur ton PC (voir claude_code.py) ;
+- avec une clé API (facturée à l'usage), ici.
 """
 
 import json
@@ -50,6 +51,16 @@ def preparer_telemetrie(etat):
     return compact
 
 
+def construire_message(question, telemetrie, echanges):
+    """Le message envoyé à Claude : télémétrie du moment, derniers échanges, question."""
+    rappel = "\n".join(f"Pilote : {q}\nToi : {r}" for q, r in echanges[-NB_ECHANGES_MEMOIRE:])
+    return (
+        "<telemetrie>\n" + json.dumps(preparer_telemetrie(telemetrie), ensure_ascii=False, default=str) + "\n</telemetrie>\n\n"
+        + (f"<echanges_precedents>\n{rappel}\n</echanges_precedents>\n\n" if rappel else "")
+        + f"Question du pilote : {question}"
+    )
+
+
 # Prix en dollars par million de jetons (entrée, sortie), tarif de décembre 2026.
 PRIX = {
     "claude-haiku-5-5": (0.10, 0.50),
@@ -82,12 +93,7 @@ class IngenieurCourse:
         Chaque question part dans une requête neuve qui contient la télémétrie du
         moment et un rappel des derniers échanges : simple, et toujours à jour.
         """
-        rappel = "\n".join(f"Pilote : {q}\nToi : {r}" for q, r in self.echanges[-NB_ECHANGES_MEMOIRE:])
-        message = (
-            "<telemetrie>\n" + json.dumps(preparer_telemetrie(telemetrie), ensure_ascii=False, default=str) + "\n</telemetrie>\n\n"
-            + (f"<echanges_precedents>\n{rappel}\n</echanges_precedents>\n\n" if rappel else "")
-            + f"Question du pilote : {question}"
-        )
+        message = construire_message(question, telemetrie, self.echanges)
         parametres = dict(
             model=self.modele,
             max_tokens=4000,
@@ -132,6 +138,8 @@ class IngenieurCourse:
 
 def message_erreur(err):
     """Traduit une erreur de l'API en une phrase courte (affichée et dite à voix haute)."""
+    if type(err).__name__ == "ErreurClaudeCode":  # déjà en français (voie abonnement)
+        return str(err)
     if isinstance(err, anthropic.AuthenticationError):
         return "Accès à l'API Claude refusé. Vérifie ta clé, voir le guide d'installation."
     if isinstance(err, anthropic.PermissionDeniedError):

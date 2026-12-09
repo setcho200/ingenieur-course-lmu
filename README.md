@@ -11,8 +11,12 @@ Tu gardes un bouton du volant appuyé, tu poses ta question (« combien de tours
    Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**.
 3. Ouvre **Ingénieur de course IA** depuis le Bureau, fais passer les pastilles au vert, puis clique sur **LANCER LA RADIO**.
 
-Il te faudra une **clé API Claude** (le « cerveau », seule partie payante : environ 0,05 centime par question).
-L'application t'explique comment l'obtenir en un clic.
+Le « cerveau », c'est Claude. Deux possibilités, au choix dans l'application :
+- **ton abonnement Claude** (Pro, Max...) : rien à payer en plus. L'application installe et connecte
+  pour toi **Claude Code**, le programme officiel d'Anthropic, en deux clics ;
+- **une clé API Claude** : facturée à l'usage, environ 0,05 centime par question.
+
+Tout le reste (reconnaissance vocale, voix) est gratuit.
 
 ---
 
@@ -21,16 +25,22 @@ L'application t'explique comment l'obtenir en un clic.
 L'application vérifie tout et met une pastille de couleur à chaque étape
 (vert = OK, orange = presque, rouge = problème, gris = pas vérifié).
 
-1. **Cerveau : Claude** : clique sur **Créer une clé** (page de la console Claude : crée un compte,
-   ajoute 5 $ de crédit, crée une clé qui commence par `sk-ant-`), puis **Entrer ma clé** et colle-la.
-   La pastille passe au vert (cette vérification est gratuite). La clé reste sur ton PC, dans
-   `%APPDATA%\IngenieurCourseIA\config.ini`. Ne la partage jamais.
+1. **Cerveau : Claude**
+   - **Mon abonnement Claude** (conseillé si tu as Pro ou plus) : clique sur **Installer Claude Code**
+     (une fenêtre bleue l'installe, environ une minute), puis sur **Se connecter** (ton navigateur
+     s'ouvre, connecte-toi à ton compte Claude). La pastille passe au vert toute seule.
+     **Question test** pose une vraie question pour vérifier que Claude répond.
+   - **Clé API** : clique sur **Créer une clé** (console Claude : crée un compte, ajoute 5 $ de
+     crédit, crée une clé `sk-ant-...`), puis **Entrer ma clé**. La clé reste sur ton PC, dans
+     `%APPDATA%\IngenieurCourseIA\config.ini`. Ne la partage jamais.
 2. **Télémétrie LMU** : choisis « Fausse course (test) » pour essayer sans le jeu, ou « LMU en direct ».
    Si la pastille est rouge, clique sur **Comment activer ?** : dans LMU, Réglages > Gameplay >
    **Enable Plugins** = ON, puis quitte et relance complètement le jeu.
 3. **Reconnaissance vocale** : clique sur **Télécharger** une fois (environ 480 Mo pour `small`).
 4. **Micro** : choisis ton casque HyperX, clique sur **Tester (4 s)** et parle. L'application te dit ce qu'elle a compris.
 5. **Voix** : choisis la sortie (le casque) et une voix, clique sur **Tester** : tu dois entendre « Radio check ».
+   Conseillé : clique aussi sur **Télécharger la voix hors ligne** (60 Mo). En mode **Auto**, la voix
+   Microsoft en ligne est utilisée, et si Internet ne répond pas, la voix Piper hors ligne prend le relais.
 6. **Bouton du volant** : clique sur **Lier un bouton**, puis appuie sur le bouton du volant Moza
    qui servira à ouvrir la radio. Le témoin « APPUYÉ » s'allume quand tu appuies.
 
@@ -48,8 +58,11 @@ Le volant est lu même quand c'est le jeu qui est au premier plan.
 | Télémétrie orange « Jeu connecté » | sors du garage, l'ingénieur a besoin d'être en piste |
 | Lancer le jeu ou l'appli « en administrateur » | évite : les deux doivent être lancés de la même façon |
 | Micro « son trop faible » | mauvais micro choisi, micro coupé sur le casque, ou Paramètres Windows > Confidentialité > Microphone |
-| Voix orange | pas d'Internet : la voix Windows (hors ligne) prend le relais |
-| Claude rouge « plus de crédit » | ajoute du crédit sur la console Claude |
+| Voix orange | pas d'Internet : télécharge la voix hors ligne, sinon la voix Windows prend le relais |
+| Cerveau rouge « pas connecté » (abonnement) | clique sur **Se connecter** et termine la connexion dans le navigateur |
+| Cerveau orange « connecté avec une clé API » | Claude Code utilise une variable `ANTHROPIC_API_KEY` de ton PC : supprime-la pour revenir à l'abonnement |
+| « Limite d'utilisation atteinte » | limite de ton abonnement : attends un peu, ou passe en **Clé API** |
+| Cerveau rouge « plus de crédit » (clé API) | ajoute du crédit sur la console Claude |
 | Réponses lentes | étape 3 : passe de `small` à `base` |
 
 L'application écrit ses erreurs dans `%APPDATA%\IngenieurCourseIA\journal.txt` : envoie ce fichier à Claude en cas de souci.
@@ -78,13 +91,15 @@ voir `telemetrie/LICENCE_pyLMUSharedMemory.txt`).
 
 - Alertes automatiques : l'ingénieur parle de lui-même (carburant bas, drapeau jaune, pluie).
 - Lier une touche du clavier en plus du volant.
+- Voix encore plus rapides (lecture en continu pendant la synthèse).
 - Choix du jeu (autres simulateurs) pour une version grand public.
 
 ## Comment ça marche (détails)
 
 ```
 Bouton volant ─► Micro ─► Reconnaissance vocale ─► Claude + télémétrie LMU ─► Voix ─► Casque
- (pygame-ce) (sounddevice)  (faster-whisper, PC)     (API, PAYANT)            (edge-tts)
+ (pygame-ce) (sounddevice)  (faster-whisper, PC)  (ton abonnement via        (edge-tts, Piper
+                                                      Claude Code, ou clé API)    hors ligne)
 ```
 
 | Élément | Outil | Prix |
@@ -92,14 +107,23 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► Claude + télém�
 | Bouton du volant (push-to-talk) | pygame-ce | gratuit |
 | Télémétrie LMU | mémoire partagée du jeu `LMU_Data` | gratuit |
 | Reconnaissance vocale | faster-whisper, sur ton PC (processeur, pas besoin de carte graphique) | gratuit |
-| Voix de l'ingénieur | edge-tts (voix Microsoft en ligne), voix Windows hors ligne en secours | gratuit |
-| **Cerveau** | **API Claude, Claude Haiku 5.5 par défaut** | **payant à l'usage** |
+| Voix de l'ingénieur | edge-tts (voix Microsoft en ligne), Piper (hors ligne, sur ton PC), voix Windows en dernier secours | gratuit |
+| **Cerveau** | **Claude Haiku 5.5 par défaut** : ton abonnement via Claude Code, ou l'API Claude | **inclus dans l'abonnement**, ou à l'usage avec une clé |
 
-### Ce que coûte le cerveau, et pourquoi pas ton abonnement Claude
+### Ton abonnement Claude : comment c'est possible (et autorisé)
 
-Anthropic interdit d'utiliser un abonnement Claude (Pro, Max) dans une autre application :
-il ne marche que sur claude.ai et dans Claude Code. Une application comme celle-ci passe donc
-par l'**API Claude**, payée à part avec un crédit prépayé.
+Les règles d'Anthropic interdisent à une application de récupérer ta connexion claude.ai pour s'en
+servir elle-même. En revanche, tu as le droit d'utiliser **Claude Code** (le programme officiel
+d'Anthropic, non modifié) connecté à ton propre abonnement. C'est ce que fait l'application : elle
+lance ton Claude Code en arrière-plan et lui pose les questions de course. Elle ne lit jamais tes
+identifiants : la connexion se fait uniquement dans la fenêtre officielle d'Anthropic.
+
+- Il faut un abonnement Pro ou plus (l'offre gratuite ne comprend pas Claude Code).
+- Les questions comptent dans les limites d'utilisation de ton abonnement ; avec Haiku, très peu.
+- Claude Code garde un dossier à part pour l'application (`%APPDATA%\IngenieurCourseIA\claude`),
+  sans outils ni accès à tes fichiers : il ne fait que répondre.
+
+### Avec une clé API : ce que ça coûte
 
 Avec Claude Haiku 5.5 (0,10 $ par million de jetons envoyés, 0,50 $ par million reçus, tarif de
 décembre 2026), une question coûte **environ 0,03 à 0,05 centime**, soit à peu près **0,50 $ pour

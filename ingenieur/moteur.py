@@ -11,6 +11,8 @@ from ingenieur.cerveau import IngenieurCourse, message_erreur
 from ingenieur.micro import FREQUENCE, Enregistreur, trouver_micro
 from ingenieur.sources import ouvrir_source
 
+FIN_ENREGISTREMENT_S = 0.25  # on écoute encore un quart de seconde après le relâchement (fin de mot)
+
 _ecoutes = {}  # modèles de reconnaissance déjà chargés (pour relancer la radio sans attendre)
 
 
@@ -22,14 +24,26 @@ def charger_ecoute(modele, materiel):
     return _ecoutes[cle]
 
 
+def creer_ingenieur(cfg):
+    """Le cerveau choisi dans les réglages : abonnement (via Claude Code) ou clé API."""
+    c = cfg["cerveau"]
+    if c.get("mode", "abonnement") == "abonnement":
+        from ingenieur.claude_code import IngenieurClaudeCode
+        return IngenieurClaudeCode(c["modele"], c["effort"])
+    return IngenieurCourse(c["modele"], c["effort"], cle_api=c["cle_api"])
+
+
 class Radio(threading.Thread):
-    def __init__(self, cfg, manettes, journal, niveau=None, fin=None):
+    """États envoyés à etat() : demarrage, prete, ecoute, comprehension, reflexion, parle, arret."""
+
+    def __init__(self, cfg, manettes, journal, niveau=None, fin=None, etat=None):
         super().__init__(daemon=True, name="radio")
         self.cfg = cfg
         self.manettes = manettes
         self.journal = journal          # journal(texte, genre) ; genre : info, pilote, inge, erreur
         self.niveau = niveau or (lambda x: None)
         self.fin = fin or (lambda: None)
+        self.etat = etat or (lambda e: None)
         self.arret = threading.Event()
         self.appui_ecran = threading.Event()  # bouton « parler » de la fenêtre / barre d'espace
         self.ingenieur = None
@@ -51,11 +65,19 @@ class Radio(threading.Thread):
         except Exception as err:
             self.journal(f"La radio s'est arrêtée : {err}", "erreur")
         finally:
+            if self.ingenieur is not None and hasattr(self.ingenieur, "fermer"):
+                self.ingenieur.fermer()
+            self.etat("arret")
             self.fin()
 
     def _boucle(self):
         c = self.cfg
+        self.etat("demarrage")
         self.journal("Démarrage de la radio...", "info")
+        self.ingenieur = creer_ingenieur(c)
+        if hasattr(self.ingenieur, "prechauffer"):
+            # Claude Code démarre pendant que le reste se charge.
+            threading.Thread(target=self.ingenieur.prechauffer, daemon=True).start()
         self.journal("Chargement de la reconnaissance vocale...", "info")
         try:
             ecoute = charger_ecoute(c["ecoute"]["modele"], c["ecoute"]["materiel"])
@@ -64,15 +86,21 @@ class Radio(threading.Thread):
                                f"Internet ? voir l'étape 3) : {err}") from err
         from ingenieur.voix import Voix
         v = c["voix"]
-        voix = Voix(v["moteur"], v["voix_edge"], v["vitesse"], v["sortie"])
+        voix = Voix(v["moteur"], v["voix_edge"], v["vitesse"], v["sortie"], v.get("voix_piper", "fr_FR-siwis-medium"))
+        if v["sortie"] and not voix.sortie_trouvee:
+            self.journal(f"Sortie audio « {v['sortie']} » introuvable : j'utilise celle par défaut.", "erreur")
         micro = Enregistreur(trouver_micro(c["micro"]["appareil"]), self.niveau)
         source = ouvrir_source(c["telemetrie"]["source"])
-        self.ingenieur = IngenieurCourse(c["cerveau"]["modele"], c["cerveau"]["effort"], cle_api=c["cerveau"]["cle_api"])
-        self.journal("Radio prête. Garde le bouton appuyé pour parler.", "info")
+        mode = "ton abonnement Claude" if getattr(self.ingenieur, "abonnement", False) else "ta clé API"
+        self.journal(f"Radio prête (réponses avec {mode}). Garde le bouton appuyé pour parler.", "info")
         voix.dire("Radio OK, je t'écoute.")
+        if voix.dernier_moteur and voix.dernier_moteur != "edge":
+            nom = {"piper": "Piper (hors ligne)", "windows": "Windows"}[voix.dernier_moteur]
+            self.journal(f"Voix utilisée : {nom}.", "info")
 
         deja_appuye = False
         while not self.arret.is_set():
+            self.etat("prete")
             if not deja_appuye:
                 while not self.appuye():
                     if self.arret.is_set():
@@ -80,15 +108,18 @@ class Radio(threading.Thread):
                     time.sleep(0.01)
             deja_appuye = False
 
-            voix.bip(aigu=True)
+            self.etat("ecoute")
             micro.demarrer()
+            voix.bip(aigu=True)
             while self.appuye() and not self.arret.is_set():
                 time.sleep(0.01)
+            time.sleep(FIN_ENREGISTREMENT_S)
             son = micro.arreter()
             voix.bip(aigu=False)
             if len(son) < 0.4 * FREQUENCE:
                 continue
 
+            self.etat("comprehension")
             debut = time.monotonic()
             question = ecoute.transcrire(son)
             if not question:
@@ -108,6 +139,7 @@ class Radio(threading.Thread):
                 voix.dire("Je n'ai pas encore de télémétrie, tu n'es pas en piste.")
                 continue
 
+            self.etat("reflexion")
             deja_appuye = self._repondre(question, etat, voix)
 
     def _repondre(self, question, etat, voix):
@@ -116,9 +148,15 @@ class Radio(threading.Thread):
         resultat = {}
         debut = time.monotonic()
 
+        def au_fil(morceau):
+            if not resultat.get("parle"):
+                resultat["parle"] = True
+                self.etat("parle")
+            parole.ajouter(morceau)
+
         def demander():
             try:
-                resultat["texte"] = self.ingenieur.repondre(question, etat, au_fil=parole.ajouter)
+                resultat["texte"] = self.ingenieur.repondre(question, etat, au_fil=au_fil)
                 parole.terminer()
             except Exception as err:
                 resultat["erreur"] = message_erreur(err)
@@ -131,6 +169,10 @@ class Radio(threading.Thread):
         if "erreur" in resultat:
             self.journal(resultat["erreur"], "erreur")
         else:
-            cout = self.ingenieur.dernier_cout * 100
-            self.journal(f"{resultat['texte']}   [{time.monotonic() - debut:.1f} s, {cout:.3f} centime]", "inge")
+            duree = time.monotonic() - debut
+            if getattr(self.ingenieur, "abonnement", False):
+                detail = f"{duree:.1f} s, inclus dans l'abonnement"
+            else:
+                detail = f"{duree:.1f} s, {self.ingenieur.dernier_cout * 100:.3f} centime"
+            self.journal(f"{resultat['texte']}   [{detail}]", "inge")
         return coupe

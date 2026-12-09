@@ -1,8 +1,10 @@
 """Synthèse vocale GRATUITE : la réponse de l'ingénieur lue à voix haute dans le casque.
 
-- "edge" : voix Microsoft Edge en ligne (edge-tts). Gratuite, naturelle, besoin d'Internet.
-  Ce n'est pas un service officiel : s'il ne répond pas, on bascule tout seul sur la voix Windows.
-- "windows" : voix intégrée à Windows (SAPI), hors ligne, plus robotique.
+- "edge" : voix Microsoft Edge en ligne (edge-tts). Gratuite, très naturelle, besoin d'Internet.
+  Ce n'est pas un service officiel : il peut ne pas répondre.
+- "piper" : voix Piper, sur ton PC, hors ligne (environ 60 Mo à télécharger une fois). Naturelle.
+- "windows" : voix intégrée à Windows (SAPI), hors ligne, plus robotique. Toujours là.
+- "auto" (conseillé) : Microsoft si Internet répond, sinon Piper si elle est téléchargée, sinon Windows.
 
 Pour répondre plus vite, la réponse est lue phrase par phrase : la première phrase part
 dans le casque pendant que Claude écrit encore la suite.
@@ -19,8 +21,12 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
+import wave
 
 import numpy as np
+
+from ingenieur import config
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
@@ -32,6 +38,14 @@ VOIX_FR = {
     "Vivienne (femme)": "fr-FR-VivienneMultilingualNeural",
     "Antoine (Québec)": "fr-CA-AntoineNeural",
 }
+
+VOIX_PIPER = {
+    "Siwis (femme)": "fr_FR-siwis-medium",
+    "Tom (homme)": "fr_FR-tom-medium",
+}
+URL_PIPER = "https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/{nom}/{qualite}/fr_FR-{nom}-{qualite}{ext}"
+DELAI_EDGE_S = 6
+PAUSE_EDGE_S = 120  # après deux échecs de suite, on laisse la voix Microsoft de côté pendant 2 min
 
 FIN_DE_PHRASE = re.compile(r"(?<=[.!?…])\s+")
 _verrou_son = threading.Lock()
@@ -54,6 +68,59 @@ def decouper_phrases(texte):
     return [m for m in morceaux[:-1] if m.strip()], morceaux[-1]
 
 
+def dossier_piper():
+    return config.dossier() / "voix_piper"
+
+
+def fichier_piper(nom):
+    return dossier_piper() / f"{nom}.onnx"
+
+
+def piper_presente(nom):
+    f = fichier_piper(nom)
+    return f.exists() and f.with_suffix(".onnx.json").exists()
+
+
+def telecharger_piper(nom, progression=None):
+    """Télécharge une voix Piper (≈ 60 Mo). progression(fraction entre 0 et 1)."""
+    _, nom_court, qualite = nom.split("-")
+    dossier_piper().mkdir(parents=True, exist_ok=True)
+    for ext in (".onnx.json", ".onnx"):
+        cible = dossier_piper() / f"{nom}{ext}"
+        partiel = cible.with_name(cible.name + ".partiel")
+        url = URL_PIPER.format(nom=nom_court, qualite=qualite, ext=ext)
+        with urllib.request.urlopen(url, timeout=30) as r, open(partiel, "wb") as f:
+            total = int(r.headers.get("Content-Length") or 0)
+            recu = 0
+            while True:
+                bloc = r.read(1 << 16)
+                if not bloc:
+                    break
+                f.write(bloc)
+                recu += len(bloc)
+                if progression and total and ext == ".onnx":
+                    progression(recu / total)
+        os.replace(partiel, cible)
+
+
+_voix_piper = {}
+
+
+def charger_piper(nom):
+    if nom not in _voix_piper:
+        from piper_tts import PiperVoice
+        _voix_piper[nom] = PiperVoice.load(str(fichier_piper(nom)))
+    return _voix_piper[nom]
+
+
+def vitesse_en_facteur(vitesse):
+    """« +10% » -> 1.10"""
+    try:
+        return max(0.5, 1 + float(vitesse.strip().rstrip("%")) / 100)
+    except ValueError:
+        return 1.0
+
+
 async def synthese_edge(texte, voix, vitesse):
     """Fabrique le son (mp3 en mémoire) avec la voix en ligne de Microsoft Edge."""
     import edge_tts
@@ -68,11 +135,15 @@ async def synthese_edge(texte, voix, vitesse):
 
 
 class Voix:
-    def __init__(self, moteur="edge", voix_edge="fr-FR-HenriNeural", vitesse="+10%", sortie=""):
+    def __init__(self, moteur="auto", voix_edge="fr-FR-HenriNeural", vitesse="+10%", sortie="",
+                 voix_piper="fr_FR-siwis-medium"):
         self.moteur = moteur
         self.voix_edge = voix_edge
+        self.voix_piper = voix_piper
         self.vitesse = vitesse
-        self.edge_ok = None  # None = pas encore essayé
+        self.echecs_edge = 0
+        self.edge_en_pause_jusqua = 0.0
+        self.dernier_moteur = ""
         appareil = None
         if sortie:
             appareil = next((n for n in sorties_audio() if sortie.lower() in n.lower()), None)
@@ -81,20 +152,55 @@ class Voix:
             pygame.mixer.init(frequency=44100, size=-16, channels=2, devicename=appareil)
         self.sortie_trouvee = appareil is not None or not sortie
 
+    def moteurs(self):
+        """Ordre des voix à essayer, de la meilleure à la plus sûre."""
+        if self.moteur == "windows":
+            return ["windows"]
+        if self.moteur == "piper":
+            return ["piper", "windows"]
+        if self.moteur == "edge":
+            return ["edge", "piper", "windows"]
+        ordre = ["edge", "piper", "windows"]
+        if time.monotonic() < self.edge_en_pause_jusqua:
+            ordre.remove("edge")
+        return ordre
+
     # ------------------------------------------------------------------ fabrication du son
     def synthetiser(self, texte):
         """Renvoie le son (fichier en mémoire) et son type : ("mp3" ou "wav")."""
-        if self.moteur == "edge":
+        derniere_erreur = None
+        for moteur in self.moteurs():
             try:
-                son = asyncio.run(self._edge(texte))
-                self.edge_ok = True
-                return son, "mp3"
-            except Exception:
-                self.edge_ok = False
-        return self._windows(texte), "wav"
+                if moteur == "edge":
+                    son = asyncio.run(asyncio.wait_for(self._edge(texte), DELAI_EDGE_S)), "mp3"
+                    self.echecs_edge = 0
+                elif moteur == "piper":
+                    if not piper_presente(self.voix_piper):
+                        continue
+                    son = self._piper(texte), "wav"
+                else:
+                    son = self._windows(texte), "wav"
+                self.dernier_moteur = moteur
+                return son
+            except Exception as err:
+                derniere_erreur = err
+                if moteur == "edge":
+                    self.echecs_edge += 1
+                    if self.echecs_edge >= 2:
+                        self.edge_en_pause_jusqua = time.monotonic() + PAUSE_EDGE_S
+        raise RuntimeError(f"aucune voix disponible ({derniere_erreur})")
 
     async def _edge(self, texte):
         return await synthese_edge(texte, self.voix_edge, self.vitesse)
+
+    def _piper(self, texte):
+        from piper_tts import SynthesisConfig
+        voix = charger_piper(self.voix_piper)
+        tampon = io.BytesIO()
+        with wave.open(tampon, "wb") as w:
+            voix.synthesize_wav(texte, w, SynthesisConfig(length_scale=1 / vitesse_en_facteur(self.vitesse)))
+        tampon.seek(0)
+        return tampon
 
     def _windows(self, texte):
         if sys.platform != "win32":
