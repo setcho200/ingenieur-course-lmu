@@ -47,8 +47,8 @@ FOURNISSEURS = {
     "gemini": {
         "nom": "Gemini (Google)",
         "abonnement": None,
-        "raison_sans_abonnement": "Google n'autorise pas l'abonnement Gemini dans une autre application. "
-                                  "La clé API de Google AI Studio est gratuite jusqu'à une certaine limite.",
+        "raison_sans_abonnement": "Google n'autorise pas l'abonnement Gemini dans une autre application.",
+        "tarif": "gratuite jusqu'à une certaine limite (Google AI Studio), puis facturée à l'usage",
         "url": "https://generativelanguage.googleapis.com/v1beta/openai",
         "page_cle": "https://aistudio.google.com/apikey",
         "prefixe": "AI",
@@ -238,7 +238,7 @@ class IngenieurCompatible:
     """ChatGPT, Gemini, Mistral, Grok, DeepSeek par leur API « chat completions » (même format pour tous).
     S'utilise exactement comme cerveau.IngenieurCourse."""
 
-    def __init__(self, fournisseur, modele, cle_api, consignes=None, prenom="", cfg=None):
+    def __init__(self, fournisseur, modele, cle_api, consignes=None, prenom="", cfg=None, transport=None):
         from ingenieur.cerveau import CONSIGNES
         if not cle_api:
             raise ErreurIA(f"Pas de clé API {FOURNISSEURS[fournisseur]['nom']} : entre-la dans l'étape 1.")
@@ -255,7 +255,7 @@ class IngenieurCompatible:
         self.dernier_usage = {}
         self.premier_mot_s = None
         self._sans_options = False  # le modèle a refusé effort / limite : on ne les renvoie plus
-        self._client = httpx.Client(timeout=httpx.Timeout(DELAI_S, connect=10))
+        self._client = httpx.Client(timeout=httpx.Timeout(DELAI_S, connect=10), transport=transport)
 
     def oublier(self):
         self.echanges.clear()

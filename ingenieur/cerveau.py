@@ -222,7 +222,7 @@ class IngenieurCourse:
 
 def message_erreur(err):
     """Traduit une erreur de l'API en une phrase courte (affichée et dite à voix haute)."""
-    if type(err).__name__ == "ErreurClaudeCode":  # déjà en français (voie abonnement)
+    if type(err).__name__ in ("ErreurClaudeCode", "ErreurCodex", "ErreurIA"):  # déjà en français
         return str(err)
     if isinstance(err, anthropic.AuthenticationError):
         return "Accès à l'API Claude refusé. Vérifie ta clé, voir le guide d'installation."
