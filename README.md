@@ -8,12 +8,12 @@ tu relâches, et ton ingénieur te répond à la radio, en français, à partir 
 
 ```
 Bouton volant ─► Micro ─► Reconnaissance vocale ─► Claude + télémétrie LMU ─► Voix ─► Casque
- (pygame)    (sounddevice)  (faster-whisper, PC)     (API, PAYANT)            (edge-tts)
+ (pygame-ce) (sounddevice)  (faster-whisper, PC)     (API, PAYANT)            (edge-tts)
 ```
 
 | Élément | Outil | Prix |
 |---|---|---|
-| Bouton du volant (push-to-talk) | pygame | gratuit |
+| Bouton du volant (push-to-talk) | pygame-ce | gratuit |
 | Télémétrie LMU | mémoire partagée du jeu `LMU_Data` | gratuit |
 | Reconnaissance vocale | faster-whisper, sur ton PC (processeur, pas besoin de carte graphique) | gratuit |
 | Voix de l'ingénieur | edge-tts (voix Microsoft en ligne), voix Windows hors ligne en secours | gratuit |
@@ -80,7 +80,7 @@ L'application écrit ses erreurs dans `%APPDATA%\IngenieurCourseIA\journal.txt` 
 
 ## Pour les curieux : lancer depuis le code
 
-1. Installe Python 3.13 (pas 3.14) en cochant « Add python.exe to PATH ».
+1. Il faut Python 3.13 ou 3.14 (si tu n'en as aucun, `1_installer.bat` essaie d'installer la 3.13 tout seul).
 2. Double-clique sur `1_installer.bat`, puis sur `lancer_app.bat`.
 
 | Fichier | Rôle |
