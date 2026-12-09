@@ -221,6 +221,7 @@ class IngenieurClaudeCode:
         self._suivant = None
         self._verrou = threading.Lock()
         self.premier_mot_s = None
+        self.dernier_usage = {}
 
     # ------------------------------------------------------------------ processus
     def _nouveau(self):
@@ -287,6 +288,7 @@ class IngenieurClaudeCode:
                     contenu = (ev.get("message") or {}).get("content") or []
                     texte_final = "".join(b.get("text", "") for b in contenu if b.get("type") == "text")
                 elif t == "result":
+                    self.dernier_usage = ev.get("usage") or {}  # jetons réellement utilisés (mesure de conso)
                     if ev.get("is_error"):
                         raise ErreurClaudeCode(traduire(ev.get("result") or texte_final or "erreur inconnue"))
                     texte_final = texte_final or ev.get("result") or ""

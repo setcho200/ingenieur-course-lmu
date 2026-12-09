@@ -37,6 +37,25 @@ def duree_courte(secondes):
     return f"{h}h{m:02d}" if h else f"{m} min"
 
 
+CATEGORIES = {"course": "Course", "qualification": "Qualification", "essais": "Essais", "warm-up": "Warm-up"}
+
+
+def dans(secondes):
+    """« dans 1 h 40 », « dans 25 min », « il y a 10 min »."""
+    if secondes is None:
+        return "-"
+    if abs(secondes) < 90:
+        return "maintenant"
+    txt = duree_courte(abs(secondes)).replace("h", " h ")
+    return f"dans {txt}" if secondes > 0 else f"il y a {txt}"
+
+
+def ligne_session(suivi):
+    """Première ligne du tableau de bord : « SESSION : Course » (Essais, Qualification, Warm-up)."""
+    se = suivi.analyse().get("session", {})
+    return f"SESSION : {CATEGORIES.get(se.get('categorie'), 'Essais')}."
+
+
 def _ligne_secteurs(nom, sect):
     if not sect or not any(sect):
         return None
@@ -74,20 +93,39 @@ def sections(suivi):
         drapeau += " + DRAPEAU BLEU pour le pilote"
     restant = f", reste {duree_courte(s['temps_restant_s'])}" if s.get("temps_restant_s") else ""
     tours_max = f", course en {s['tours_max']} tours" if s.get("tours_max") else ""
+    se = a.get("session", {})
     R.rubrique = "session"
-    L.append(f"SESSION : {s['type']}{' (SIMULATION DE TEST)' if e.get('simulation') else ''}, {s['circuit']} "
+    L.append(f"SESSION : {CATEGORIES.get(se.get('categorie'), 'Essais')} ({s['type']})"
+             f"{' (SIMULATION DE TEST)' if e.get('simulation') else ''}, {s['circuit']} "
              f"({s['longueur_circuit_m'] / 1000:.1f} km). Drapeau {drapeau}. Écoulé {duree_courte(s['temps_ecoule_s'])}"
              f"{restant}{tours_max}. Heure locale piste {s.get('heure_du_jour') or '-'}.")
-    meteo = (f"MÉTÉO : air {m.get('temp_air_c')} °C, piste {m.get('temp_piste_c')} °C, {m.get('nuages')}, "
-             f"pluie {m.get('pluie_pct')} %, piste mouillée {m.get('humidite_piste_moy_pct')} %, grip {m.get('grip_piste')}.")
-    if m.get("previsions"):
-        meteo += " Prévisions : " + " ; ".join(
-            f"{p['moment']} {p['ciel']} {p['temp_c']} °C pluie {p['risque_pluie_pct']} %" for p in m["previsions"]) + "."
-    else:
-        R.rubrique = "meteo"
-        manque.append("prévisions météo")
+    enjeux = "ENJEUX : " + se.get("enjeux", "")
+    if se.get("tours_encore_possibles") is not None:
+        enjeux += f" Temps restant = environ {se['tours_encore_possibles']} tour(s) encore possible(s)."
+    L.append(enjeux)
+    if se.get("secteurs"):
+        L.append("CIRCUIT : " + " ; ".join(se["secteurs"]) + ".")
+    mt = a.get("meteo") or {}
     R.rubrique = "meteo"
-    L.append(meteo)
+    meteo = (f"PISTE ET MÉTÉO : air {m.get('temp_air_c')} °C, piste {m.get('temp_piste_c')} °C, {m.get('nuages')}, "
+             f"pluie {m.get('pluie_pct')} %, humidité de la piste moyenne {m.get('humidite_piste_moy_pct')} % "
+             f"(mini {m.get('humidite_piste_min_pct')}, maxi {m.get('humidite_piste_max_pct')}), grip {m.get('grip_piste')}, "
+             f"pneus montés : {mt.get('compose_monte') or '?'}")
+    tend = [f"{nom} {signe(mt[cle], 0, u)}" for cle, nom, u in (
+        ("tendance_pluie_10min", "pluie", " pts"), ("tendance_humidite_10min", "humidité", " pts"),
+        ("tendance_temp_piste_10min", "piste", " °C")) if mt.get(cle) and abs(mt[cle]) >= 1]
+    if tend:
+        meteo += ". Sur 10 min : " + ", ".join(tend)
+    meteo += (f". Pneus pluie plus rapides dès {mt.get('seuil_pneus_pluie_pct', 5)} % d'humidité moyenne"
+              + (f" : {mt['avis_pneus'].upper()}" if mt.get("avis_pneus") else ""))
+    if mt.get("previsions"):
+        meteo += ". Prévisions : " + " ; ".join(
+            f"{dans(p['dans_s']) if p.get('dans_s') is not None else p['moment']} ({p['moment']} de la session) "
+            f"{p['ciel']} {p['temp_c']} °C risque de pluie {p['risque_pluie_pct']} %"
+            for p in mt["previsions"] if p.get("dans_s") is None or p["dans_s"] > -900)
+    else:
+        manque.append("prévisions météo (API du jeu muette)")
+    L.append(meteo + ".")
 
     # ---------------------------------------------------------------- moi
     v = e.get("voiture", {})
@@ -103,8 +141,9 @@ def sections(suivi):
         statut.append(f"limites de piste {v['limites_piste_points']} point(s)" + (f" sur {par}" if par else ""))
     R.rubrique = "pilote"
     L.append(f"PILOTE : P{j['position']} au général, P{j['position_classe']} sur {a['rivaux'].get('voitures_classe', '?')} "
-             f"en {j['classe']} ({j['voiture']}). Tour {j['tours_completes'] + 1}, secteur {j.get('secteur_actuel')}, "
-             f"{(j.get('distance_tour_m') or 0) / 1000:.1f} km dans le tour. {j.get('arrets', 0)} arrêt(s). "
+             f"en {j['classe']} ({j['voiture']}). Tour {j['tours_completes'] + 1}, secteur {j.get('secteur_actuel')}"
+             + (f", {a['position_piste']['repere']}" if a.get("position_piste", {}).get("repere") else "")
+             + f". {j.get('arrets', 0)} arrêt(s). "
              + (" ; ".join(statut) + "." if statut else ""))
 
     # ---------------------------------------------------------------- rythme
@@ -114,6 +153,9 @@ def sections(suivi):
               + f", meilleur {t(r['meilleur'])}")
     if r["moyenne_3"]:
         rythme += f", moyenne des 3 derniers tours propres {t(r['moyenne_3'])}"
+    for n in (5, 10):
+        if r.get(f"moyenne_{n}"):
+            rythme += f", sur {n} tours {t(r[f'moyenne_{n}'])}"
     if r["regularite"] is not None:
         rythme += f", régularité ±{r['regularite']:.2f} s"
     if r["tendance_relais_s_par_tour"] is not None:
@@ -125,6 +167,49 @@ def sections(suivi):
         rythme += ". Derniers tours : " + ", ".join(tours) + " (* = non représentatif)"
     R.rubrique = "rythme"
     L.append(rythme + ".")
+
+    # ---------------------------------------------------------------- moyennes sur N tours
+    moy = a.get("moyennes") or {}
+    bloc = []
+    for n in sorted(moy, key=int):
+        x = moy[n]
+        if not x.get("nb"):
+            continue
+        txt = f"  {n} tours" + (f" ({x['nb']} disponibles)" if x["nb"] < int(n) else "") + f" : {t(x['temps'])}"
+        if x.get("secteurs"):
+            txt += " (S1 " + " S2 ".join(ts(y) for y in x["secteurs"][:2]) + f" S3 {ts(x['secteurs'][2])})"
+        if x.get("conso_l"):
+            txt += f", essence {x['conso_l']:.2f} L/tour"
+        if x.get("conso_ve_pct"):
+            txt += f", énergie {x['conso_ve_pct']:.2f} %/tour"
+        if x.get("vmax"):
+            txt += f", vitesse de pointe {x['vmax']:.0f} km/h"
+        bloc.append(txt)
+    if bloc:
+        R.rubrique = "moyennes"
+        L.append("MOYENNES SUR MES DERNIERS TOURS PROPRES (hors stands, jaune, invalidé) :\n" + "\n".join(bloc))
+
+    # ---------------------------------------------------------------- vitesses de pointe
+    vt = a.get("vitesses") or {}
+    vm = vt.get("moi", {})
+    if vm.get("dernier_tour") or vm.get("tour_en_cours"):
+        def kmh(x):
+            return f"{x:.0f}" if x else "-"
+        txt = (f"VITESSE DE POINTE : moi {kmh(vm.get('dernier_tour') or vm.get('tour_en_cours'))} km/h au dernier tour, "
+               f"meilleure {kmh(vm.get('meilleure'))}, moyenne 5 tours {kmh(vm.get('moyenne_5'))}")
+        for x in vt.get("voisins", []):
+            if x.get("vmax_moy_5"):
+                txt += f" ; voiture {x['role']} ({x['voiture']}) {x['vmax_moy_5']:.0f}"
+        c = vt.get("classe")
+        if c:
+            txt += f" ; classe : moyenne {c['moyenne']}, max {c['max']} ({c['plus_rapide']})"
+            if c.get("rang_moi"):
+                txt += f", je suis {c['rang_moi']}e sur {c['nb']}"
+        R.rubrique = "vitesses"
+        L.append(txt + ".")
+    else:
+        R.rubrique = "vitesses"
+        manque.append("vitesse de pointe (pas encore de tour mesuré)")
 
     # ---------------------------------------------------------------- secteurs
     sc = a["secteurs"]
@@ -150,12 +235,12 @@ def sections(suivi):
     # ---------------------------------------------------------------- virages
     vg = a.get("virages", {})
     if vg.get("disponible") and vg.get("comparaisons"):
-        bloc = [f"VIRAGES ({vg['nb_virages']} repérés automatiquement sur la courbe de vitesse ; repère = km depuis la ligne "
-                "et vitesse mini). Comparaison de mon dernier tour mesuré :"]
+        bloc = [f"VIRAGES ({vg['nb_virages']} repérés sur la courbe de vitesse, nommés d'après la carte du circuit ; "
+                "vitesse mini en km/h). Comparaison de mon dernier tour mesuré :"]
         for c in vg["comparaisons"]:
-            pertes = ", ".join(f"virage {x['virage']} (km {x['km']}, {x['ma_vitesse_mini']} contre {x['sa_vitesse_mini']} km/h mini) "
+            pertes = ", ".join(f"{x.get('nom') or 'virage ' + str(x['virage'])} ({x['ma_vitesse_mini']} contre {x['sa_vitesse_mini']} mini) "
                                f"{x['perte_s']:+.2f} s" for x in c["plus_grosses_pertes"]) or "aucune notable"
-            gains = ", ".join(f"virage {x['virage']} (km {x['km']}) {x['perte_s']:+.2f} s" for x in c["plus_gros_gains"]) or "aucun notable"
+            gains = ", ".join(f"{x.get('nom') or 'virage ' + str(x['virage'])} {x['perte_s']:+.2f} s" for x in c["plus_gros_gains"]) or "aucun notable"
             bloc.append(f"  contre {c['contre']} ({c['voiture']}), bilan {c['total_mesure_s']:+.2f} s : "
                         f"je perds : {pertes} ; je gagne : {gains}.")
         R.rubrique = "virages"
@@ -326,7 +411,15 @@ def sections(suivi):
     if a.get("annonces"):
         R.rubrique = "annonces"
         L.append("DÉJÀ ANNONCÉ À LA RADIO : " + " | ".join(txt for _, txt in a["annonces"]))
+    if a.get("notes_veille"):
+        R.rubrique = "analyse"
+        L.append(ligne_analyse(a))
     return R
+
+
+def ligne_analyse(a):
+    """Les dernières remarques de l'analyse continue (Claude qui surveille la télémétrie en fond)."""
+    return "ANALYSE CONTINUE (tes dernières remarques) : " + " | ".join(txt for _, txt in a["notes_veille"][-3:])
 
 
 # ====================================================================== briefing + tri par sujet
@@ -339,12 +432,13 @@ SUJETS = {
                   "economis", "batterie", "relais"),
     "pneus": ("pneu", "gomme", "usure", "pression", "temperature", "chaud", "froid", "grip", "carross",
               "frein", "double relais", "glisse", "degrad"),
-    "rythme": ("rythme", "chrono", "temps au tour", "mon tour", "dernier tour", "meilleur tour", "rapide", "lent",
+    "rythme": ("rythme", "chrono", "temps au tour", "pointe", "top speed", "vmax", "moyenne", "derniers tours", "mon tour", "dernier tour", "meilleur tour", "rapide", "lent",
                "perd", "gagne", "secteur", "virage", "ameliore", "freinage", "vitesse", "progress", "regulier",
                "delta", "attaque", "pousse"),
     "rivaux": ("devant", "derriere", "ecart", "rival", "adversaire", "leader", "rattrap", "revient", "depass",
                "position", "place", "classement", "trafic", "bleu", "concurrent", "toyota", "porsche", "ferrari",
-               "cadillac", "bmw", "alpine", "peugeot", "lmp2", "gt3", "hypercar", "les autres", "les gens"),
+               "cadillac", "bmw", "alpine", "peugeot", "lmp2", "gt3", "hypercar", "les autres", "aux autres",
+               "autres voitures", "les gens"),
     "degats": ("degat", "dommage", "casse", "choc", "aero", "suspension", "repar", "crev", "touche", "contact",
                "abime", "carrosserie"),
     "meteo": ("meteo", "pluie", "pleuv", "ciel", "nuage", "temperature piste", "piste mouill", "prevision",
@@ -352,10 +446,10 @@ SUJETS = {
     "voiture": ("moteur", "huile", "eau", "tc", "traction", "abs", "carto", "repartition", "batterie", "reglage"),
 }
 RUBRIQUES_SUJET = {
-    "carburant": ("carburant", "strategie"),
+    "carburant": ("carburant", "strategie", "moyennes"),
     "pneus": ("pneus",),
-    "rythme": ("rythme", "secteurs", "virages"),
-    "rivaux": ("rivaux", "secteurs"),
+    "rythme": ("rythme", "moyennes", "vitesses", "secteurs", "virages"),
+    "rivaux": ("rivaux", "secteurs", "vitesses"),
     "degats": ("degats",),
     "meteo": ("meteo",),
     "voiture": ("voiture",),
@@ -374,10 +468,13 @@ def _contient(q, mot):
     return re.search(r"(?<![a-z0-9])" + re.escape(mot.strip()), q) is not None
 
 
+import re  # noqa: E402
+
+
 def sujets_question(question):
     """Les sujets dont parle la question (vide = on ne sait pas : on enverra tout)."""
     q = _sans_accents(question or "")
-    if any(_contient(q, m) for m in TOUT):
+    if any(_contient(q, m) and not re.search(re.escape(m) + r"e", q) for m in TOUT):  # « point » oui, « pointe » non
         return set()
     return {sujet for sujet, mots in SUJETS.items() if any(_contient(q, m) for m in mots)}
 
@@ -433,12 +530,14 @@ def briefing(suivi):
         morceaux.append("DÉGÂTS : " + ", ".join(graves) + (f" aéro {dg['aero_degats_pct']} %" if dg.get("aero_degats_pct") else ""))
     elif dg.get("carrosserie") or dg.get("aero_degats_pct"):
         morceaux.append("dégâts légers")
-    texte = "BRIEFING : " + " ; ".join(morceaux) + "."
+    texte = ligne_session(suivi) + "\nBRIEFING : " + " ; ".join(morceaux) + "."
     if a.get("evenements"):
         texte += "\nRÉCENT : " + " | ".join(
             f"{('T' + str(ev['tour']) + ' ') if ev.get('tour') else ''}{ev['texte']}" for ev in a["evenements"][-3:])
     if a.get("annonces"):
         texte += "\nDÉJÀ ANNONCÉ : " + " | ".join(txt for _, txt in a["annonces"][-2:])
+    if a.get("notes_veille"):
+        texte += "\n" + ligne_analyse(a)
     return texte
 
 

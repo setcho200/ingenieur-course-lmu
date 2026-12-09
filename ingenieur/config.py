@@ -19,7 +19,11 @@ DEFAUTS = {
              "vitesse": "+10%", "sortie": ""},
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)
     "cerveau": {"mode": "abonnement", "modele": "claude-haiku-5-5", "effort": "low", "cle_api": ""},
-    "telemetrie": {"source": "simulation"},
+    # seuil_pluie_pct : humidité moyenne de la piste (%) à partir de laquelle les pneus pluie sont plus rapides
+    "telemetrie": {"source": "simulation", "seuil_pluie_pct": "5"},
+    # Analyse continue de la télémétrie par Claude : arret, eco, normal ou intense (voir ingenieur/veille.py).
+    # modele vide = le même que pour les questions.
+    "veille": {"niveau": "arret", "modele": ""},
     # Annonces spontanées de l'ingénieur : aucune, critiques, importantes (conseillé) ou toutes
     "annonces": {"niveau": "importantes"},
     # Personnalité de l'ingénieur : style court / normal / detaille ; ton calme / motivant / direct
