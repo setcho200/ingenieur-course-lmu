@@ -26,7 +26,10 @@ from ingenieur.cerveau import CONSIGNES, construire_message
 
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 MODELES = {"claude-haiku-5-5": "haiku", "claude-sonnet-5-5": "sonnet", "claude-opus-5-5": "opus"}
-QUESTIONS_PAR_SESSION = 8   # au-delà, on repart d'une session neuve (plus rapide, moins de limite utilisée)
+# Une session neuve par question : la requête reste petite (consignes + tableau de bord + 3 derniers
+# échanges) au lieu de grossir à chaque question. La session suivante est ouverte À L'AVANCE,
+# pendant que la précédente répond : le démarrage de Claude Code ne coûte donc rien au pilote.
+QUESTIONS_PAR_SESSION = 1
 DELAI_REPONSE_S = 90
 
 
@@ -216,6 +219,7 @@ class IngenieurClaudeCode:
         self._proc = None
         self._suivant = None
         self._verrou = threading.Lock()
+        self.premier_mot_s = None
 
     # ------------------------------------------------------------------ processus
     def _nouveau(self):
@@ -243,7 +247,8 @@ class IngenieurClaudeCode:
                 self._proc, self._suivant = self._suivant, None
             else:
                 self._proc = self._nouveau()
-            return self._proc
+        threading.Thread(target=self.prechauffer, daemon=True).start()  # la suivante, déjà prête
+        return self._proc
 
     def oublier(self):
         self.echanges.clear()
@@ -263,6 +268,8 @@ class IngenieurClaudeCode:
         proc = self._obtenir()
         # Une session déjà ouverte se souvient des échanges : on ne les rappelle qu'à une session neuve.
         rappel = self.echanges if proc.questions == 0 else []
+        debut = time.monotonic()
+        self.premier_mot_s = None
         proc.envoyer(construire_message(question, telemetrie, rappel))
         morceaux, texte_final = [], ""
         try:
@@ -271,6 +278,8 @@ class IngenieurClaudeCode:
                 if t == "stream_event":
                     delta = (ev.get("event") or {}).get("delta") or {}
                     if delta.get("type") == "text_delta" and delta.get("text"):
+                        if self.premier_mot_s is None:
+                            self.premier_mot_s = time.monotonic() - debut
                         morceaux.append(delta["text"])
                         (au_fil or (lambda x: afficher(x, end="", flush=True)))(delta["text"])
                 elif t == "assistant" and not morceaux:
@@ -284,9 +293,8 @@ class IngenieurClaudeCode:
         except ErreurClaudeCode:
             proc.fermer()
             raise
-        finally:
-            if proc.questions >= QUESTIONS_PAR_SESSION:
-                threading.Thread(target=self.prechauffer, daemon=True).start()
+        if proc.questions >= QUESTIONS_PAR_SESSION:
+            proc.fermer()  # la session suivante est déjà prête
         reponse = ("".join(morceaux) or texte_final).strip()
         if not morceaux and reponse:
             (au_fil or (lambda x: afficher(x, end="", flush=True)))(reponse)

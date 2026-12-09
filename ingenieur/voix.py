@@ -271,12 +271,16 @@ class Parole:
         self.phrases = queue.Queue()
         self.sons = queue.Queue()
         self.annule = False
+        self.debut = time.monotonic()
+        self.debut_lecture_s = None  # délai entre la création et le premier son joué
+        self.premiere_phrase_prete = threading.Event()
         threading.Thread(target=self._fabriquer, daemon=True).start()
 
     def ajouter(self, morceau):
         finies, self.texte_en_cours = decouper_phrases(self.texte_en_cours + morceau)
         for p in finies:
             self.phrases.put(p)
+            self.premiere_phrase_prete.set()
 
     def terminer(self, texte_remplacement=None):
         if texte_remplacement is not None:  # ex : message d'erreur à dire à la place
@@ -305,6 +309,8 @@ class Parole:
                 return False
             if element[0] == "erreur":
                 continue
+            if self.debut_lecture_s is None:
+                self.debut_lecture_s = time.monotonic() - self.debut
             if self.voix.jouer(*element, interrompre):
                 self.annule = True
                 return True

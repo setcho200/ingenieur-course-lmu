@@ -1,0 +1,151 @@
+"""
+Données complémentaires lues sur l'API web LOCALE de Le Mans Ultimate (port 6397).
+
+La mémoire partagée ne donne pas tout ce que le pilote voit dans le jeu. Le jeu ouvre
+aussi un petit serveur web, uniquement sur ton PC (http://localhost:6397), utilisé par
+son interface. On y trouve notamment :
+  - les dégâts détaillés (aéro, suspension par roue) et l'usure des freins ;
+  - l'énergie virtuelle maximale et ce qui est prévu au prochain arrêt ;
+  - l'estimation du temps d'arrêt aux stands (dont le temps de réparation) ;
+  - les prévisions météo de la session.
+
+Mêmes adresses que TinyPedal (overlay libre, référence de la communauté). Tout est
+FACULTATIF : si le jeu ne répond pas, ou change ses adresses, on continue sans.
+Lecture dans un fil à part, toutes les 2 s, pour ne jamais ralentir le reste.
+"""
+
+import json
+import threading
+import time
+import urllib.request
+
+URL = "http://localhost:6397"
+DELAI_S = 0.6
+SESSIONS_PREVISION = {"essais": "PRACTICE", "qualification": "QUALIFY", "course": "RACE", "warm-up": "PRACTICE",
+                      "journée de test": "PRACTICE"}
+NOEUDS_PREVISION = (("début", "START"), ("25 %", "NODE_25"), ("50 %", "NODE_50"), ("75 %", "NODE_75"),
+                    ("fin", "FINISH"))
+
+# Le ciel, même échelle que mCloudCoverage dans la mémoire partagée.
+CIEL = {
+    0: "dégagé", 1: "quelques nuages", 2: "partiellement nuageux", 3: "très nuageux",
+    4: "couvert", 5: "nuageux et bruine", 6: "nuageux et pluie légère",
+    7: "couvert et pluie légère", 8: "couvert et pluie", 9: "couvert et forte pluie", 10: "orage",
+}
+
+
+def _get(chemin):
+    with urllib.request.urlopen(URL + chemin, timeout=DELAI_S) as r:
+        return json.loads(r.read().decode("utf-8", errors="replace"))
+
+
+def _chercher(donnees, *cles):
+    for cle in cles:
+        if not isinstance(donnees, dict) or cle not in donnees:
+            return None
+        donnees = donnees[cle]
+    return donnees
+
+
+def lire_reparation_et_ravitaillement(d):
+    """Analyse /rest/garage/UIScreen/RepairAndRefuel."""
+    res = {}
+    aero = _chercher(d, "wearables", "body", "aero")
+    if isinstance(aero, (int, float)):
+        res["aero_degats_pct"] = round(aero * 100)  # 0 = intact, 100 = détruit
+    susp = _chercher(d, "wearables", "suspension")
+    if isinstance(susp, list) and len(susp) >= 4:
+        res["suspension_degats_pct"] = [round(float(x) * 100) for x in susp[:4]]
+    freins = _chercher(d, "wearables", "brakes")
+    if isinstance(freins, list) and len(freins) >= 4:
+        res["freins_epaisseur_mm"] = [round(float(x) * 1000, 1) for x in freins[:4]]
+    ve_max = _chercher(d, "fuelInfo", "maxVirtualEnergy")
+    if isinstance(ve_max, (int, float)) and ve_max > 0:
+        res["energie_virtuelle_max"] = ve_max
+    menu = _chercher(d, "pitMenu", "pitMenu")
+    if isinstance(menu, list):
+        prevu = {}
+        for ligne in menu:
+            if not isinstance(ligne, dict):
+                continue
+            nom = str(ligne.get("name", "")).strip().rstrip(":").lower()
+            try:
+                choix = ligne.get("settings", [])[ligne.get("currentSetting", 0)]
+                prevu[nom] = choix.get("text") if isinstance(choix, dict) else ligne.get("currentSetting")
+            except (IndexError, TypeError, AttributeError):
+                prevu[nom] = ligne.get("currentSetting")
+        if prevu:
+            res["menu_stands"] = {k: v for k, v in prevu.items() if k and v not in (None, "")}
+    return res
+
+
+def lire_previsions(d, type_session):
+    cle = next((v for k, v in SESSIONS_PREVISION.items() if type_session.startswith(k)), "RACE")
+    bloc = d.get(cle) if isinstance(d, dict) else None
+    if not isinstance(bloc, dict):
+        return None
+    res = []
+    for nom, noeud in NOEUDS_PREVISION:
+        try:
+            n = bloc[noeud]
+            res.append({
+                "moment": nom,
+                "ciel": CIEL.get(int(n["WNV_SKY"]["currentValue"]), "?"),
+                "temp_c": round(float(n["WNV_TEMPERATURE"]["currentValue"])),
+                "risque_pluie_pct": round(float(n["WNV_RAIN_CHANCE"]["currentValue"])),
+            })
+        except (KeyError, TypeError, ValueError):
+            return None
+    return res
+
+
+class ApiRestLMU(threading.Thread):
+    """Interroge l'API locale du jeu en tâche de fond. donnees() renvoie la dernière lecture."""
+
+    def __init__(self, periode_s=2.0):
+        super().__init__(daemon=True, name="api-rest-lmu")
+        self.periode_s = periode_s
+        self.type_session = "course"
+        self._donnees = {}
+        self._verrou = threading.Lock()
+        self._arret = threading.Event()
+        self._derniere_meteo = 0.0
+        self.disponible = False
+
+    def arreter(self):
+        self._arret.set()
+
+    def donnees(self):
+        with self._verrou:
+            return dict(self._donnees)
+
+    def run(self):
+        while not self._arret.is_set():
+            nouveau = {}
+            try:
+                nouveau.update(lire_reparation_et_ravitaillement(_get("/rest/garage/UIScreen/RepairAndRefuel")))
+                self.disponible = True
+            except Exception:
+                self.disponible = False
+            if self.disponible:
+                try:
+                    arret = _get("/rest/strategy/pitstop-estimate")
+                    if isinstance(arret, dict):
+                        if isinstance(arret.get("total"), (int, float)):
+                            nouveau["arret_estime_s"] = round(arret["total"], 1)
+                        if isinstance(arret.get("damage"), (int, float)):
+                            nouveau["reparation_estimee_s"] = round(arret["damage"], 1)
+                except Exception:
+                    pass
+                ancien = self.donnees().get("previsions")
+                if time.monotonic() - self._derniere_meteo > 30:
+                    self._derniere_meteo = time.monotonic()
+                    try:
+                        ancien = lire_previsions(_get("/rest/sessions/weather"), self.type_session) or ancien
+                    except Exception:
+                        pass
+                if ancien:
+                    nouveau["previsions"] = ancien
+            with self._verrou:
+                self._donnees = nouveau
+            self._arret.wait(self.periode_s)

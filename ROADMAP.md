@@ -1,0 +1,90 @@
+# Feuille de route : un vrai ingénieur de course
+
+But : que l'ingénieur sache tout ce que le pilote voit dans sa voiture (et plus), l'analyse comme un
+ingénieur d'endurance, et réponde en moins de 3 secondes, en français, à la radio.
+
+Repères : Simulator Controller (assistant « Race Engineer », très complet mais lourd à configurer,
+surtout en anglais), CrewChief (annonces automatiques très bien rodées, phrases fixes), TinyPedal
+(référence pour lire LMU : mémoire partagée + API web locale du jeu).
+
+## Fait en V0.4
+
+**Télémétrie**
+- Lecteur LMU enrichi : secteurs (dernier tour, meilleur tour, tour en cours) de TOUTES les voitures,
+  distance dans le tour et vitesse de chaque voiture, état des stands, pénalités, statut ; pour toi :
+  pédales, delta, limiteur, températures interne et carcasse des pneus, carto, TC, ABS, anti-roulis,
+  régénération, énergie virtuelle, batterie, dégâts (zones de carrosserie, chocs, crevaisons, roues).
+- API web locale du jeu (port 6397, facultative) : dégâts aéro et suspension en %, usure des freins,
+  durée d'arrêt estimée et temps de réparation, menu des stands, prévisions météo.
+- Suivi de course en tâche de fond (10 lectures/s) : chaque tour (temps, secteurs, conso essence et
+  énergie, usure par pneu, tour propre ou non), relais, ravitaillements, pneus neufs, tours de toutes
+  les voitures, durée des relais des rivaux.
+- Points de passage tous les 50 m pour chaque voiture + virages détectés automatiquement sur ta
+  courbe de vitesse : où tu gagnes / perds du temps face à la voiture devant, au plus rapide de ta
+  classe et à ton meilleur tour.
+- Historique enregistré sur le disque (un fichier par session, dossier des réglages > historique).
+
+**Analyses calculées en Python (justes, et l'IA n'a plus à calculer)**
+- Conso moyenne sur 3 tours (hors tours aux stands / sous jaune), min/max, autonomie essence et
+  énergie, ressource limitante, dernier tour possible.
+- Stratégie : tours avant l'arrivée, arrêts nécessaires, économie pour un tour de plus sur le relais
+  et pour un arrêt de moins (avec avis : facile / lift and coast / difficile), fenêtre du dernier
+  arrêt, quantité à remettre pour finir.
+- Pneus : usure par tour, usure projetée en fin de relais et de double relais, températures
+  intérieur/centre/extérieur avec indices de pression/carrossage, écart à la température optimale.
+- Rivaux : écart, rythme comparé sur les mêmes tours, rattrapage en nombre de tours, tours depuis
+  leur arrêt et longueur habituelle de leurs relais.
+
+**IA**
+- Tableau de bord compact en texte (deux à trois fois moins long que le JSON d'avant).
+- Consignes d'ingénieur de course : réponse d'abord, 30 mots maximum, une action concrète,
+  chiffres faciles à dire, quoi regarder pour chaque sujet, exemples de ton.
+- Latence : une session Claude Code neuve et déjà ouverte par question (requête petite et
+  constante), réflexion coupée sur Haiku avec la clé API, réponses courtes, journal qui affiche le
+  délai avant le premier mot et avant la voix.
+
+**Annonces automatiques (style CrewChief)**, réglables (aucune / critiques / importantes / toutes) :
+carburant et énergie (3, 2 tours, « box ce tour »), drapeaux (jaune, FCY, rouge, bleu), chocs,
+crevaison, surchauffe, pénalité, limites de piste, pluie, fin de course, arrêts des rivaux proches,
+voiture derrière dans la seconde, gain ou perte de place.
+
+**Fausse course réaliste** : temps réel, 22 voitures en 3 classes, circuit type Le Mans avec virages,
+arrêts aux stands, énergie virtuelle, pneus, contacts rares, jaunes et FCY ; le début de course est
+rejoué en accéléré pour que l'ingénieur ait déjà un historique.
+
+## À valider sur ton PC (impossible à tester sans le jeu)
+
+- [ ] Lecture des nouvelles valeurs dans LMU : secteurs des autres voitures, dégâts, énergie.
+- [ ] API web du jeu (port 6397) : dégâts aéro/suspension, freins, prévisions.
+- [ ] Sens de l'usure des pneus (1 = neuf ?) et ordre des zones de carrosserie.
+- [ ] Seuil de « choc » (force) à ajuster.
+- [ ] Délai réel avant la voix avec Haiku 5.5 et avec Sonnet 5.5 (affiché dans le journal).
+
+## Prochaines étapes
+
+### V0.5 : encore plus rapide
+- Réponses instantanées sans IA pour les questions simples (« combien de tours d'essence »,
+  « écart devant », « dernier tour ») : réponse en moins d'une seconde, l'IA garde le reste.
+- Accusé de réception immédiat (« Reçu, je regarde ») si l'IA tarde plus de 2 s.
+- Choix automatique : Haiku pour la radio, Sonnet pour les analyses longues (débrief).
+- Voix lue en continu pendant la synthèse (premier son encore plus tôt).
+
+### V0.6 : l'ingénieur qui connaît le circuit et la voiture
+- Noms des virages par circuit (Le Mans : Tertre Rouge, Mulsanne, Arnage, Porsche...), recalés
+  automatiquement sur les virages détectés.
+- Mémoire entre les sessions : tes références par circuit et voiture (meilleur tour, conso, usure),
+  comparées aux essais précédents.
+- Météo : prévoir l'arrivée de la pluie et le bon tour pour passer en pneus pluie.
+- Lecture du menu des stands (essence et énergie prévues) et conseil de réglage du ravitaillement.
+
+### V0.7 : stratégie de course complète
+- Simulation de la fin de course : plusieurs stratégies comparées (un arrêt de moins, double relais
+  pneus, undercut / overcut sur le rival direct), avec le temps gagné ou perdu.
+- Prévision de la position à la sortie des stands (dans quel trafic tu ressors).
+- Analyse des rivaux : quand ils doivent s'arrêter, menace d'undercut.
+- Débrief d'après-course à partir de l'historique enregistré (rythme, régularité, conso, virages).
+
+### Plus tard
+- Conversation sans bouton (mot d'activation) en option.
+- Autres jeux (rFactor 2, ACC, iRacing) grâce à une source par jeu.
+- Coach pilotage : freinages, vitesse mini, trajectoires virage par virage, sur plusieurs tours.

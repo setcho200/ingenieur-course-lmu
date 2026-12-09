@@ -19,6 +19,8 @@ DEFAUTS = {
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)
     "cerveau": {"mode": "abonnement", "modele": "claude-haiku-5-5", "effort": "low", "cle_api": ""},
     "telemetrie": {"source": "simulation"},
+    # Annonces spontanées de l'ingénieur : aucune, critiques, importantes (conseillé) ou toutes
+    "annonces": {"niveau": "importantes"},
 }
 
 

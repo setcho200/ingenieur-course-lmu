@@ -40,7 +40,7 @@ class DiagnosticLMU:
         try:
             if self.source is None:
                 from telemetrie.lecteur_lmu import SourceLMU
-                self.source = SourceLMU()
+                self.source = SourceLMU(api_rest=False)
             etat = self.source.lire()
         except Exception as err:
             return "rouge", f"Lecture impossible : {err}"

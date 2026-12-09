@@ -3,15 +3,14 @@
 Pratique pour tester le cerveau. Lancement : lancer_texte.bat (ou : python texte.py)
 """
 
-import json
-
 from ingenieur import config
 from ingenieur.cerveau import message_erreur
+from ingenieur.contexte import construire_contexte
 from ingenieur.moteur import creer_ingenieur
-from ingenieur.sources import ouvrir_source
+from ingenieur.sources import ouvrir_suivi
 
 AIDE = """Commandes :
-  /etat     afficher la télémétrie actuelle
+  /etat     afficher le tableau de bord envoyé à l'IA
   /oublier  effacer la mémoire de la conversation
   /aide     afficher cette aide
   /quitter  arrêter
@@ -21,7 +20,8 @@ Sinon, tape ta question (ex : « combien de tours avec l'essence ? »)."""
 def main():
     cfg = config.charger()
     source_nom = cfg.get("telemetrie", "source", fallback="simulation")
-    source = ouvrir_source(source_nom)
+    print("Démarrage du suivi de course...")
+    suivi = ouvrir_suivi(source_nom)
     try:
         ingenieur = creer_ingenieur(cfg)
     except Exception as err:
@@ -49,24 +49,21 @@ def main():
             ingenieur.oublier()
             print("Mémoire effacée.")
             continue
-        try:
-            etat = source.lire_etat()
-        except Exception as e:
-            print(f"Impossible de lire la télémétrie : {e}")
+        if not suivi.pret():
+            print(suivi.erreur or suivi.instantane().get("message", "Pas encore en piste."))
             continue
+        tableau = construire_contexte(suivi)
         if question == "/etat":
-            print(json.dumps(etat, indent=2, ensure_ascii=False, default=str))
-            continue
-        if "tour_actuel" not in etat:
-            print(etat.get("message", "Pas encore en piste."))
+            print(tableau)
             continue
         print("Ingé > ", end="", flush=True)
         try:
-            ingenieur.repondre(question, etat)
+            ingenieur.repondre(question, tableau)
         except Exception as err:  # erreurs de l API, clé absente...
             print("\n" + message_erreur(err))
     if hasattr(ingenieur, "fermer"):
         ingenieur.fermer()
+    suivi.arreter()
 
 
 if __name__ == "__main__":
