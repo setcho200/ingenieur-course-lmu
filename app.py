@@ -109,7 +109,7 @@ MOTEURS_VOIX = {
 }
 SONS_RADIO = {"Radio F1": "f1", "Bip": "bip"}
 NIVEAUX_VEILLE = {"Arrêt": "arret", "Éco": "eco", "Normale": "normal", "Intense": "intense"}
-VITESSES = ["-10%", "+0%", "+10%", "+20%", "+30%"]
+VITESSES = ["-10%", "+0%", "+10%", "+20%", "+30%", "+40%"]
 PAR_DEFAUT = "Par défaut de Windows"
 URL_CLES = "https://platform.claude.com/settings/keys"
 QUESTION_TEST = "Combien de tours je peux encore faire avec mon essence ?"
@@ -858,7 +858,7 @@ class Application(ctk.CTk):
         self.bouton_piper.pack(side="left")
         z = self.reglage(s, "Vitesse et volume")
         self.choix_vitesse = ctk.CTkOptionMenu(z, values=VITESSES, width=90, height=30,
-                                               command=lambda x: self.modifier("voix", "vitesse", x))
+                                               command=self.changer_vitesse)
         self.choix_vitesse.set(v["vitesse"])
         self.choix_vitesse.pack(side="left", padx=(0, 12))
         ctk.CTkLabel(z, text="volume", text_color=TEXTE_2).pack(side="left", padx=(0, 4))
@@ -912,6 +912,10 @@ class Application(ctk.CTk):
                       **SECONDAIRE).pack(side="left", padx=(0, 6))
         ctk.CTkButton(z, text="⚑ Signaler un problème", command=self.signaler_probleme, height=30, width=60,
                       **SECONDAIRE).pack(side="left")
+
+    def changer_vitesse(self, valeur):
+        self.modifier("voix", "vitesse", valeur)
+        self.modifier("voix", "vitesse_choisie", "oui")
 
     def changer_taille(self, libelle):
         ctk.set_widget_scaling(TAILLES[libelle])

@@ -16,7 +16,7 @@ DEFAUTS = {
     # moteur : auto (Microsoft en ligne, sinon Piper hors ligne, sinon Windows), edge, piper ou windows
     "voix": {"moteur": "auto", "voix_edge": "fr-FR-RemyMultilingualNeural", "voix_piper": "fr_FR-siwis-medium",
              "voix_super": "M1", "effet_radio": "35", "son_radio": "f1", "volume": "100",
-             "vitesse": "+10%", "sortie": ""},
+             "vitesse": "+20%", "vitesse_choisie": "non", "sortie": ""},
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)
     "cerveau": {"mode": "abonnement", "modele": "claude-haiku-5-5", "effort": "low", "cle_api": ""},
     # seuil_pluie_pct : humidité moyenne de la piste (%) à partir de laquelle les pneus pluie sont plus rapides
@@ -54,6 +54,9 @@ def charger():
         # Réglages d'une ancienne version : on garde la clé API si elle était utilisée.
         if lu.has_section("cerveau") and not lu.has_option("cerveau", "mode") and lu.get("cerveau", "cle_api", fallback=""):
             config.set("cerveau", "mode", "api")
+        # V0.6.1 : voix plus rapide par défaut (+20 %), sauf si le pilote a choisi lui-même sa vitesse.
+        if lu.get("voix", "vitesse", fallback="") == "+10%" and lu.get("voix", "vitesse_choisie", fallback="non") != "oui":
+            config.set("voix", "vitesse", "+20%")
         if lu.get("voix", "moteur", fallback="") == "edge":
             config.set("voix", "moteur", "auto")
     return config
