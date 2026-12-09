@@ -2,11 +2,15 @@
 
 - "edge" : voix Microsoft Edge en ligne (edge-tts). Gratuite, très naturelle, besoin d'Internet.
   Ce n'est pas un service officiel : il peut ne pas répondre.
+- "kyutai" : voix Kyutai Pocket TTS, sur ton PC, hors ligne (laboratoire français, environ 500 Mo une fois).
+  La plus réaliste et la plus vivante : intonation humaine, respirations, vraie voix française
+  (Estelle). Réglage « expressivité » : calme, normal ou vivant.
 - "supertonic" : voix Supertonic 3, sur ton PC, hors ligne (environ 400 Mo une fois). La plus
   naturelle des voix hors ligne (10 voix, 5 hommes et 5 femmes).
 - "piper" : voix Piper, sur ton PC, hors ligne (environ 60 Mo à télécharger une fois). Correcte.
 - "windows" : voix intégrée à Windows (SAPI), hors ligne, plus robotique. Toujours là.
-- "auto" (conseillé) : Microsoft si Internet répond, sinon Supertonic, Piper ou Windows.
+- "auto" (conseillé) : Kyutai si elle est téléchargée, sinon Microsoft si Internet répond, sinon Supertonic,
+  Piper ou Windows.
 
 Toutes les voix passent ensuite par l'effet « radio d'équipe » réglable (ingenieur/radio_fx.py).
 
@@ -51,6 +55,23 @@ VOIX_FR = {
 VOIX_SUPERTONIC = {**{f"Homme {i}": f"M{i}" for i in range(1, 6)}, **{f"Femme {i}": f"F{i}" for i in range(1, 6)}}
 ETAPES_SUPERTONIC = 6       # qualité / vitesse (5 = rapide, 12 = meilleur)
 FREQUENCE_SORTIE = 44100
+
+# Voix Kyutai Pocket TTS (gratuite, sur le PC). Estelle est une vraie voix française ; les autres timbres
+# parlent français avec le modèle français (leur voix d'origine est anglophone : léger accent possible).
+VOIX_KYUTAI = {
+    "Estelle (femme, française)": "estelle",
+    "Marius (homme)": "marius",
+    "Jean (homme)": "jean",
+    "Javert (homme)": "javert",
+    "Charles (homme)": "charles",
+    "Paul (homme)": "paul",
+    "Michael (homme)": "michael",
+    "Fantine (femme)": "fantine",
+    "Alba (femme)": "alba",
+}
+# Expressivité = « température » du modèle : plus elle est haute, plus l'intonation varie (émotion).
+EXPRESSIVITES = {"calme": 0.3, "normal": 0.5, "vivant": 0.7}
+LANGUE_KYUTAI = "french"
 
 VOIX_PIPER = {
     "Siwis (femme)": "fr_FR-siwis-medium",
@@ -171,6 +192,61 @@ def charger_supertonic():
     return _supertonic[0]
 
 
+def dossier_kyutai():
+    return config.dossier() / "kyutai"
+
+
+def kyutai_presente():
+    """Vrai quand le modèle Kyutai a déjà été téléchargé (et a parlé une fois)."""
+    return (dossier_kyutai() / "pret.txt").exists()
+
+
+_kyutai = {}
+_verrou_kyutai = threading.Lock()  # le modèle ne parle qu'une phrase à la fois (ingénieur et stratège le partagent)
+
+
+def charger_kyutai():
+    if "modele" not in _kyutai:
+        from pocket_tts import TTSModel
+        _kyutai["modele"] = TTSModel.load_model(language=LANGUE_KYUTAI)
+        _kyutai["voix"] = {}
+    return _kyutai["modele"]
+
+
+def etat_voix_kyutai(nom):
+    """Empreinte de la voix (calculée une fois, gardée en mémoire)."""
+    modele = charger_kyutai()
+    if nom not in _kyutai["voix"]:
+        _kyutai["voix"][nom] = modele.get_state_for_audio_prompt(nom)
+    return _kyutai["voix"][nom]
+
+
+def synthese_kyutai(texte, voix="estelle", expressivite="normal"):
+    """Phrase -> (échantillons float mono, fréquence) avec Kyutai Pocket TTS."""
+    with _verrou_kyutai:
+        modele = charger_kyutai()
+        etat = etat_voix_kyutai(voix)
+        modele.temp = EXPRESSIVITES.get(expressivite, EXPRESSIVITES["normal"])
+        audio = modele.generate_audio(etat, texte)
+    return audio.detach().cpu().numpy().astype(np.float32).reshape(-1), modele.sample_rate
+
+
+def prechauffer_kyutai(voix):
+    try:
+        with _verrou_kyutai:
+            etat_voix_kyutai(voix)
+    except Exception:
+        pass  # la vraie erreur sera signalée à la première phrase (et une autre voix prendra le relais)
+
+
+def telecharger_kyutai(voix=("estelle", "marius")):
+    """Télécharge le modèle français et les voix demandées (≈ 500 Mo, une seule fois), puis fait un essai."""
+    for nom in voix:
+        synthese_kyutai("Radio check.", nom)
+    dossier_kyutai().mkdir(parents=True, exist_ok=True)
+    (dossier_kyutai() / "pret.txt").write_text("ok", encoding="utf-8")
+
+
 def lire_wav(fichier):
     """Fichier wav (en mémoire) -> (échantillons float mono, fréquence)."""
     with wave.open(fichier, "rb") as w:
@@ -215,8 +291,11 @@ async def synthese_edge(texte, voix, vitesse):
 
 class Voix:
     def __init__(self, moteur="auto", voix_edge="fr-FR-HenriNeural", vitesse="+10%", sortie="",
-                 voix_piper="fr_FR-siwis-medium", voix_super="M1", effet_radio=0, son_radio="f1", volume=100):
+                 voix_piper="fr_FR-siwis-medium", voix_super="M1", effet_radio=0, son_radio="f1", volume=100,
+                 voix_kyutai="marius", expressivite="normal"):
         self.moteur = moteur
+        self.voix_kyutai = voix_kyutai
+        self.expressivite = expressivite
         self.voix_edge = voix_edge
         self.voix_piper = voix_piper
         self.voix_super = voix_super
@@ -235,6 +314,10 @@ class Voix:
             pygame.mixer.init(frequency=FREQUENCE_SORTIE, size=-16, channels=2, devicename=appareil)
             self.frequence, _, self.canaux = pygame.mixer.get_init()
         self.sortie_trouvee = appareil is not None or not sortie
+        if "kyutai" in self.moteurs() and kyutai_presente():
+            # Le modèle met quelques secondes à se charger : on le prépare tout de suite, en arrière-plan,
+            # pour que la première radio parte sans attendre.
+            threading.Thread(target=prechauffer_kyutai, args=(self.voix_kyutai,), daemon=True).start()
         self.canal = None
         self._bruits = {}
 
@@ -247,13 +330,16 @@ class Voix:
         voix_piper = v.get("voix_piper", "fr_FR-siwis-medium")
         voix_super = v.get("voix_super", "M1")
         effet = v.get("effet_radio", "0")
+        voix_kyutai = v.get("voix_kyutai", "marius") or "marius"
         if agent == "strategie":
+            voix_kyutai = v.get("voix_kyutai_strategie", "") or "estelle"
             voix_edge = v.get("voix_strategie", "") or "fr-FR-VivienneMultilingualNeural"
             voix_piper = v.get("voix_piper_strategie", "") or "fr_FR-tom-medium"
             voix_super = v.get("voix_super_strategie", "") or "F1"
             effet = v.get("effet_strategie", "") or str(effet_strategie_auto(effet))
         return cls(v.get("moteur", "auto"), voix_edge, v.get("vitesse", "+20%"), v.get("sortie", ""), voix_piper,
-                   voix_super, effet, v.get("son_radio", "f1"), v.get("volume", "100"))
+                   voix_super, effet, v.get("son_radio", "f1"), v.get("volume", "100"), voix_kyutai,
+                   v.get("expressivite", "normal"))
 
     def moteurs(self):
         """Ordre des voix à essayer, de la meilleure à la plus sûre."""
@@ -262,11 +348,14 @@ class Voix:
             return ["windows"]
         if self.moteur in ("piper", "supertonic"):
             return [self.moteur] + [m for m in hors_ligne if m != self.moteur]
+        if self.moteur == "kyutai":
+            return ["kyutai", "edge"] + hors_ligne
         if self.moteur == "edge":
             return ["edge"] + hors_ligne
+        debut = ["kyutai"] if kyutai_presente() else []  # auto : la plus réaliste d'abord, si elle est là
         if time.monotonic() < self.edge_en_pause_jusqua:
-            return hors_ligne
-        return ["edge"] + hors_ligne
+            return debut + hors_ligne
+        return debut + ["edge"] + hors_ligne
 
     # ------------------------------------------------------------------ fabrication du son
     def synthetiser(self, texte):
@@ -283,6 +372,10 @@ class Voix:
                     mp3 = asyncio.run(asyncio.wait_for(self._edge(texte), DELAI_EDGE_S))
                     son = self._decoder(mp3)
                     self.echecs_edge = 0
+                elif moteur == "kyutai":
+                    if not kyutai_presente():
+                        continue
+                    son = synthese_kyutai(texte, self.voix_kyutai, self.expressivite)
                 elif moteur == "supertonic":
                     if not supertonic_present():
                         continue

@@ -101,12 +101,14 @@ ANNONCES = {
 }
 MOTEURS_VOIX = {
     "Auto (conseillé)": "auto",
+    "Kyutai (hors ligne, la plus réaliste)": "kyutai",
     "Microsoft (en ligne)": "edge",
     "Supertonic (hors ligne)": "supertonic",
     "Piper (hors ligne)": "piper",
     "Windows (secours)": "windows",
 }
 SONS_RADIO = {"Radio F1": "f1", "Bip": "bip"}
+EXPRESSIVITES = {"Calme": "calme", "Normale (conseillé)": "normal", "Vivante (plus d'émotion)": "vivant"}
 AGENTS = {"Ingénieur + stratège (conseillé)": "deux", "Ingénieur seul": "ingenieur_seul"}
 NIVEAUX_VEILLE = {"Arrêt": "arret", "Éco": "eco", "Normale": "normal", "Intense": "intense"}
 VITESSES = ["-10%", "+0%", "+10%", "+20%", "+30%"]
@@ -929,7 +931,7 @@ class Application(ctk.CTk):
         return m
 
     def creer_reglages(self, page):
-        from ingenieur.voix import VOIX_FR, VOIX_PIPER, VOIX_SUPERTONIC, effet_strategie_auto
+        from ingenieur.voix import VOIX_FR, VOIX_KYUTAI, VOIX_PIPER, VOIX_SUPERTONIC, effet_strategie_auto
         v = self.cfg["voix"]
 
         # ---------------------------------------------------------- ingénieur
@@ -978,12 +980,21 @@ class Application(ctk.CTk):
             maj_veille()
 
         # ---------------------------------------------------------- voix
-        s = self.section(page, "Voix de l'ingénieur", "Toutes gratuites. Les plus naturelles : Rémy et Vivienne "
-                                                      "(en ligne), Supertonic (hors ligne).")
-        z = self.reglage(s, "Voix utilisée", "Auto : Microsoft en ligne, puis Supertonic, Piper, et Windows "
-                                             "(robotique) en tout dernier secours.")
+        s = self.section(page, "Voix de l'ingénieur", "Toutes gratuites. La plus réaliste et la plus vivante : Kyutai "
+                                                      "(hors ligne). Puis Rémy et Vivienne (en ligne).")
+        z = self.reglage(s, "Voix utilisée", "Auto : Kyutai si tu l'as téléchargée, sinon Microsoft en ligne, puis "
+                                             "Supertonic, Piper, et Windows (robotique) en tout dernier secours.")
         self.choix_moteur = self.menu_reglage(z, MOTEURS_VOIX, "voix", "moteur", "auto", largeur=220,
                                               apres=self.verifier_voix)
+        z = self.reglage(s, "Kyutai : la plus réaliste", "Sans Internet, sur ton PC (≈ 500 Mo une fois). Intonation "
+                                                         "humaine. Estelle est la voix française native.")
+        self.choix_kyutai = self.menu_reglage(z, VOIX_KYUTAI, "voix", "voix_kyutai", "marius", largeur=200)
+        self.bouton_kyutai = ctk.CTkButton(z, text="Télécharger Kyutai", command=self.telecharger_kyutai, height=30,
+                                           width=60, **SECONDAIRE)
+        self.bouton_kyutai.pack(side="left")
+        z = self.reglage(s, "Émotion de la voix Kyutai", "Vivante : plus d'intonation et d'émotion, un peu moins "
+                                                         "régulière. Calme : posée, très stable.")
+        self.menu_reglage(z, EXPRESSIVITES, "voix", "expressivite", "normal", largeur=220)
         z = self.reglage(s, "Voix Microsoft")
         self.choix_voix = self.menu_reglage(z, VOIX_FR, "voix", "voix_edge", "fr-FR-RemyMultilingualNeural", largeur=300)
         z = self.reglage(s, "Hors ligne : Supertonic", "Sans Internet. 400 Mo, la plus naturelle des voix hors ligne.")
@@ -1035,6 +1046,8 @@ class Application(ctk.CTk):
                                                       "fr-FR-VivienneMultilingualNeural", largeur=300)
         ctk.CTkButton(z, text="Écouter le stratège", command=lambda: self.tester_voix("strategie"), height=30,
                       width=60, **SECONDAIRE).pack(side="left")
+        z = self.reglage(s, "Voix Kyutai du stratège", "La plus réaliste (si Kyutai est téléchargée).")
+        self.menu_reglage(z, VOIX_KYUTAI, "voix", "voix_kyutai_strategie", "estelle", largeur=200)
         z = self.reglage(s, "Hors ligne", "Voix du stratège quand Internet lâche (Supertonic, puis Piper).")
         self.menu_reglage(z, VOIX_SUPERTONIC, "voix", "voix_super_strategie", "F1", largeur=110)
         self.menu_reglage(z, VOIX_PIPER, "voix", "voix_piper_strategie", "fr_FR-tom-medium", largeur=130)
@@ -1130,16 +1143,24 @@ class Application(ctk.CTk):
         self.tache("sorties", sorties_audio, fin)
 
     def verifier_voix(self):
-        from ingenieur.voix import piper_presente, supertonic_present
+        from ingenieur.voix import kyutai_presente, piper_presente, supertonic_present
         v = self.cfg["voix"]
         piper = piper_presente(v["voix_piper"])
         sup = supertonic_present()
+        kyu = kyutai_presente()
+        if hasattr(self, "bouton_kyutai"):
+            self.bouton_kyutai.configure(text="Kyutai installée" if kyu else "Télécharger Kyutai",
+                                         state="disabled" if kyu else "normal")
         self.bouton_piper.configure(text="Piper installée" if piper else "Télécharger Piper",
                                     state="disabled" if piper else "normal")
         self.bouton_super.configure(text="Supertonic installée" if sup else "Télécharger Supertonic",
                                     state="disabled" if sup else "normal")
         moteur = v["moteur"]
-        if moteur == "piper" and not piper:
+        if moteur == "kyutai" and not kyu:
+            self.carte_voix.afficher("orange", "Voix Kyutai choisie mais pas téléchargée : va dans « Mes réglages » et clique sur « Télécharger Kyutai ».")
+        elif moteur == "kyutai" or (moteur == "auto" and kyu):
+            self.carte_voix.afficher("vert", "Voix Kyutai hors ligne prête (la plus réaliste). Clique sur « Tester ».")
+        elif moteur == "piper" and not piper:
             self.carte_voix.afficher("orange", "Voix Piper choisie mais pas téléchargée : va dans « Mes réglages » et clique sur « Télécharger Piper ».")
         elif moteur == "supertonic" and not sup:
             self.carte_voix.afficher("orange", "Voix Supertonic choisie mais pas téléchargée : va dans « Mes réglages » et clique sur « Télécharger Supertonic ».")
@@ -1150,7 +1171,7 @@ class Application(ctk.CTk):
         else:
             secours = ("Supertonic" if sup else "Piper" if piper else None)
             texte = (f"voix {secours} hors ligne prête en secours" if secours else
-                     "voix Windows (robotique) en secours : télécharge Supertonic dans « Mes réglages »")
+                     "voix Windows (robotique) en secours : télécharge Kyutai dans « Mes réglages »")
             self.carte_voix.afficher("vert", f"Voix Microsoft en ligne, {texte}. Clique sur « Tester ».")
 
     def _telecharger_voix(self, nom_tache, bouton, libelle, fonction):
@@ -1178,6 +1199,13 @@ class Application(ctk.CTk):
                 telecharger_piper(nom, progression)
 
         self._telecharger_voix("piper", self.bouton_piper, "les voix Piper", tout)
+
+    def telecharger_kyutai(self):
+        from ingenieur.voix import telecharger_kyutai
+        v = self.cfg["voix"]
+        voix = (v.get("voix_kyutai", "") or "marius", v.get("voix_kyutai_strategie", "") or "estelle")
+        self._telecharger_voix("kyutai", self.bouton_kyutai, "la voix Kyutai (≈ 500 Mo, quelques minutes)",
+                               lambda: telecharger_kyutai(voix))
 
     def telecharger_super(self):
         from ingenieur.voix import telecharger_supertonic
@@ -1207,13 +1235,14 @@ class Application(ctk.CTk):
 
         def fin(r):
             self.bouton_test_voix.configure(state="normal")
-            noms = {"edge": "voix Microsoft en ligne", "supertonic": "voix Supertonic hors ligne",
+            noms = {"kyutai": "voix Kyutai hors ligne", "edge": "voix Microsoft en ligne",
+                    "supertonic": "voix Supertonic hors ligne",
                     "piper": "voix Piper hors ligne", "windows": "voix Windows"}
             if isinstance(r, Exception):
                 self.carte_voix.afficher("rouge", f"Pas de voix : {r}")
             elif r == "windows" and v["moteur"] != "windows":
                 self.carte_voix.afficher("orange", "Les autres voix n'ont pas répondu : c'est la voix Windows (robotique) "
-                                                   "que tu as entendue. Vérifie Internet, ou télécharge Supertonic.")
+                                                   "que tu as entendue. Vérifie Internet, ou télécharge Kyutai.")
             else:
                 self.carte_voix.afficher("vert", f"Tu dois avoir entendu « Radio check » ({noms.get(r, r)}).")
 
@@ -1664,6 +1693,19 @@ def verifier_installation(chemin_rapport):
         return f"{len(VOIX_SUPERTONIC)} voix ; " + ", ".join(resultats)
 
     etape("voix hors ligne (Supertonic)", voix_supertonic)
+
+    def voix_kyutai():
+        import time as t
+        from ingenieur.voix import synthese_kyutai, telecharger_kyutai
+        telecharger_kyutai(("marius", "estelle"))
+        resultats = []
+        for nom in ("marius", "estelle"):
+            debut = t.monotonic()
+            x, sr = synthese_kyutai("Radio check. Les pneus sont en température, on rentre dans deux tours.", nom)
+            resultats.append(f"{nom} {len(x) / sr:.1f} s de voix en {t.monotonic() - debut:.1f} s")
+        return ", ".join(resultats)
+
+    etape("voix hors ligne (Kyutai)", voix_kyutai)
 
     def chaine_son():
         import asyncio

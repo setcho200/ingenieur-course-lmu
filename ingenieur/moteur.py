@@ -172,8 +172,9 @@ class Radio(threading.Thread):
             self.journal(f"Radio prête (réponses avec {mode}). Garde le bouton appuyé pour parler.", "info")
         voix.dire("Radio OK, je t'écoute.")
         if voix.dernier_moteur and voix.dernier_moteur != "edge":
-            nom = {"supertonic": "Supertonic (hors ligne)", "piper": "Piper (hors ligne)",
-                   "windows": "Windows (robotique : Internet ? sinon télécharge Supertonic)"}.get(voix.dernier_moteur,
+            nom = {"kyutai": "Kyutai (hors ligne, la plus réaliste)", "supertonic": "Supertonic (hors ligne)",
+                   "piper": "Piper (hors ligne)",
+                   "windows": "Windows (robotique : Internet ? sinon télécharge Kyutai)"}.get(voix.dernier_moteur,
                                                                                                 voix.dernier_moteur)
             self.journal(f"Voix utilisée : {nom}.", "info")
 
