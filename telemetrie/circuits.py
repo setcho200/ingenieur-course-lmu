@@ -1,0 +1,401 @@
+"""
+Carte des circuits : des VIRAGES et des SECTEURS NOMMÉS au lieu des kilomètres.
+
+Un pilote ne pense pas « kilomètre 7,4 » mais « Mulsanne » ou « virage 7 ». Comme CrewChief
+(repères de virages par distance dans le tour) et Simulator Controller (carte du circuit
+apprise en roulant), on combine deux choses :
+
+1. Une table de référence par circuit LMU : la liste ORDONNÉE des virages, avec leur nom et une
+   position APPROXIMATIVE (en mètres depuis la ligne). Les noms sont sûrs, les positions sont
+   des estimations à ± 300 m.
+2. Les virages DÉTECTÉS sur la courbe de vitesse du pilote (telemetrie/suivi.detecter_virages).
+   On les recale sur la table par un alignement qui respecte l'ordre du tour (programmation
+   dynamique) : chaque virage détecté reçoit le nom du virage de référence le plus proche,
+   sans jamais inverser l'ordre. Un virage détecté sans correspondant garde un nom générique
+   (« virage après Arnage »).
+
+Le recalage est enregistré sur le disque (dossier des réglages > circuits) : au prochain
+roulage sur ce circuit, les positions sont exactes dès le premier tour. On peut aussi corriger
+un nom à la main dans ce fichier.
+
+Les secteurs (S1, S2, S3) sont décrits par leurs virages : « S2 : Hunaudières → Indianapolis ».
+Les limites de secteur sont apprises en direct, quand le jeu signale le changement de secteur.
+"""
+
+import json
+import unicodedata
+from pathlib import Path
+
+# ---------------------------------------------------------------------------------------------
+# Tables de référence. Clés de recherche = mots du nom de circuit donné par le jeu (sans accents,
+# minuscules). Virages : (position approximative en m depuis la ligne, nom court, numéro officiel
+# ou None). Longueur en m (celle de la configuration principale dans LMU).
+# Positions APPROXIMATIVES : le recalage automatique les corrige après un tour propre.
+# ---------------------------------------------------------------------------------------------
+CIRCUITS = {
+    "le_mans": {
+        "nom": "Circuit des 24 Heures du Mans",
+        "cles": ("sarthe", "le mans", "lemans", "24 heures", "24h"),
+        "longueur": 13626,
+        "virages": [
+            (650, "courbe Dunlop", 1), (1050, "chicane Dunlop", 2), (1550, "S de la Forêt", 4),
+            (2100, "Tertre Rouge", 6), (4000, "première chicane des Hunaudières", 7),
+            (6000, "deuxième chicane des Hunaudières", 8), (7500, "Mulsanne", 10),
+            (9900, "Indianapolis", 13), (10450, "Arnage", 15), (11750, "virages Porsche", 17),
+            (12400, "virage Corvette", 19), (13250, "chicane Ford", 21),
+        ],
+        "lignes_droites": [(2200, 7400, "ligne droite des Hunaudières"), (7600, 9800, "ligne droite de Mulsanne")],
+    },
+    "spa": {
+        "nom": "Circuit de Spa-Francorchamps",
+        "cles": ("spa", "francorchamps"),
+        "longueur": 7004,
+        "virages": [
+            (330, "La Source", 1), (1100, "Raidillon", 4), (2250, "Les Combes", 5), (2600, "Malmedy", 7),
+            (2950, "Bruxelles", 8), (3650, "Pouhon", 10), (4150, "Fagnes", 12), (4650, "Stavelot", 15),
+            (5100, "Paul Frère", 16), (5850, "Blanchimont", 18), (6700, "chicane de l'arrêt de bus", 19),
+        ],
+        "lignes_droites": [(1200, 2150, "ligne droite de Kemmel")],
+    },
+    "monza": {
+        "nom": "Autodromo Nazionale Monza",
+        "cles": ("monza",),
+        "longueur": 5793,
+        "virages": [
+            (900, "première chicane", 1), (1700, "Biassono", 3), (2200, "Roggia", 4),
+            (2750, "Lesmo 1", 6), (3050, "Lesmo 2", 7), (4100, "Ascari", 8), (5150, "Parabolica", 11),
+        ],
+        "lignes_droites": [(3100, 3900, "ligne droite du Serraglio"), (4300, 5000, "ligne droite opposée")],
+    },
+    "sebring": {
+        "nom": "Sebring International Raceway",
+        "cles": ("sebring",),
+        "longueur": 6019,
+        "virages": [
+            (450, "virage 1", 1), (900, "virage 3", 3), (1250, "virage 5", 5), (1700, "épingle", 7),
+            (2350, "virage 10", 10), (2750, "virage 11", 11), (3300, "virage 13", 13),
+            (3900, "Bishop's Bend", 14), (4300, "virage 15", 15), (4700, "virage 16", 16),
+            (5600, "Sunset Bend", 17),
+        ],
+        "lignes_droites": [(4800, 5450, "ligne droite opposée")],
+    },
+    "portimao": {
+        "nom": "Autódromo Internacional do Algarve",
+        "cles": ("portimao", "algarve"),
+        "longueur": 4653,
+        "virages": [
+            (750, "virage 1", 1), (1150, "virage 3", 3), (1500, "virage 4", 4), (1900, "virage 5", 5),
+            (2300, "virage 7", 7), (2650, "virage 8", 8), (2950, "virage 9", 9), (3350, "virage 10", 10),
+            (3700, "virage 11", 11), (3950, "virage 13", 13), (4400, "virage 15", 15),
+        ],
+        "lignes_droites": [],
+    },
+    "fuji": {
+        "nom": "Fuji Speedway",
+        "cles": ("fuji",),
+        "longueur": 4563,
+        "virages": [
+            (950, "TGR corner", 1), (1450, "Coca-Cola", 2), (1850, "100R", 3), (2250, "épingle Advan", 4),
+            (2850, "300R", 5), (3350, "chicane Dunlop", 10), (3800, "virage 13", 13),
+            (4250, "Panasonic", 16),
+        ],
+        "lignes_droites": [(0, 850, "ligne droite des stands")],
+    },
+    "bahrain": {
+        "nom": "Bahrain International Circuit",
+        "cles": ("bahrain", "bahrein", "sakhir"),
+        "longueur": 5412,
+        "virages": [
+            (650, "virage 1", 1), (1350, "virage 4", 4), (1750, "virages 5 à 7", 6), (2150, "virage 8", 8),
+            (2650, "virage 10", 10), (3100, "virage 11", 11), (3550, "virage 13", 13), (4600, "virage 14", 14),
+        ],
+        "lignes_droites": [(3600, 4500, "ligne droite opposée")],
+    },
+    "imola": {
+        "nom": "Autodromo Enzo e Dino Ferrari",
+        "cles": ("imola", "enzo e dino", "ferrari"),
+        "longueur": 4909,
+        "virages": [
+            (850, "Tamburello", 2), (1400, "Villeneuve", 4), (1900, "Tosa", 7), (2450, "Piratella", 9),
+            (2900, "Acque Minerali", 11), (3550, "Variante Alta", 14), (4300, "Rivazza", 17),
+        ],
+        "lignes_droites": [],
+    },
+    "interlagos": {
+        "nom": "Autódromo José Carlos Pace (Interlagos)",
+        "cles": ("interlagos", "carlos pace"),
+        "longueur": 4309,
+        "virages": [
+            (300, "S de Senna", 1), (750, "Curva do Sol", 3), (1500, "Descida do Lago", 4),
+            (2000, "Ferradura", 6), (2400, "Laranjinha", 8), (2700, "Pinheirinho", 9),
+            (2950, "Bico de Pato", 10), (3250, "Mergulho", 11), (3550, "Junção", 12),
+        ],
+        "lignes_droites": [(800, 1400, "Reta Oposta")],
+    },
+    "lusail": {
+        "nom": "Lusail International Circuit",
+        "cles": ("lusail", "losail", "qatar"),
+        "longueur": 5419,
+        "virages": [
+            (1150, "virage 1", 1), (1550, "virage 2", 2), (1900, "virage 4", 4), (2250, "virage 6", 6),
+            (2650, "virage 7", 7), (3000, "virage 10", 10), (3500, "virage 12", 12), (4100, "virage 14", 14),
+            (4500, "virage 15", 15), (4900, "virage 16", 16),
+        ],
+        "lignes_droites": [(0, 1050, "ligne droite des stands")],
+    },
+    "cota": {
+        "nom": "Circuit of the Americas",
+        "cles": ("americas", "cota", "austin"),
+        "longueur": 5513,
+        "virages": [
+            (550, "virage 1", 1), (1050, "Esses", 4), (1600, "virage 9", 9), (1900, "virage 11", 11),
+            (2900, "virage 12", 12), (3400, "virage 15", 15), (3800, "virage 16 à 18", 17),
+            (4600, "virage 19", 19), (5150, "virage 20", 20),
+        ],
+        "lignes_droites": [(1950, 2850, "ligne droite opposée")],
+    },
+    "paul_ricard": {
+        "nom": "Circuit Paul Ricard",
+        "cles": ("ricard", "castellet"),
+        "longueur": 5771,
+        "virages": [
+            (500, "S de la Verrerie", 1), (1050, "virage de l'Hôtel", 3), (1450, "virage du Camp", 4),
+            (2000, "virage de la Sainte-Baume", 6), (3050, "chicane Nord", 8), (4200, "Signes", 10),
+            (4600, "Beausset", 11), (5050, "Bendor", 12), (5300, "virage du Village", 13),
+            (5500, "virage de la Tour", 14), (5700, "virage du Pont", 15),
+        ],
+        "lignes_droites": [(2100, 4100, "ligne droite du Mistral")],
+    },
+    "silverstone": {
+        "nom": "Silverstone",
+        "cles": ("silverstone",),
+        "longueur": 5891,
+        "virages": [
+            (450, "Abbey", 1), (850, "Village", 3), (1050, "The Loop", 4), (1300, "Aintree", 5),
+            (2150, "Brooklands", 6), (2400, "Luffield", 7), (3100, "Copse", 9), (3550, "Maggotts-Becketts", 11),
+            (4000, "Chapel", 14), (4900, "Stowe", 15), (5550, "Vale-Club", 16),
+        ],
+        "lignes_droites": [(1350, 2050, "ligne droite de Wellington"), (4050, 4800, "Hangar Straight")],
+    },
+}
+
+TOLERANCE = 0.06    # écart max (fraction du tour) pour donner le nom d'un virage de référence
+
+
+def _normaliser(texte):
+    texte = unicodedata.normalize("NFD", (texte or "").lower())
+    return "".join(c for c in texte if unicodedata.category(c) != "Mn")
+
+
+def trouver_circuit(nom_jeu):
+    """La clé de la table pour le nom de circuit donné par le jeu, ou None (circuit inconnu)."""
+    n = _normaliser(nom_jeu)
+    for cle, c in CIRCUITS.items():
+        if any(k in n for k in c["cles"]):
+            return cle
+    return None
+
+
+def aligner(detectes, references, longueur, tolerance=TOLERANCE):
+    """Associe les virages détectés (positions en m, triées) aux virages de référence (triés).
+
+    Alignement qui respecte l'ordre (programmation dynamique, comme un alignement de séquences) :
+    associer i à j coûte l'écart relatif, laisser un virage sans correspondant coûte `tolerance`.
+    Renvoie une liste : pour chaque virage détecté, l'indice de la référence ou None.
+    """
+    n, m = len(detectes), len(references)
+    inf = float("inf")
+    cout = [[inf] * (m + 1) for _ in range(n + 1)]
+    choix = [[None] * (m + 1) for _ in range(n + 1)]
+    cout[0][0] = 0.0
+    for i in range(n + 1):
+        for j in range(m + 1):
+            c = cout[i][j]
+            if c == inf:
+                continue
+            if i < n and c + tolerance < cout[i + 1][j]:          # détecté sans nom
+                cout[i + 1][j], choix[i + 1][j] = c + tolerance, (i, j, False)
+            if j < m and c + tolerance * 0.5 < cout[i][j + 1]:    # référence non vue (virage léger)
+                cout[i][j + 1], choix[i][j + 1] = c + tolerance * 0.5, (i, j, False)
+            if i < n and j < m:
+                e = abs(detectes[i] - references[j]) / longueur
+                if e <= tolerance and c + e < cout[i + 1][j + 1]:
+                    cout[i + 1][j + 1], choix[i + 1][j + 1] = c + e, (i, j, True)
+    res = [None] * n
+    i, j = n, m
+    while (i, j) != (0, 0):
+        pi, pj, apparie = choix[i][j]
+        if apparie:
+            res[pi] = pj
+        i, j = pi, pj
+    return res
+
+
+class CarteCircuit:
+    """Les virages et secteurs d'un circuit, avec leurs noms.
+
+    carte.virages : liste de dicts {"n", "nom", "court", "debut", "fin", "apex", "recale"}
+    (positions en m depuis la ligne). Avant le recalage, positions de la table de référence.
+    """
+
+    def __init__(self, nom_jeu, longueur, dossier=None):
+        self.nom_jeu = nom_jeu or "?"
+        self.longueur = float(longueur or 0) or 1.0
+        self.cle = trouver_circuit(nom_jeu)
+        self.ref = CIRCUITS.get(self.cle)
+        self.dossier = Path(dossier) if dossier else None
+        self.bornes_secteurs = [None, None]   # fin S1, fin S2 (m), apprises en direct
+        self.recale = False
+        self.virages = self._depuis_reference()
+        self._charger()
+
+    # ------------------------------------------------------------------ construction
+    def _echelle(self):
+        if not self.ref:
+            return 1.0
+        # Même circuit mais longueur légèrement différente (version du jeu) : on met à l'échelle.
+        r = self.longueur / self.ref["longueur"]
+        return r if 0.9 < r < 1.1 else 1.0
+
+    def _depuis_reference(self):
+        if not self.ref:
+            return []
+        k = self._echelle()
+        res = []
+        for i, (pos, nom, num) in enumerate(self.ref["virages"]):
+            res.append(self._fiche(i, pos * k, pos * k - 150, pos * k + 150, nom, num, False))
+        return res
+
+    @staticmethod
+    def _fiche(i, apex, debut, fin, nom, num, recale, vitesse_mini=None):
+        court = f"V{num} {nom}" if num and not nom.startswith("virage") else nom
+        return {"n": i + 1, "nom": nom, "court": court, "numero": num, "apex": round(apex), "debut": round(debut),
+                "fin": round(fin), "recale": recale, "vitesse_mini": round(vitesse_mini) if vitesse_mini else None}
+
+    def recaler(self, zones):
+        """Recale les noms sur les virages détectés : zones = [(début, fin, apex, vitesse_mini)]."""
+        if not zones:
+            return
+        apex = [z[2] for z in zones]
+        refs = [v for v in self._depuis_reference()]
+        idx = aligner(apex, [r["apex"] for r in refs], self.longueur) if refs else [None] * len(zones)
+        res = []
+        dernier_nom = None
+        for i, (z, j) in enumerate(zip(zones, idx)):
+            if j is not None:
+                r = refs[j]
+                fiche = self._fiche(i, z[2], z[0], z[1], r["nom"], r["numero"], True, z[3])
+                dernier_nom = r["nom"]
+            else:
+                nom = f"virage après {dernier_nom}" if dernier_nom else f"virage {i + 1}"
+                fiche = self._fiche(i, z[2], z[0], z[1], nom, None, True, z[3])
+            res.append(fiche)
+        self.virages = res
+        self.recale = True
+        self._enregistrer()
+
+    def noter_secteur(self, ancien, nouveau, distance):
+        """Le jeu dit que le pilote change de secteur : on retient la distance de la limite."""
+        if ancien == 1 and nouveau == 2:
+            i = 0
+        elif ancien == 2 and nouveau == 3:
+            i = 1
+        else:
+            return
+        b = self.bornes_secteurs[i]
+        if b is None or abs(b - distance) > 30:
+            self.bornes_secteurs[i] = round(distance)
+            self._enregistrer()
+
+    # ------------------------------------------------------------------ questions
+    def virage(self, n):
+        return self.virages[n - 1] if 0 < n <= len(self.virages) else None
+
+    def nom_virage(self, n):
+        v = self.virage(n)
+        return v["court"] if v else f"virage {n}"
+
+    def secteur_de(self, distance):
+        b1, b2 = self.bornes_secteurs
+        if b1 is None or b2 is None:
+            return None
+        return 1 if distance < b1 else 2 if distance < b2 else 3
+
+    def situer(self, distance):
+        """Où est-on sur le tour, en mots : « dans Arnage », « entre Mulsanne et Indianapolis »..."""
+        if distance is None or not self.virages:
+            return None
+        d = distance % self.longueur
+        for v in self.virages:
+            # le virage lui-même : du freinage (≈ 250 m avant le point le plus lent) à la sortie (≈ 150 m après)
+            if max(v["debut"], v["apex"] - 250) <= d <= min(v["fin"], v["apex"] + 150):
+                return f"dans {v['court']}"
+        if self.ref:
+            for debut, fin, nom in self.ref.get("lignes_droites", []):
+                k = self._echelle()
+                if debut * k <= d <= fin * k:
+                    return f"dans la {nom}" if nom.startswith("ligne") else f"dans {nom}"
+        avant = [v for v in self.virages if v["apex"] < d]
+        apres = [v for v in self.virages if v["apex"] > d]
+        if avant and apres:
+            return f"entre {avant[-1]['court']} et {apres[0]['court']}"
+        if apres:
+            return f"avant {apres[0]['court']}"
+        return f"après {avant[-1]['court']}" if avant else None
+
+    def description_secteurs(self):
+        """« S1 : courbe Dunlop → Tertre Rouge » pour les 3 secteurs (si les limites sont connues)."""
+        b1, b2 = self.bornes_secteurs
+        if b1 is None or b2 is None or not self.virages:
+            return None
+        res = []
+        for num, (debut, fin) in enumerate(((0, b1), (b1, b2), (b2, self.longueur)), start=1):
+            dedans = [v["court"] for v in self.virages if debut <= v["apex"] < fin]
+            if not dedans:
+                res.append(f"S{num} : ligne droite")
+            elif len(dedans) == 1:
+                res.append(f"S{num} : {dedans[0]}")
+            else:
+                res.append(f"S{num} : {dedans[0]} → {dedans[-1]} ({len(dedans)} virages)")
+        return res
+
+    def resume(self):
+        """Pour le tableau de bord : la liste des virages (n, nom) une fois pour toutes."""
+        return ", ".join(f"{v['n']}={v['court']}" for v in self.virages)
+
+    # ------------------------------------------------------------------ disque
+    def _fichier(self):
+        if not self.dossier:
+            return None
+        nom = "".join(ch for ch in _normaliser(self.nom_jeu) if ch.isalnum() or ch in " _-").strip().replace(" ", "_")
+        return self.dossier / f"{nom or 'circuit'}_{round(self.longueur)}.json"
+
+    def _enregistrer(self):
+        f = self._fichier()
+        if not f:
+            return
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps({"circuit": self.nom_jeu, "longueur": round(self.longueur),
+                                     "bornes_secteurs": self.bornes_secteurs, "recale": self.recale,
+                                     "virages": self.virages}, ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _charger(self):
+        f = self._fichier()
+        if not f or not f.exists():
+            return
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if isinstance(d.get("bornes_secteurs"), list) and len(d["bornes_secteurs"]) == 2:
+            self.bornes_secteurs = d["bornes_secteurs"]
+        if d.get("recale") and isinstance(d.get("virages"), list) and d["virages"]:
+            try:
+                self.virages = [self._fiche(i, v["apex"], v["debut"], v["fin"], v["nom"], v.get("numero"), True,
+                                            v.get("vitesse_mini")) for i, v in enumerate(d["virages"])]
+                self.recale = True
+            except (KeyError, TypeError):
+                pass

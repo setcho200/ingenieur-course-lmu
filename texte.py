@@ -52,7 +52,7 @@ def main():
         if not suivi.pret():
             print(suivi.erreur or suivi.instantane().get("message", "Pas encore en piste."))
             continue
-        tableau = construire_contexte(suivi)
+        tableau = construire_contexte(suivi, None if question == "/etat" else question)
         if question == "/etat":
             print(tableau)
             continue

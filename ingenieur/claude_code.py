@@ -205,8 +205,10 @@ class IngenieurClaudeCode:
 
     abonnement = True
 
-    def __init__(self, modele="claude-haiku-5-5", effort="low", consignes=None):
+    def __init__(self, modele="claude-haiku-5-5", effort="low", consignes=None, prenom="", cfg=None):
         self.consignes = consignes or CONSIGNES
+        self.prenom = prenom
+        self.cfg = cfg
         self.exe = trouver_claude()
         if not self.exe:
             raise ErreurClaudeCode("Claude Code n'est pas installé.")
@@ -221,6 +223,7 @@ class IngenieurClaudeCode:
         self._suivant = None
         self._verrou = threading.Lock()
         self.premier_mot_s = None
+        self.dernier_usage = {}
 
     # ------------------------------------------------------------------ processus
     def _nouveau(self):
@@ -271,7 +274,7 @@ class IngenieurClaudeCode:
         rappel = self.echanges if proc.questions == 0 else []
         debut = time.monotonic()
         self.premier_mot_s = None
-        proc.envoyer(construire_message(question, telemetrie, rappel))
+        proc.envoyer(construire_message(question, telemetrie, rappel, self.prenom, self.cfg))
         morceaux, texte_final = [], ""
         try:
             for ev in proc.evenements(DELAI_REPONSE_S):
@@ -287,6 +290,7 @@ class IngenieurClaudeCode:
                     contenu = (ev.get("message") or {}).get("content") or []
                     texte_final = "".join(b.get("text", "") for b in contenu if b.get("type") == "text")
                 elif t == "result":
+                    self.dernier_usage = ev.get("usage") or {}  # jetons réellement utilisés (mesure de conso)
                     if ev.get("is_error"):
                         raise ErreurClaudeCode(traduire(ev.get("result") or texte_final or "erreur inconnue"))
                     texte_final = texte_final or ev.get("result") or ""

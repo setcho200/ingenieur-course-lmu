@@ -8,7 +8,7 @@ import threading
 import time
 
 from ingenieur.cerveau import IngenieurCourse, message_erreur
-from ingenieur.contexte import construire_contexte
+from ingenieur.contexte import construire_contexte, estimer_jetons
 from ingenieur.micro import FREQUENCE, Enregistreur, trouver_micro
 from ingenieur.sources import ouvrir_suivi
 
@@ -32,10 +32,11 @@ def creer_ingenieur(cfg):
     from ingenieur.cerveau import consignes_personnalisees
     c = cfg["cerveau"]
     consignes = consignes_personnalisees(cfg)
+    prenom = cfg.get("ingenieur", "prenom", fallback="").strip() if cfg.has_section("ingenieur") else ""
     if c.get("mode", "abonnement") == "abonnement":
         from ingenieur.claude_code import IngenieurClaudeCode
-        return IngenieurClaudeCode(c["modele"], c["effort"], consignes=consignes)
-    return IngenieurCourse(c["modele"], c["effort"], cle_api=c["cle_api"], consignes=consignes)
+        return IngenieurClaudeCode(c["modele"], c["effort"], consignes=consignes, prenom=prenom, cfg=cfg)
+    return IngenieurCourse(c["modele"], c["effort"], cle_api=c["cle_api"], consignes=consignes, prenom=prenom, cfg=cfg)
 
 
 class Radio(threading.Thread):
@@ -55,6 +56,7 @@ class Radio(threading.Thread):
         self.appui_ecran = threading.Event()  # bouton « parler » de la fenêtre / barre d'espace
         self.ingenieur = None
         self.suivi = None
+        self.veille = None  # analyse continue par Claude (ingenieur/veille.py)
         self.voix = None
 
     # ------------------------------------------------------------------ bouton
@@ -87,6 +89,8 @@ class Radio(threading.Thread):
         finally:
             if self.ingenieur is not None and hasattr(self.ingenieur, "fermer"):
                 self.ingenieur.fermer()
+            if self.veille is not None:
+                self.veille.arreter()
             if self.suivi is not None:
                 self.suivi.arreter()
             self.etat("arret")
@@ -114,6 +118,14 @@ class Radio(threading.Thread):
         micro = Enregistreur(trouver_micro(c["micro"]["appareil"]), self.niveau)
         self.journal("Démarrage du suivi de course (télémétrie lue 10 fois par seconde)...", "info")
         suivi = self.suivi = ouvrir_suivi(c["telemetrie"]["source"])
+        # --- analyse continue par Claude (veille) : réglage [veille] niveau
+        niveau_veille = c.get("veille", "niveau", fallback="arret")
+        if niveau_veille != "arret":
+            from ingenieur.veille import Veille, creer_ingenieur_veille, estimation
+            self.veille = Veille(suivi, creer_ingenieur_veille(c), niveau_veille, self.journal)
+            self.veille.start()
+            self.journal("Analyse continue : " + estimation(niveau_veille)["texte"], "info")
+        # --- fin veille
         niveau_annonces = NIVEAUX_ANNONCES.get(c.get("annonces", "niveau", fallback="importantes"), 2)
         mode = "ton abonnement Claude" if getattr(self.ingenieur, "abonnement", False) else "ta clé API"
         self.journal(f"Radio prête (réponses avec {mode}). Garde le bouton appuyé pour parler.", "info")
@@ -171,13 +183,14 @@ class Radio(threading.Thread):
                 voix.dire("Je n'ai pas encore de télémétrie, tu n'es pas en piste.")
                 continue
             try:
-                tableau = construire_contexte(suivi)
+                tableau = construire_contexte(suivi, question)  # briefing + détail des sujets de la question
             except Exception as err:
                 self.journal(f"Télémétrie illisible : {err}", "erreur")
                 voix.dire("Je n'arrive pas à lire la télémétrie.")
                 continue
 
             self.etat("reflexion")
+            self.jetons = estimer_jetons(tableau) + estimer_jetons(getattr(self.ingenieur, "consignes", ""))
             deja_appuye = self._repondre(question, tableau, voix)
 
     def _repondre(self, question, etat, voix):
@@ -217,6 +230,8 @@ class Radio(threading.Thread):
             if ecoute is not None:
                 delais.append(f"voix {ecoute:.1f} s")
             delais.append(f"fini {duree:.0f} s")
+            if getattr(self, "jetons", None):
+                delais.append(f"≈{self.jetons / 1000:.1f} k jetons envoyés")
             if getattr(self.ingenieur, "abonnement", False):
                 detail = ", ".join(delais) + ", inclus dans l'abonnement"
             else:
