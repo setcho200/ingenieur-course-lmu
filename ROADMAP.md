@@ -70,6 +70,11 @@ rejoué en accéléré pour que l'ingénieur ait déjà un historique.
 - Ton radio : 20 mots maximum par défaut, réponse exacte au nombre de tours demandé, repères en virages ou secteurs (jamais en kilomètres), prénom presque jamais (bloqué automatiquement s'il a été dit dans les 4 dernières réponses), pas de « je n'ai pas la donnée » à rallonge.
 - À valider sur le PC : le seuil de pluie et le ton en vraie course.
 
+## V0.6.3 : réponses plus rapides et mieux ciblées
+- Réponses immédiates, sans IA, aux questions simples (`ingenieur/reponses_rapides.py`) : essence, énergie, autonomie, position, écart devant ou derrière, temps et tours restants, nombre d'arrêts, dernier et meilleur tour, moyenne sur 3, 5 ou 10 tours, vitesse de pointe. Dès qu'il y a une décision, une comparaison, un secteur ou deux questions à la fois, c'est l'IA qui répond.
+- La voix part dès la première virgule après 3 mots, sans attendre la fin de la phrase.
+- Consignes : repérer le type de question (combien, comparé, où, décision, quand, pourquoi) et y répondre dans la bonne forme, respecter la portée (secteur par secteur, N tours), savoir dans quelle ligne du tableau chercher (écart par secteur, virages avec diagnostic de freinage, freins, fenêtre d'arrêt, coût d'un arrêt en places). Virages : « virage 10, Mulsanne », le nom seulement pour les virages célèbres.
+
 ## À valider sur ton PC (impossible à tester sans le jeu)
 
 - [ ] Lecture des nouvelles valeurs dans LMU : secteurs des autres voitures, dégâts, énergie.
