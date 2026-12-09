@@ -55,6 +55,7 @@ class Radio(threading.Thread):
         self.appui_ecran = threading.Event()  # bouton « parler » de la fenêtre / barre d'espace
         self.ingenieur = None
         self.suivi = None
+        self.voix = None
 
     # ------------------------------------------------------------------ bouton
     def appuye_brut(self):
@@ -107,7 +108,7 @@ class Radio(threading.Thread):
                                f"Internet ? voir l'étape 3) : {err}") from err
         from ingenieur.voix import Voix
         v = c["voix"]
-        voix = Voix.depuis_config(v)
+        voix = self.voix = Voix.depuis_config(v)  # la fenêtre peut régler l'effet radio en direct
         if v["sortie"] and not voix.sortie_trouvee:
             self.journal(f"Sortie audio « {v['sortie']} » introuvable : j'utilise celle par défaut.", "erreur")
         micro = Enregistreur(trouver_micro(c["micro"]["appareil"]), self.niveau)

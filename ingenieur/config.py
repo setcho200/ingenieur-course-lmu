@@ -26,7 +26,7 @@ DEFAUTS = {
     "ingenieur": {"prenom": "", "style": "normal", "ton": "calme", "pression": "kPa"},
     # mode_bouton : maintenir (parler tant qu'on appuie) ou bascule (un appui ouvre, un appui ferme)
     "radio": {"mode_bouton": "maintenir", "auto": "non"},
-    "interface": {"theme": "light", "taille": "1.0"},
+    "interface": {"taille": "1.0"},
 }
 
 
