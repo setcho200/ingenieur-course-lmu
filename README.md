@@ -1,44 +1,20 @@
-# Ingénieur de course IA pour Le Mans Ultimate (V0.2)
+# Ingénieur de course IA pour Le Mans Ultimate
 
-Tu gardes un bouton du volant appuyé, tu poses ta question dans le micro du casque
-(« combien de tours avec l'essence ? », « comment vont mes pneus ? », « écart avec la voiture devant ? »),
-tu relâches, et ton ingénieur te répond à la radio, en français, à partir de ta télémétrie en direct.
+Parle à ton ingénieur de course pendant la course, en français.
+Tu gardes un bouton du volant appuyé, tu poses ta question (« combien de tours avec l'essence ? »,
+« comment vont mes pneus ? »), tu relâches, et il te répond dans le casque à partir de ta télémétrie en direct.
 
-## Comment ça marche
+## ⬇️ [Télécharger pour Windows](https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Setup.exe)
 
-```
-Bouton volant ─► Micro ─► Reconnaissance vocale ─► Claude + télémétrie LMU ─► Voix ─► Casque
- (pygame-ce) (sounddevice)  (faster-whisper, PC)     (API, PAYANT)            (edge-tts)
-```
+1. Clique sur le lien ci-dessus : le fichier `IngenieurCourseIA-Setup.exe` se télécharge.
+2. Double-clique dessus et suis l'installation (rien d'autre à installer, pas de droits administrateur).
+   Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**.
+3. Ouvre **Ingénieur de course IA** depuis le Bureau, fais passer les pastilles au vert, puis clique sur **LANCER LA RADIO**.
 
-| Élément | Outil | Prix |
-|---|---|---|
-| Bouton du volant (push-to-talk) | pygame-ce | gratuit |
-| Télémétrie LMU | mémoire partagée du jeu `LMU_Data` | gratuit |
-| Reconnaissance vocale | faster-whisper, sur ton PC (processeur, pas besoin de carte graphique) | gratuit |
-| Voix de l'ingénieur | edge-tts (voix Microsoft en ligne), voix Windows hors ligne en secours | gratuit |
-| **Cerveau** | **API Claude, Claude Haiku 5.5 par défaut** | **payant à l'usage** |
+Il te faudra une **clé API Claude** (le « cerveau », seule partie payante : environ 0,05 centime par question).
+L'application t'explique comment l'obtenir en un clic.
 
-### Ce que coûte le cerveau, et pourquoi pas ton abonnement Claude
-
-Anthropic interdit d'utiliser un abonnement Claude (Pro, Max) dans une autre application :
-il ne marche que sur claude.ai et dans Claude Code. Une application comme celle-ci passe donc
-par l'**API Claude**, payée à part avec un crédit prépayé.
-
-Avec Claude Haiku 5.5 (0,10 $ par million de jetons envoyés, 0,50 $ par million reçus, tarif de
-décembre 2026), une question coûte **environ 0,03 à 0,05 centime**, soit à peu près **0,50 $ pour
-1 000 questions**. 5 $ de crédit suffisent pour des semaines. L'application affiche ce que tu as dépensé.
-Rien n'est facturé si tu n'appuies pas sur le bouton, ni quand tu n'es pas en piste.
-
-## Installation (application Windows, sans Python)
-
-1. Sur la page GitHub du projet, ouvre **Releases** (colonne de droite) et télécharge
-   `IngenieurCourseIA-windows.zip`. S'il n'y a pas encore de version publiée : onglet **Actions** >
-   dernier « Fabriquer l'exe Windows » réussi (coche verte) > en bas, **Artifacts** > `IngenieurCourseIA-windows`.
-2. Clic droit sur le zip > **Extraire tout**, par exemple dans `Documents`.
-3. Ouvre le dossier et double-clique sur **`IngenieurCourseIA.exe`**.
-   Windows peut afficher « Windows a protégé votre ordinateur » (l'application n'est pas signée) :
-   clique sur **Informations complémentaires** puis **Exécuter quand même**.
+---
 
 ## Utilisation : suis les pastilles
 
@@ -103,3 +79,30 @@ voir `telemetrie/LICENCE_pyLMUSharedMemory.txt`).
 - Alertes automatiques : l'ingénieur parle de lui-même (carburant bas, drapeau jaune, pluie).
 - Lier une touche du clavier en plus du volant.
 - Choix du jeu (autres simulateurs) pour une version grand public.
+
+## Comment ça marche (détails)
+
+```
+Bouton volant ─► Micro ─► Reconnaissance vocale ─► Claude + télémétrie LMU ─► Voix ─► Casque
+ (pygame-ce) (sounddevice)  (faster-whisper, PC)     (API, PAYANT)            (edge-tts)
+```
+
+| Élément | Outil | Prix |
+|---|---|---|
+| Bouton du volant (push-to-talk) | pygame-ce | gratuit |
+| Télémétrie LMU | mémoire partagée du jeu `LMU_Data` | gratuit |
+| Reconnaissance vocale | faster-whisper, sur ton PC (processeur, pas besoin de carte graphique) | gratuit |
+| Voix de l'ingénieur | edge-tts (voix Microsoft en ligne), voix Windows hors ligne en secours | gratuit |
+| **Cerveau** | **API Claude, Claude Haiku 5.5 par défaut** | **payant à l'usage** |
+
+### Ce que coûte le cerveau, et pourquoi pas ton abonnement Claude
+
+Anthropic interdit d'utiliser un abonnement Claude (Pro, Max) dans une autre application :
+il ne marche que sur claude.ai et dans Claude Code. Une application comme celle-ci passe donc
+par l'**API Claude**, payée à part avec un crédit prépayé.
+
+Avec Claude Haiku 5.5 (0,10 $ par million de jetons envoyés, 0,50 $ par million reçus, tarif de
+décembre 2026), une question coûte **environ 0,03 à 0,05 centime**, soit à peu près **0,50 $ pour
+1 000 questions**. 5 $ de crédit suffisent pour des semaines. L'application affiche ce que tu as dépensé.
+Rien n'est facturé si tu n'appuies pas sur le bouton, ni quand tu n'es pas en piste.
+
