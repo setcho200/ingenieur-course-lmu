@@ -205,8 +205,10 @@ class IngenieurClaudeCode:
 
     abonnement = True
 
-    def __init__(self, modele="claude-haiku-5-5", effort="low", consignes=None):
+    def __init__(self, modele="claude-haiku-5-5", effort="low", consignes=None, prenom="", cfg=None):
         self.consignes = consignes or CONSIGNES
+        self.prenom = prenom
+        self.cfg = cfg
         self.exe = trouver_claude()
         if not self.exe:
             raise ErreurClaudeCode("Claude Code n'est pas installé.")
@@ -271,7 +273,7 @@ class IngenieurClaudeCode:
         rappel = self.echanges if proc.questions == 0 else []
         debut = time.monotonic()
         self.premier_mot_s = None
-        proc.envoyer(construire_message(question, telemetrie, rappel))
+        proc.envoyer(construire_message(question, telemetrie, rappel, self.prenom, self.cfg))
         morceaux, texte_final = [], ""
         try:
             for ev in proc.evenements(DELAI_REPONSE_S):
