@@ -133,11 +133,11 @@ def connecter_claude_code():
 class _Processus:
     """Un Claude Code ouvert en arrière-plan, qui attend les questions."""
 
-    def __init__(self, exe, modele, effort, options_completes=True):
+    def __init__(self, exe, modele, effort, options_completes=True, texte_consignes=CONSIGNES):
         dossier = config.dossier() / "claude"
         dossier.mkdir(parents=True, exist_ok=True)  # dossier à part : aucun projet ni réglage de dossier chargé
         consignes = dossier / "consignes.txt"      # dans un fichier : plus sûr qu'un long texte en argument
-        consignes.write_text(CONSIGNES, encoding="utf-8")
+        consignes.write_text(texte_consignes, encoding="utf-8")
         args = [exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json",
                 "--verbose", "--include-partial-messages", "--model", modele,
                 "--system-prompt-file", str(consignes), "--tools", "", "--strict-mcp-config",
@@ -205,7 +205,8 @@ class IngenieurClaudeCode:
 
     abonnement = True
 
-    def __init__(self, modele="claude-haiku-5-5", effort="low"):
+    def __init__(self, modele="claude-haiku-5-5", effort="low", consignes=None):
+        self.consignes = consignes or CONSIGNES
         self.exe = trouver_claude()
         if not self.exe:
             raise ErreurClaudeCode("Claude Code n'est pas installé.")
@@ -223,12 +224,12 @@ class IngenieurClaudeCode:
 
     # ------------------------------------------------------------------ processus
     def _nouveau(self):
-        p = _Processus(self.exe, self.alias, self.effort, self.options_completes)
+        p = _Processus(self.exe, self.alias, self.effort, self.options_completes, self.consignes)
         time.sleep(0.3)
         if not p.vivant() and self.options_completes and "unknown option" in p.message_arret().lower():
             # Claude Code trop ancien pour certaines options : on réessaie sans elles.
             self.options_completes = False
-            p = _Processus(self.exe, self.alias, self.effort, False)
+            p = _Processus(self.exe, self.alias, self.effort, False, self.consignes)
         return p
 
     def prechauffer(self):

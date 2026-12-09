@@ -22,6 +22,10 @@ Tout le reste (reconnaissance vocale, voix) est gratuit.
 
 ## Utilisation : suis les pastilles
 
+L'application a deux onglets : **Préparer la session** (les vérifications, faites à chaque ouverture)
+et **Mes réglages** (prénom, longueur et ton des réponses, unités, voix, effet radio, volume, mode du
+bouton, lancement automatique de la radio, thème clair ou sombre, taille de l'affichage).
+
 L'application vérifie tout et met une pastille de couleur à chaque étape
 (vert = OK, orange = presque, rouge = problème, gris = pas vérifié).
 

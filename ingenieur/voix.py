@@ -191,7 +191,7 @@ async def synthese_edge(texte, voix, vitesse):
 
 class Voix:
     def __init__(self, moteur="auto", voix_edge="fr-FR-HenriNeural", vitesse="+10%", sortie="",
-                 voix_piper="fr_FR-siwis-medium", voix_super="M1", effet_radio=0, son_radio="f1"):
+                 voix_piper="fr_FR-siwis-medium", voix_super="M1", effet_radio=0, son_radio="f1", volume=100):
         self.moteur = moteur
         self.voix_edge = voix_edge
         self.voix_piper = voix_piper
@@ -199,6 +199,7 @@ class Voix:
         self.vitesse = vitesse
         self.effet_radio = float(effet_radio or 0)
         self.son_radio = son_radio
+        self.volume = max(0.2, min(2.0, float(volume or 100) / 100))
         self.echecs_edge = 0
         self.edge_en_pause_jusqua = 0.0
         self.dernier_moteur = ""
@@ -218,7 +219,7 @@ class Voix:
         """Crée la voix à partir de la section [voix] des réglages."""
         return cls(v.get("moteur", "auto"), v.get("voix_edge", "fr-FR-HenriNeural"), v.get("vitesse", "+10%"),
                    v.get("sortie", ""), v.get("voix_piper", "fr_FR-siwis-medium"), v.get("voix_super", "M1"),
-                   v.get("effet_radio", "0"), v.get("son_radio", "f1"))
+                   v.get("effet_radio", "0"), v.get("son_radio", "f1"), v.get("volume", "100"))
 
     def moteurs(self):
         """Ordre des voix à essayer, de la meilleure à la plus sûre."""
@@ -331,7 +332,7 @@ class Voix:
             m = float(np.max(np.abs(x)))
             if m > 1e-6:
                 x = x * (0.9 / m)
-        donnees = (np.clip(x, -1, 1) * 32767).astype(np.int16)
+        donnees = (np.clip(x * self.volume, -1, 1) * 32767).astype(np.int16)
         with _verrou_son:
             return pygame.sndarray.make_sound(np.repeat(donnees[:, None], self.canaux, axis=1).copy())
 
@@ -366,7 +367,7 @@ class Voix:
                 x = radio_fx.bip(self.frequence, aigu)
             else:
                 x = radio_fx.son_ouverture(self.frequence) if aigu else radio_fx.son_fermeture(self.frequence)
-            donnees = (np.clip(x, -1, 1) * 32767).astype(np.int16)
+            donnees = (np.clip(x * self.volume, -1, 1) * 32767).astype(np.int16)
             with _verrou_son:
                 self._bruits[cle] = pygame.sndarray.make_sound(np.repeat(donnees[:, None], self.canaux, axis=1).copy())
         son = self._bruits[cle]

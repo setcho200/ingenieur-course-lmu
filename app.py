@@ -33,8 +33,54 @@ import customtkinter as ctk  # noqa: E402
 from ingenieur import diagnostic  # noqa: E402
 
 VERSION = "0.5.0"
-COULEURS = {"vert": "#2ecc71", "orange": "#f39c12", "rouge": "#e74c3c", "gris": "#7f8c8d", "bleu": "#5dade2"}
-SECONDAIRE = {"fg_color": "gray30", "hover_color": "gray38"}
+COULEURS = {"vert": "#27ae60", "orange": "#e67e22", "rouge": "#e74c3c", "gris": "#95a5a6", "bleu": "#2e86de"}
+
+# Palette « stand d'endurance » : (couleur en thème clair, couleur en thème sombre).
+FOND = ("#e9edf2", "#111418")
+PANNEAU = ("#ffffff", "#1b2027")
+PANNEAU_2 = ("#f3f5f8", "#232a33")
+BORDURE = ("#d9dfe7", "#2d3540")
+TEXTE = ("#16202b", "#e9eef4")
+TEXTE_2 = ("#5d6b7a", "#93a0ae")
+ACCENT = ("#d42a20", "#e2382d")        # rouge course
+ACCENT_SURVOL = ("#b0221a", "#c22f25")
+NAV_ACTIF = ("#16202b", "#2d3540")
+SECONDAIRE = {"fg_color": ("#e3e8ee", "#2b333d"), "hover_color": ("#d3dae3", "#36404c"), "text_color": TEXTE}
+THEMES = {"Clair": "light", "Sombre": "dark"}
+TAILLES = {"Normal": 1.0, "Grand": 1.12, "Compact": 0.92}
+STYLES = {"Très court": "court", "Normal (conseillé)": "normal", "Détaillé": "detaille"}
+TONS = {"Calme et précis (conseillé)": "calme", "Motivant": "motivant", "Direct, sans fioritures": "direct"}
+PRESSIONS = {"kPa": "kPa", "psi": "psi", "bar": "bar"}
+MODES_BOUTON = {"Maintenir pour parler": "maintenir", "Appuyer pour parler, rappuyer pour envoyer": "bascule"}
+VOLUMES = ["60 %", "80 %", "100 %", "120 %", "150 %"]
+
+
+def appliquer_theme():
+    """Couleurs et police de toute l'application (thème clair ou sombre)."""
+    t = ctk.ThemeManager.theme
+    if sys.platform == "win32":
+        t["CTkFont"]["family"] = "Segoe UI"
+    t["CTk"]["fg_color"] = list(FOND)
+    t["CTkToplevel"]["fg_color"] = list(FOND)
+    t["CTkFrame"]["fg_color"] = list(PANNEAU)
+    t["CTkFrame"]["top_fg_color"] = list(PANNEAU_2)
+    t["CTkFrame"]["border_color"] = list(BORDURE)
+    t["CTkLabel"]["text_color"] = list(TEXTE)
+    t["CTkButton"].update(fg_color=list(ACCENT), hover_color=list(ACCENT_SURVOL), text_color=["#ffffff", "#ffffff"],
+                          corner_radius=8)
+    t["CTkOptionMenu"].update(fg_color=list(PANNEAU_2), button_color=list(BORDURE), button_hover_color=list(ACCENT),
+                              text_color=list(TEXTE), corner_radius=8)
+    t["CTkSegmentedButton"].update(fg_color=list(BORDURE), selected_color=list(ACCENT),
+                                   selected_hover_color=list(ACCENT_SURVOL), unselected_color=list(PANNEAU_2),
+                                   unselected_hover_color=list(BORDURE), text_color=list(TEXTE))
+    t["CTkSlider"].update(button_color=list(ACCENT), button_hover_color=list(ACCENT_SURVOL),
+                          progress_color=list(ACCENT), fg_color=list(BORDURE))
+    t["CTkProgressBar"].update(progress_color=list(ACCENT), fg_color=list(BORDURE))
+    t["CTkSwitch"].update(progress_color=list(ACCENT), fg_color=list(BORDURE))
+    t["CTkEntry"].update(fg_color=list(PANNEAU_2), border_color=list(BORDURE), text_color=list(TEXTE))
+    t["CTkTextbox"].update(fg_color=list(PANNEAU_2), text_color=list(TEXTE), border_color=list(BORDURE))
+    t["CTkScrollableFrame"]["label_fg_color"] = list(PANNEAU_2)
+    t["CTkScrollbar"].update(button_color=list(BORDURE), button_hover_color=list(TEXTE_2))
 MODELES_CLAUDE = {
     "Haiku 5.5 (le plus rapide, conseillé)": "claude-haiku-5-5",
     "Sonnet 5.5 (plus lent en course)": "claude-sonnet-5-5",
@@ -109,7 +155,7 @@ class Carte(ctk.CTkFrame):
     """Un bloc de l'écran : pastille de couleur, titre, état, aide et lignes de boutons."""
 
     def __init__(self, parent, titre, aide="", quand_change=None):
-        super().__init__(parent, corner_radius=12)
+        super().__init__(parent, corner_radius=12, fg_color=PANNEAU, border_width=1, border_color=BORDURE)
         self.couleur = "gris"
         self.quand_change = quand_change
         self.grid_columnconfigure(1, weight=1)
@@ -120,7 +166,7 @@ class Carte(ctk.CTkFrame):
         self.etat = ctk.CTkLabel(self, text="Pas encore vérifié", anchor="w", justify="left", wraplength=560)
         self.etat.grid(row=1, column=1, sticky="w", padx=4)
         self.aide_label = ctk.CTkLabel(self, text=aide, anchor="w", justify="left", wraplength=560,
-                                       text_color="gray60", font=ctk.CTkFont(size=12))
+                                       text_color=TEXTE_2, font=ctk.CTkFont(size=12))
         if aide:
             self.aide_label.grid(row=2, column=1, sticky="w", padx=4)
         self.lignes = ctk.CTkFrame(self, fg_color="transparent")
@@ -174,14 +220,14 @@ class Carte(ctk.CTkFrame):
 
 class Application(ctk.CTk):
     def __init__(self):
-        super().__init__()
-        ctk.set_appearance_mode("dark")
-        if sys.platform == "win32":
-            ctk.ThemeManager.theme["CTkFont"]["family"] = "Segoe UI"
-        self.title(f"Ingénieur de course IA  (V{VERSION})")
-        self.geometry("1240x820")
-        self.minsize(1040, 680)
         self.cfg = config.charger()
+        appliquer_theme()
+        ctk.set_appearance_mode(self.cfg.get("interface", "theme", fallback="light"))
+        ctk.set_widget_scaling(float(self.cfg.get("interface", "taille", fallback="1.0")))
+        super().__init__()
+        self.title(f"Ingénieur de course IA  (V{VERSION})")
+        self.geometry("1320x860")
+        self.minsize(1100, 700)
         self.file_ui = queue.Queue()
         self.radio = None
         self.occupe = set()  # tâches en cours, pour éviter de lancer deux fois la même
@@ -192,25 +238,32 @@ class Application(ctk.CTk):
         self.manettes = surveillance()
         self.diag_lmu = diagnostic.DiagnosticLMU()
 
-        self.grid_columnconfigure(0, weight=3, uniform="colonnes")
-        self.grid_columnconfigure(1, weight=2, uniform="colonnes")
+        self.grid_columnconfigure(0, weight=0)
+        self.grid_columnconfigure(1, weight=3, uniform="colonnes")
+        self.grid_columnconfigure(2, weight=2, uniform="colonnes")
         self.grid_rowconfigure(1, weight=1)
         self.creer_entete()
-        gauche = ctk.CTkScrollableFrame(self, label_text="Réglages et vérifications",
-                                        label_font=ctk.CTkFont(size=13, weight="bold"))
-        gauche.grid(row=1, column=0, sticky="nsew", padx=(14, 7), pady=(0, 14))
-        gauche.grid_columnconfigure(0, weight=1)
-        droite = ctk.CTkFrame(self, corner_radius=12)
-        droite.grid(row=1, column=1, sticky="nsew", padx=(7, 14), pady=(0, 14))
+        self.creer_navigation()
+        self.pages = {}
+        session = self.creer_page("session", "Préparation de ta session",
+                                  "On vérifie que tout est branché avant de rouler. Chaque étape passe au vert "
+                                  "quand elle est prête ; sinon, le bouton à côté t'aide à la régler.")
+        reglages = self.creer_page("reglages", "Mes réglages",
+                                   "Ta façon de rouler avec l'ingénieur : sa personnalité, sa voix, la radio et "
+                                   "l'apparence de l'application. Tout est enregistré tout de suite.")
+        droite = ctk.CTkFrame(self, corner_radius=14, fg_color=PANNEAU, border_width=1, border_color=BORDURE)
+        droite.grid(row=1, column=2, sticky="nsew", padx=(7, 14), pady=(0, 14))
 
         self.cartes = {}
-        self.creer_claude(gauche)
-        self.creer_lmu(gauche)
-        self.creer_ecoute(gauche)
-        self.creer_micro(gauche)
-        self.creer_voix(gauche)
-        self.creer_volant(gauche)
+        self.creer_claude(session)
+        self.creer_lmu(session)
+        self.creer_ecoute(session)
+        self.creer_micro(session)
+        self.creer_voix(session)
+        self.creer_volant(session)
+        self.creer_reglages(reglages)
         self.creer_radio(droite)
+        self.afficher_page("session")
         self.maj_resume()
 
         self.bind("<KeyPress-space>", self._espace_appuye)
@@ -285,26 +338,78 @@ class Application(ctk.CTk):
 
     # ================================================================== en-tête : prêt à rouler ?
     def creer_entete(self):
-        e = ctk.CTkFrame(self, corner_radius=12)
-        e.grid(row=0, column=0, columnspan=2, sticky="we", padx=14, pady=14)
-        e.grid_columnconfigure(1, weight=1)
+        e = ctk.CTkFrame(self, corner_radius=14, fg_color=PANNEAU, border_width=1, border_color=BORDURE)
+        e.grid(row=0, column=0, columnspan=3, sticky="we", padx=14, pady=14)
+        e.grid_columnconfigure(2, weight=1)
+        # Bandeau aux couleurs d'une livrée d'endurance (rouge, puis deux filets).
+        bandes = ctk.CTkFrame(e, fg_color="transparent")
+        bandes.grid(row=0, column=0, rowspan=2, padx=(16, 12), pady=12, sticky="ns")
+        for largeur, couleur in ((8, ACCENT), (4, TEXTE), (2, TEXTE_2)):
+            ctk.CTkFrame(bandes, width=largeur, height=46, corner_radius=2, fg_color=couleur).pack(side="left", padx=2)
         titre = ctk.CTkFrame(e, fg_color="transparent")
-        titre.grid(row=0, column=0, rowspan=2, padx=16, pady=10, sticky="w")
-        ctk.CTkLabel(titre, text="Ingénieur de course IA", font=ctk.CTkFont(size=22, weight="bold")).pack(anchor="w")
-        ctk.CTkLabel(titre, text=f"Le Mans Ultimate  ·  version {VERSION}", text_color="gray60",
+        titre.grid(row=0, column=1, rowspan=2, pady=10, sticky="w")
+        ctk.CTkLabel(titre, text="INGÉNIEUR DE COURSE IA", font=ctk.CTkFont(size=22, weight="bold")).pack(anchor="w")
+        ctk.CTkLabel(titre, text=f"Radio d'équipe pour Le Mans Ultimate  ·  version {VERSION}", text_color=TEXTE_2,
                      font=ctk.CTkFont(size=12)).pack(anchor="w")
         self.resume = ctk.CTkLabel(e, text="", font=ctk.CTkFont(size=15, weight="bold"), anchor="e")
-        self.resume.grid(row=0, column=1, sticky="e", padx=16, pady=(12, 2))
+        self.resume.grid(row=0, column=2, sticky="e", padx=16, pady=(12, 2))
         self.puces_zone = ctk.CTkFrame(e, fg_color="transparent")
-        self.puces_zone.grid(row=1, column=1, sticky="e", padx=16, pady=(0, 12))
+        self.puces_zone.grid(row=1, column=2, sticky="e", padx=16, pady=(0, 12))
         self.puces = {}
+        self.interrupteur_theme = ctk.CTkSwitch(e, text="Thème sombre", command=self.basculer_theme,
+                                                text_color=TEXTE_2)
+        if ctk.get_appearance_mode() == "Dark":
+            self.interrupteur_theme.select()
+        self.interrupteur_theme.grid(row=0, column=3, rowspan=2, padx=(4, 18))
+
+    def basculer_theme(self):
+        theme = "dark" if self.interrupteur_theme.get() else "light"
+        ctk.set_appearance_mode(theme)
+        self.modifier("interface", "theme", theme)
+        if hasattr(self, "choix_theme"):
+            self.choix_theme.set(inverse(THEMES, theme, "Clair"))
+
+    # ================================================================== navigation et pages
+    def creer_navigation(self):
+        nav = ctk.CTkFrame(self, corner_radius=14, fg_color=PANNEAU, border_width=1, border_color=BORDURE, width=190)
+        nav.grid(row=1, column=0, sticky="nsw", padx=(14, 7), pady=(0, 14))
+        nav.grid_propagate(False)
+        self.boutons_nav = {}
+        for cle, numero, texte in (("session", "1", "Préparer\nla session"), ("reglages", "2", "Mes\nréglages")):
+            b = ctk.CTkButton(nav, text=f"  {numero}   {texte}", anchor="w", height=64, corner_radius=10,
+                              font=ctk.CTkFont(size=15, weight="bold"), command=lambda c=cle: self.afficher_page(c))
+            b.pack(fill="x", padx=10, pady=(12 if cle == "session" else 4, 4))
+            self.boutons_nav[cle] = b
+        ctk.CTkLabel(nav, text="Le bouton du volant\nouvre la radio,\nmême en jeu.", text_color=TEXTE_2,
+                     font=ctk.CTkFont(size=12), justify="left").pack(side="bottom", anchor="w", padx=16, pady=16)
+
+    def creer_page(self, cle, titre, sous_titre):
+        page = ctk.CTkScrollableFrame(self, corner_radius=14, fg_color=FOND)
+        page.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(page, text=titre, font=ctk.CTkFont(size=24, weight="bold"), anchor="w").grid(
+            sticky="w", padx=6, pady=(4, 0))
+        ctk.CTkLabel(page, text=sous_titre, text_color=TEXTE_2, anchor="w", justify="left", wraplength=640).grid(
+            sticky="w", padx=6, pady=(0, 8))
+        self.pages[cle] = page
+        return page
+
+    def afficher_page(self, cle):
+        for nom, page in self.pages.items():
+            if nom == cle:
+                page.grid(row=1, column=1, sticky="nsew", padx=7, pady=(0, 14))
+            else:
+                page.grid_forget()
+        for nom, b in self.boutons_nav.items():
+            actif = nom == cle
+            b.configure(fg_color=ACCENT if actif else "transparent", hover_color=ACCENT_SURVOL if actif else BORDURE,
+                        text_color="#ffffff" if actif else TEXTE)
 
     def ajouter_puce(self, cle, nom):
         f = ctk.CTkFrame(self.puces_zone, fg_color="transparent")
         f.pack(side="left", padx=(10, 0))
         p = Pastille(f, 10)
         p.pack(side="left", padx=(0, 4))
-        ctk.CTkLabel(f, text=nom, font=ctk.CTkFont(size=12), text_color="gray75").pack(side="left")
+        ctk.CTkLabel(f, text=nom, font=ctk.CTkFont(size=12), text_color=TEXTE_2).pack(side="left")
         self.puces[cle] = p
 
     def maj_resume(self):
@@ -322,9 +427,13 @@ class Application(ctk.CTk):
         if a_regler:
             self.resume.configure(text=f"À régler : {', '.join(a_regler)}", text_color=COULEURS["orange"])
         elif en_cours:
-            self.resume.configure(text="Vérification en cours...", text_color="gray70")
+            self.resume.configure(text="Vérification en cours...", text_color=TEXTE_2)
         else:
             self.resume.configure(text="Tout est prêt : lance la radio !", text_color=COULEURS["vert"])
+            if (self.cfg.get("radio", "auto", fallback="non") == "oui" and not getattr(self, "_auto_lance", False)
+                    and not self.radio and hasattr(self, "bouton_radio")):
+                self._auto_lance = True  # une seule fois par ouverture de l'application
+                self.after(500, self.basculer_radio)
 
     # ================================================================== 1. Claude
     def creer_claude(self, parent):
@@ -333,9 +442,6 @@ class Application(ctk.CTk):
         self.choix_mode = ctk.CTkSegmentedButton(c.zone, values=list(MODES_CERVEAU), command=self.changer_mode)
         self.choix_mode.set(inverse(MODES_CERVEAU, mode, list(MODES_CERVEAU)[0]))
         self.choix_mode.pack(side="left", padx=(0, 6))
-        self.choix_modele = c.menu(
-            list(MODELES_CLAUDE), lambda v: (self.modifier("cerveau", "modele", MODELES_CLAUDE[v]), self.verifier_claude()),
-            largeur=220, valeur=inverse(MODELES_CLAUDE, self.cfg["cerveau"]["modele"], list(MODELES_CLAUDE)[0]))
 
         self.lignes_mode = {"abonnement": c.ligne(), "api": c.ligne()}
         l = self.lignes_mode["abonnement"]
@@ -483,11 +589,6 @@ class Application(ctk.CTk):
         self.choix_source.pack(side="left", padx=(0, 6))
         c.bouton("Comment activer ?", lambda: self.fenetre_texte("Activer la télémétrie LMU", diagnostic.AIDE_LMU))
         c.bouton("Lancer LMU", lambda: webbrowser.open(f"steam://rungameid/{diagnostic.ID_STEAM_LMU}"), secondaire=True)
-        ligne = c.ligne()
-        c.menu(list(ANNONCES), lambda v: self.modifier("annonces", "niveau", ANNONCES[v]), ligne=ligne, largeur=240,
-               valeur=inverse(ANNONCES, self.cfg.get("annonces", "niveau", fallback="importantes"), list(ANNONCES)[0]))
-        ctk.CTkLabel(ligne, text="l'ingénieur parle tout seul (carburant, drapeaux, dégâts...)",
-                     text_color="gray60").pack(side="left")
 
     def changer_source(self, valeur):
         self.modifier("telemetrie", "source", "lmu" if valeur == "LMU en direct" else "simulation")
@@ -635,47 +736,168 @@ class Application(ctk.CTk):
 
     # ================================================================== 5. voix
     def creer_voix(self, parent):
-        c = self.carte_voix = self.carte("voix", parent, "5. Voix de l'ingénieur (gratuite)",
-                                         "Auto : voix Microsoft en ligne (Rémy et Vivienne sont les plus naturelles). "
-                                         "Sans Internet : Supertonic ou Piper hors ligne si tu les as téléchargées, "
-                                         "sinon la voix Windows (robotique).")
-        from ingenieur.voix import VOIX_FR, VOIX_PIPER, VOIX_SUPERTONIC
-        v = self.cfg["voix"]
+        c = self.carte_voix = self.carte("voix", parent, "5. Sortie audio et voix",
+                                         "Choisis ton casque puis clique sur « Tester ». Le choix de la voix, l'effet "
+                                         "radio et le volume sont dans « Mes réglages ».")
         self.choix_sortie = c.menu([PAR_DEFAUT], lambda x: self.modifier("voix", "sortie", "" if x == PAR_DEFAUT else x),
                                    largeur=300)
         self.bouton_test_voix = c.bouton("Tester", self.tester_voix, width=80)
-        l2 = c.ligne()
-        self.choix_moteur = c.menu(list(MOTEURS_VOIX), lambda x: (self.modifier("voix", "moteur", MOTEURS_VOIX[x]),
-                                                                  self.verifier_voix()),
-                                   ligne=l2, largeur=190, valeur=inverse(MOTEURS_VOIX, v["moteur"], "Auto (conseillé)"))
-        self.choix_voix = c.menu(list(VOIX_FR), lambda x: self.modifier("voix", "voix_edge", VOIX_FR[x]), ligne=l2,
-                                 largeur=250, valeur=inverse(VOIX_FR, v["voix_edge"], list(VOIX_FR)[0]))
-        ctk.CTkLabel(l2, text="vitesse", text_color="gray60").pack(side="left", padx=(6, 4))
-        self.choix_vitesse = c.menu(VITESSES, lambda x: self.modifier("voix", "vitesse", x), ligne=l2, largeur=80,
-                                    valeur=v["vitesse"])
-        l3 = c.ligne()
-        ctk.CTkLabel(l3, text="Hors ligne :", text_color="gray60", width=80, anchor="w").pack(side="left")
-        self.choix_super = c.menu(list(VOIX_SUPERTONIC), lambda x: self.modifier("voix", "voix_super", VOIX_SUPERTONIC[x]),
-                                  ligne=l3, largeur=110, valeur=inverse(VOIX_SUPERTONIC, v["voix_super"], "Homme 1"))
-        self.bouton_super = c.bouton("Supertonic, naturelle (400 Mo)", self.telecharger_super, ligne=l3, secondaire=True)
-        self.choix_piper = c.menu(list(VOIX_PIPER), lambda x: (self.modifier("voix", "voix_piper", VOIX_PIPER[x]),
-                                                               self.verifier_voix()),
-                                  ligne=l3, largeur=120, valeur=inverse(VOIX_PIPER, v["voix_piper"], list(VOIX_PIPER)[0]))
-        self.bouton_piper = c.bouton("Piper (60 Mo)", self.telecharger_piper, ligne=l3, secondaire=True)
-        l4 = c.ligne()
-        ctk.CTkLabel(l4, text="Effet radio :", text_color="gray60", width=80, anchor="w").pack(side="left")
-        self.curseur_effet = ctk.CTkSlider(l4, from_=0, to=100, number_of_steps=20, width=200,
+        c.bouton("Choisir la voix", lambda: self.afficher_page("reglages"), secondaire=True)
+
+    # ================================================================== page « Mes réglages »
+    def section(self, parent, titre, aide=""):
+        f = ctk.CTkFrame(parent, corner_radius=12, fg_color=PANNEAU, border_width=1, border_color=BORDURE)
+        f.grid(sticky="we", pady=6, padx=4)
+        f.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(f, text=titre, font=ctk.CTkFont(size=17, weight="bold"), anchor="w").grid(
+            row=0, column=0, columnspan=2, sticky="w", padx=16, pady=(12, 0 if aide else 6))
+        if aide:
+            ctk.CTkLabel(f, text=aide, text_color=TEXTE_2, font=ctk.CTkFont(size=12), anchor="w", justify="left",
+                         wraplength=600).grid(row=1, column=0, columnspan=2, sticky="w", padx=16, pady=(0, 6))
+        f._rang = 2
+        return f
+
+    def reglage(self, section, libelle, aide=""):
+        """Une ligne « libellé : contrôles » dans une section ; renvoie le cadre où poser les contrôles."""
+        r = section._rang
+        ctk.CTkLabel(section, text=libelle, anchor="w", width=190, font=ctk.CTkFont(weight="bold")).grid(
+            row=r, column=0, sticky="nw", padx=(16, 8), pady=(8, 0))
+        zone = ctk.CTkFrame(section, fg_color="transparent")
+        zone.grid(row=r, column=1, sticky="we", padx=(0, 16), pady=(4, 0))
+        if aide:
+            ctk.CTkLabel(section, text=aide, text_color=TEXTE_2, font=ctk.CTkFont(size=11), anchor="w",
+                         justify="left", wraplength=380).grid(row=r + 1, column=1, sticky="w", padx=(0, 16))
+        section._rang = r + 2
+        ctk.CTkFrame(section, height=8, fg_color="transparent").grid(row=section._rang, column=0)
+        section._rang += 1
+        return zone
+
+    def menu_reglage(self, zone, choix, section_cfg, cle, defaut, largeur=260, apres=None):
+        def changer(libelle):
+            self.modifier(section_cfg, cle, choix[libelle])
+            if apres:
+                apres()
+        m = ctk.CTkOptionMenu(zone, values=list(choix), command=changer, width=largeur, height=30,
+                              dynamic_resizing=False)
+        m.set(inverse(choix, self.cfg.get(section_cfg, cle, fallback=defaut), list(choix)[0]))
+        m.pack(side="left", padx=(0, 6))
+        return m
+
+    def creer_reglages(self, page):
+        from ingenieur.voix import VOIX_FR, VOIX_PIPER, VOIX_SUPERTONIC
+        v = self.cfg["voix"]
+
+        # ---------------------------------------------------------- ingénieur
+        s = self.section(page, "Ton ingénieur", "Sa personnalité et sa façon de te parler. Les changements "
+                                                "s'appliquent à la prochaine radio.")
+        z = self.reglage(s, "Ton prénom", "Il t'appellera par ton prénom de temps en temps (laisser vide sinon).")
+        self.champ_prenom = ctk.CTkEntry(z, width=260, placeholder_text="ex : Tancrède")
+        self.champ_prenom.insert(0, self.cfg.get("ingenieur", "prenom", fallback=""))
+        self.champ_prenom.pack(side="left")
+        for evenement in ("<FocusOut>", "<Return>"):
+            self.champ_prenom.bind(evenement, lambda e: self.modifier("ingenieur", "prenom",
+                                                                       self.champ_prenom.get().strip()))
+        z = self.reglage(s, "Longueur des réponses")
+        self.menu_reglage(z, STYLES, "ingenieur", "style", "normal")
+        z = self.reglage(s, "Ton")
+        self.menu_reglage(z, TONS, "ingenieur", "ton", "calme")
+        z = self.reglage(s, "Annonces spontanées", "Il parle de lui-même : carburant bas, drapeaux, dégâts, "
+                                                   "rivaux qui reviennent...")
+        self.menu_reglage(z, ANNONCES, "annonces", "niveau", "importantes")
+        z = self.reglage(s, "Pressions des pneus en")
+        self.menu_reglage(z, PRESSIONS, "ingenieur", "pression", "kPa", largeur=110)
+        z = self.reglage(s, "Modèle Claude", "Haiku répond le plus vite : idéal en course.")
+        self.choix_modele = self.menu_reglage(z, MODELES_CLAUDE, "cerveau", "modele", "claude-haiku-5-5", largeur=300,
+                                              apres=self.verifier_claude)
+
+        # ---------------------------------------------------------- voix
+        s = self.section(page, "Voix de l'ingénieur", "Toutes gratuites. Les plus naturelles : Rémy et Vivienne "
+                                                      "(en ligne), Supertonic (hors ligne).")
+        z = self.reglage(s, "Voix utilisée", "Auto : Microsoft en ligne, puis Supertonic, Piper, et Windows "
+                                             "(robotique) en tout dernier secours.")
+        self.choix_moteur = self.menu_reglage(z, MOTEURS_VOIX, "voix", "moteur", "auto", largeur=220,
+                                              apres=self.verifier_voix)
+        z = self.reglage(s, "Voix Microsoft")
+        self.choix_voix = self.menu_reglage(z, VOIX_FR, "voix", "voix_edge", "fr-FR-RemyMultilingualNeural", largeur=300)
+        z = self.reglage(s, "Hors ligne : Supertonic", "Sans Internet. 400 Mo, la plus naturelle des voix hors ligne.")
+        self.choix_super = self.menu_reglage(z, VOIX_SUPERTONIC, "voix", "voix_super", "M1", largeur=110)
+        self.bouton_super = ctk.CTkButton(z, text="Télécharger Supertonic", command=self.telecharger_super, height=30,
+                                          width=60, **SECONDAIRE)
+        self.bouton_super.pack(side="left")
+        z = self.reglage(s, "Hors ligne : Piper", "60 Mo, plus légère mais moins naturelle.")
+        self.choix_piper = self.menu_reglage(z, VOIX_PIPER, "voix", "voix_piper", "fr_FR-siwis-medium", largeur=130,
+                                             apres=self.verifier_voix)
+        self.bouton_piper = ctk.CTkButton(z, text="Piper", command=self.telecharger_piper, height=30, width=60,
+                                          **SECONDAIRE)
+        self.bouton_piper.pack(side="left")
+        z = self.reglage(s, "Vitesse et volume")
+        self.choix_vitesse = ctk.CTkOptionMenu(z, values=VITESSES, width=90, height=30,
+                                               command=lambda x: self.modifier("voix", "vitesse", x))
+        self.choix_vitesse.set(v["vitesse"])
+        self.choix_vitesse.pack(side="left", padx=(0, 12))
+        ctk.CTkLabel(z, text="volume", text_color=TEXTE_2).pack(side="left", padx=(0, 4))
+        self.choix_volume = ctk.CTkOptionMenu(z, values=VOLUMES, width=90, height=30,
+                                              command=lambda x: self.modifier("voix", "volume", x.split()[0]))
+        self.choix_volume.set(f"{v['volume']} %" if f"{v['volume']} %" in VOLUMES else "100 %")
+        self.choix_volume.pack(side="left")
+        z = self.reglage(s, "Effet radio", "0 % : voix propre. 100 % : vraie radio de stand (bande étroite, "
+                                           "saturation, souffle).")
+        self.curseur_effet = ctk.CTkSlider(z, from_=0, to=100, number_of_steps=20, width=240,
                                            command=self.changer_effet)
         self.curseur_effet.set(float(v["effet_radio"]))
-        self.curseur_effet.pack(side="left", padx=(0, 6))
-        self.texte_effet = ctk.CTkLabel(l4, text="", width=120, anchor="w")
-        self.texte_effet.pack(side="left", padx=(0, 10))
+        self.curseur_effet.pack(side="left", padx=(0, 8))
+        self.texte_effet = ctk.CTkLabel(z, text="", width=150, anchor="w")
+        self.texte_effet.pack(side="left")
         self.changer_effet(float(v["effet_radio"]), enregistrer=False)
-        ctk.CTkLabel(l4, text="bruit du micro :", text_color="gray60").pack(side="left", padx=(0, 4))
-        self.choix_son_radio = ctk.CTkSegmentedButton(l4, values=list(SONS_RADIO),
+        z = self.reglage(s, "Bruit d'ouverture du micro", "« Radio F1 » : clic et grésillement quand tu appuies "
+                                                          "et quand tu relâches.")
+        self.choix_son_radio = ctk.CTkSegmentedButton(z, values=list(SONS_RADIO),
                                                       command=lambda x: self.modifier("voix", "son_radio", SONS_RADIO[x]))
         self.choix_son_radio.set(inverse(SONS_RADIO, v["son_radio"], "Radio F1"))
-        self.choix_son_radio.pack(side="left")
+        self.choix_son_radio.pack(side="left", padx=(0, 12))
+        ctk.CTkButton(z, text="Écouter un essai", command=self.tester_voix, height=30, width=60).pack(side="left")
+
+        # ---------------------------------------------------------- radio
+        s = self.section(page, "Radio et volant")
+        z = self.reglage(s, "Bouton du volant", "« Appuyer / rappuyer » : pratique si ton bouton est difficile à "
+                                                "garder enfoncé en virage.")
+        self.menu_reglage(z, MODES_BOUTON, "radio", "mode_bouton", "maintenir", largeur=330)
+        z = self.reglage(s, "Lancer la radio à l'ouverture", "Dès que les vérifications sont au vert.")
+        self.interrupteur_auto = ctk.CTkSwitch(z, text="", command=lambda: self.modifier(
+            "radio", "auto", "oui" if self.interrupteur_auto.get() else "non"))
+        if self.cfg.get("radio", "auto", fallback="non") == "oui":
+            self.interrupteur_auto.select()
+        self.interrupteur_auto.pack(side="left")
+        z = self.reglage(s, "Reconnaissance vocale sur", "La carte graphique (NVIDIA) comprend plus vite, mais LMU "
+                                                         "l'utilise déjà : le processeur est plus sûr.")
+        self.menu_reglage(z, {"Processeur (conseillé)": "cpu", "Carte graphique NVIDIA": "cuda"}, "ecoute", "materiel",
+                          "cpu", largeur=230, apres=self.verifier_ecoute)
+
+        # ---------------------------------------------------------- application
+        s = self.section(page, "Application")
+        z = self.reglage(s, "Thème")
+        self.choix_theme = ctk.CTkSegmentedButton(z, values=list(THEMES), command=self.changer_theme)
+        self.choix_theme.set(inverse(THEMES, self.cfg.get("interface", "theme", fallback="light"), "Clair"))
+        self.choix_theme.pack(side="left")
+        z = self.reglage(s, "Taille de l'affichage")
+        self.choix_taille = ctk.CTkSegmentedButton(z, values=list(TAILLES), command=self.changer_taille)
+        self.choix_taille.set(inverse(TAILLES, float(self.cfg.get("interface", "taille", fallback="1.0")), "Normal"))
+        self.choix_taille.pack(side="left")
+        z = self.reglage(s, "Fichiers")
+        ctk.CTkButton(z, text="Dossier des réglages", command=self.ouvrir_reglages, height=30, width=60,
+                      **SECONDAIRE).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(z, text="Journal technique", command=self.ouvrir_journal_technique, height=30, width=60,
+                      **SECONDAIRE).pack(side="left")
+
+    def changer_theme(self, libelle):
+        theme = THEMES[libelle]
+        ctk.set_appearance_mode(theme)
+        self.modifier("interface", "theme", theme)
+        (self.interrupteur_theme.select if theme == "dark" else self.interrupteur_theme.deselect)()
+
+    def changer_taille(self, libelle):
+        ctk.set_widget_scaling(TAILLES[libelle])
+        self.modifier("interface", "taille", TAILLES[libelle])
 
     def changer_effet(self, valeur, enregistrer=True):
         valeur = int(round(float(valeur)))
@@ -709,15 +931,15 @@ class Application(ctk.CTk):
         v = self.cfg["voix"]
         piper = piper_presente(v["voix_piper"])
         sup = supertonic_present()
-        self.bouton_piper.configure(text="Piper installée" if piper else "Piper (60 Mo)",
+        self.bouton_piper.configure(text="Piper installée" if piper else "Télécharger Piper",
                                     state="disabled" if piper else "normal")
-        self.bouton_super.configure(text="Supertonic installée" if sup else "Supertonic, naturelle (400 Mo)",
+        self.bouton_super.configure(text="Supertonic installée" if sup else "Télécharger Supertonic",
                                     state="disabled" if sup else "normal")
         moteur = v["moteur"]
         if moteur == "piper" and not piper:
-            self.carte_voix.afficher("orange", "Voix Piper choisie mais pas téléchargée : clique sur « Piper (60 Mo) ».")
+            self.carte_voix.afficher("orange", "Voix Piper choisie mais pas téléchargée : va dans « Mes réglages » et clique sur « Télécharger Piper ».")
         elif moteur == "supertonic" and not sup:
-            self.carte_voix.afficher("orange", "Voix Supertonic choisie mais pas téléchargée : clique sur « Supertonic ».")
+            self.carte_voix.afficher("orange", "Voix Supertonic choisie mais pas téléchargée : va dans « Mes réglages » et clique sur « Télécharger Supertonic ».")
         elif moteur == "windows":
             self.carte_voix.afficher("orange", "Voix Windows : elle marche partout mais elle est robotique.")
         elif moteur in ("piper", "supertonic"):
@@ -725,7 +947,7 @@ class Application(ctk.CTk):
         else:
             secours = ("Supertonic" if sup else "Piper" if piper else None)
             texte = (f"voix {secours} hors ligne prête en secours" if secours else
-                     "voix Windows (robotique) en secours : télécharge Supertonic pour un meilleur secours")
+                     "voix Windows (robotique) en secours : télécharge Supertonic dans « Mes réglages »")
             self.carte_voix.afficher("vert", f"Voix Microsoft en ligne, {texte}. Clique sur « Tester ».")
 
     def _telecharger_voix(self, nom_tache, bouton, libelle, fonction):
@@ -855,7 +1077,7 @@ class Application(ctk.CTk):
                                           fg_color="#1e8449", hover_color="#196f3d", command=self.basculer_radio)
         self.bouton_radio.grid(row=0, column=0, sticky="we", padx=16, pady=(16, 10))
 
-        etat = ctk.CTkFrame(parent, fg_color="gray17", corner_radius=10)
+        etat = ctk.CTkFrame(parent, fg_color=PANNEAU_2, corner_radius=10)
         etat.grid(row=1, column=0, sticky="we", padx=16, pady=4)
         self.pastille_radio = Pastille(etat, 14)
         self.pastille_radio.pack(side="left", padx=(14, 8), pady=14)
@@ -871,16 +1093,17 @@ class Application(ctk.CTk):
         self.barre_radio = ctk.CTkProgressBar(parent, height=10)
         self.barre_radio.set(0)
         self.barre_radio.grid(row=3, column=0, sticky="we", padx=16, pady=6)
-        self.compteur = ctk.CTkLabel(parent, text="", anchor="w", text_color="gray60")
+        self.compteur = ctk.CTkLabel(parent, text="", anchor="w", text_color=TEXTE_2)
         self.compteur.grid(row=4, column=0, sticky="we", padx=16)
         self.maj_compteur()
         self.journal = ctk.CTkTextbox(parent, wrap="word", font=ctk.CTkFont(size=14), corner_radius=10)
         self.journal.grid(row=5, column=0, sticky="nsew", padx=16, pady=(6, 8))
-        self.journal.tag_config("pilote", foreground="#5dade2")
-        self.journal.tag_config("inge", foreground="#58d68d")
-        self.journal.tag_config("annonce", foreground="#f5b041")
-        self.journal.tag_config("erreur", foreground="#ec7063")
-        self.journal.tag_config("info", foreground="gray60")
+        # Couleurs lisibles sur fond clair comme sur fond sombre.
+        self.journal.tag_config("pilote", foreground="#2e86de")
+        self.journal.tag_config("inge", foreground="#1e9e57")
+        self.journal.tag_config("annonce", foreground="#d68910")
+        self.journal.tag_config("erreur", foreground="#e74c3c")
+        self.journal.tag_config("info", foreground="#8a96a3")
         pied = ctk.CTkFrame(parent, fg_color="transparent")
         pied.grid(row=6, column=0, sticky="we", padx=16, pady=(0, 14))
         ctk.CTkButton(pied, text="Effacer", width=80, height=26, command=lambda: self.journal.delete("1.0", "end"),
@@ -894,7 +1117,7 @@ class Application(ctk.CTk):
     def afficher_etat_radio(self, etat):
         texte, couleur = ETATS_RADIO.get(etat, (etat, "gris"))
         self.pastille_radio.couleur(couleur)
-        self.etat_radio.configure(text=texte, text_color=COULEURS.get(couleur) if etat != "arret" else "gray70")
+        self.etat_radio.configure(text=texte, text_color=COULEURS.get(couleur) if etat != "arret" else TEXTE_2)
 
     def maj_compteur(self):
         if self.mode() == "abonnement":
