@@ -62,6 +62,13 @@ ZONES_CARROSSERIE = ("avant", "avant droit", "droite", "arrière droit", "arriè
                      "avant gauche")
 
 
+# mSurfaceType (codes de rFactor 2, repris par LMU) -> nom lisible.
+# HYPOTHÈSE (en-tête rF2 InternalsPlugin.hpp, non vérifiée dans LMU) :
+# 0=sec, 1=mouillé, 2=herbe, 3=terre, 4=gravier, 5=vibreur, 6=spécial.
+SURFACES = {0: "asphalte", 1: "asphalte mouillé", 2: "herbe", 3: "terre", 4: "gravier", 5: "vibreur",
+            6: "spéciale"}
+
+
 def texte(b: bytes) -> str:
     return b.split(b"\0", 1)[0].decode("cp1252", errors="replace").strip()
 
@@ -100,6 +107,30 @@ def vitesse(v) -> float:
     return round(((v.x ** 2 + v.y ** 2 + v.z ** 2) ** 0.5) * 3.6, 1)
 
 
+def glisse_longitudinale(r, v_avant):
+    """Glissement longitudinal d'une roue : < 0 = la roue tourne moins vite que la voiture
+    avance (blocage au freinage), > 0 = elle tourne plus vite (patinage à l'accélération).
+
+    Comme TinyPedal (calculation.slip_ratio) : |rotation| x rayon / vitesse - 1.
+    HYPOTHÈSE : mStaticUndeflectedRadius est en CENTIMÈTRES (octet). S'il vaut 0, on se rabat
+    sur le rapport vitesse de glissement du contact / vitesse de la roue au sol (signe non vérifié).
+    """
+    if v_avant <= 2.0:
+        return 0.0
+    rayon = r.mStaticUndeflectedRadius / 100.0
+    if rayon > 0.1:
+        return abs(r.mRotation) * rayon / v_avant - 1.0
+    sol = abs(r.mLongitudinalGroundVel)
+    return r.mLongitudinalPatchVel / sol if sol > 2.0 else 0.0
+
+
+def glisse_laterale(r):
+    """Glissement latéral approximatif (≈ angle de dérive en radians) : vitesse latérale du
+    contact divisée par la vitesse de la roue au sol. Seule sa valeur absolue est utilisée."""
+    sol = abs(r.mLongitudinalGroundVel)
+    return abs(r.mLateralPatchVel) / sol if sol > 2.0 else 0.0
+
+
 class SourceLMU:
     """Lit LMU en direct. Utilisation : s = SourceLMU(); s.ouvrir(); s.lire()"""
 
@@ -110,6 +141,7 @@ class SourceLMU:
         self._mm = None
         self._rest = None
         self._avec_rest = api_rest
+        self._flux_resultats = None
 
     def ouvrir(self):
         self._mm = ouvrir_memoire(S.NOM_MEMOIRE, ctypes.sizeof(S.MemoireLMU))
@@ -163,7 +195,10 @@ class SourceLMU:
         etat["session"] = self._session(info, nb)
         etat["meteo"] = self._meteo(info)
         etat["drapeaux"] = self._drapeaux(info, joueur)
-        etat["classement"] = self._classement(voitures)
+        telem_par_id = {v.mID: v for v in d.telemetry.telemInfo[:min(d.telemetry.activeVehicles, S.MAX_VEHICULES)]}
+        etat["classement"] = self._classement(voitures, telem_par_id)
+        etat["flux_evenements"] = self._flux(d.scoring)
+        etat["dossier_resultats"] = texte(d.paths.stewardResults) or None
         if joueur is not None:
             etat["joueur"] = self._joueur(joueur, telem, etat["classement"])
         if telem is not None:
@@ -212,6 +247,93 @@ class SourceLMU:
                 return v
         return None
 
+    # ------------------------------------------------------------------ lecture rapide (coach, 50 Hz)
+    def lire_rapide(self):
+        """Instantané LÉGER de ta voiture seulement, pour la boucle du coach à 50 Hz.
+
+        Au lieu de copier toute la mémoire (plus de 300 Ko avec les 104 voitures), on ne copie que
+        3 petits morceaux : les infos de session, la ligne de classement du joueur et sa télémétrie.
+        Renvoie None si le jeu n'est pas en piste. Format décrit dans telemetrie/coach.py.
+        """
+        if self._mm is None:
+            self.ouvrir()
+        mm = self._mm
+        base_cl = S.MemoireLMU.scoring.offset
+        info = S.InfosSession.from_buffer_copy(mm, base_cl + S.DonneesClassement.scoringInfo.offset)
+        nb = max(0, min(info.mNumVehicles, S.MAX_VEHICULES))
+        base_tel = S.MemoireLMU.telemetry.offset
+        actives, idx_tel, a_voiture = mm[base_tel], mm[base_tel + 1], mm[base_tel + 2]
+        if nb == 0 or not a_voiture:
+            return None
+        # --- ligne de classement du joueur (indice gardé en mémoire d'un appel à l'autre)
+        taille_cl = ctypes.sizeof(S.ClassementVehicule)
+        debut_cl = base_cl + S.DonneesClassement.vehScoringInfo.offset
+        decal_joueur = S.ClassementVehicule.mIsPlayer.offset
+        i = getattr(self, "_idx_joueur", 0)
+        if not (i < nb and mm[debut_cl + i * taille_cl + decal_joueur]):
+            i = next((k for k in range(nb) if mm[debut_cl + k * taille_cl + decal_joueur]), None)
+            if i is None:
+                return None
+            self._idx_joueur = i
+        j = S.ClassementVehicule.from_buffer_copy(mm, debut_cl + i * taille_cl)
+        # --- télémétrie du joueur
+        taille_tel = ctypes.sizeof(S.TelemetrieVehicule)
+        debut_tel = base_tel + S.DonneesTelemetrie.telemInfo.offset
+        nb_tel = min(actives, S.MAX_VEHICULES)
+
+        def id_tel(k):
+            return ctypes.c_int.from_buffer_copy(mm, debut_tel + k * taille_tel).value
+
+        if not (idx_tel < nb_tel and id_tel(idx_tel) == j.mID):
+            idx_tel = next((k for k in range(nb_tel) if id_tel(k) == j.mID), None)
+            if idx_tel is None:
+                return None
+        t = S.TelemetrieVehicule.from_buffer_copy(mm, debut_tel + idx_tel * taille_tel)
+
+        # Repère de la voiture dans rFactor 2 / LMU : +x vers la GAUCHE, +y vers le haut,
+        # +z vers l'ARRIÈRE (donc la marche avant = vitesse z négative).
+        v_avant = abs(t.mLocalVel.z)
+        # Le classement (donc mLapDist) n'est mis à jour que quelques fois par seconde, la télémétrie
+        # bien plus souvent : on avance la distance de ce que la voiture a roulé depuis la dernière
+        # mise à jour du classement. HYPOTHÈSE : mElapsedTime (télémétrie) et mCurrentET (classement)
+        # sont la même horloge de session, comme dans rFactor 2.
+        d = j.mLapDist
+        ecart_t = t.mElapsedTime - info.mCurrentET
+        if 0.0 < ecart_t < 0.5 and info.mLapDist > 0:
+            d = min(d + v_avant * ecart_t, info.mLapDist - 0.1)
+        roues = {}
+        for nom, r in zip(ROUES, t.mWheels):
+            roues[nom] = {
+                "glisse_long": round(glisse_longitudinale(r, v_avant), 3),
+                "glisse_lat": round(glisse_laterale(r), 3),
+                "surface": SURFACES.get(r.mSurfaceType, f"inconnue ({r.mSurfaceType})"),
+                "terrain": texte(r.mTerrainName),
+                "charge_n": round(r.mTireLoad),
+            }
+        return {
+            "t": round(t.mElapsedTime, 3),
+            "tour": j.mTotalLaps + 1,                 # numéro du tour EN COURS
+            "d": round(d, 2),                         # distance dans le tour (m), d'après le classement
+            "longueur": round(info.mLapDist, 1),
+            "vitesse_kmh": vitesse(t.mLocalVel),
+            "gaz": round(t.mUnfilteredThrottle, 3),
+            "frein": round(t.mUnfilteredBrake, 3),
+            "embrayage": round(t.mUnfilteredClutch, 3),
+            "volant": round(t.mUnfilteredSteering, 3),
+            "volant_pct": round(abs(t.mUnfilteredSteering) * 100),
+            "rapport": t.mGear,
+            "regime": round(t.mEngineRPM),
+            "abs_actif": bool(t.mABSActive),
+            "tc_actif": bool(t.mTCActive),
+            "accel_lat_g": round(t.mLocalAccel.x / 9.81, 3),     # + = vers la gauche (HYPOTHÈSE de signe)
+            "accel_long_g": round(-t.mLocalAccel.z / 9.81, 3),   # + = accélère, - = freine
+            "lacet": round(t.mLocalRot.y, 4),                    # vitesse de rotation (rad/s)
+            "limites_points": t.mTrackLimitsSteps,
+            "roues": roues,
+            "aux_stands": bool(j.mInPits),
+            "tour_invalide": bool(t.mLapInvalidated),
+        }
+
     # ------------------------------------------------------------------ blocs
     def _session(self, info, nb):
         restant = info.mEndET - info.mCurrentET if info.mEndET > 0 else None
@@ -258,7 +380,47 @@ class SourceLMU:
             drapeaux["penalites_en_attente"] = joueur.mNumPenalties
         return drapeaux
 
-    def _classement(self, voitures):
+    def _flux(self, scoring):
+        """Nouveaux événements du flux de résultats en ligne (incidents, limites de piste,
+        pénalités de TOUTES les voitures). Le jeu y écrit un morceau du XML de résultats."""
+        try:
+            brut = bytes(scoring.scoringStream).split(b"\0", 1)[0]
+            if not brut:
+                return []
+            if self._flux_resultats is None:
+                from .resultats_xml import FluxResultats
+                self._flux_resultats = FluxResultats()
+            return self._flux_resultats.ajouter(brut)
+        except Exception:  # le flux est un bonus : jamais bloquant
+            return []
+
+    @staticmethod
+    def _rival(t):
+        """Ce que la télémétrie dit de la voiture d'un autre pilote (même structure que la nôtre).
+        HYPOTHÈSE : LMU remplit ces champs pour toutes les voitures (TinyPedal les lit ainsi)."""
+        if t is None:
+            return {}
+        res = {}
+        if t.mFuel > 0:
+            res["litres"] = round(t.mFuel, 2)
+        if t.mFuelCapacity > 0:
+            res["capacite_l"] = round(t.mFuelCapacity, 1)
+        if t.mVirtualEnergy > 0:
+            res["energie_virtuelle_pct"] = round(t.mVirtualEnergy * 100, 2)
+        av, ar = texte(t.mFrontTireCompoundName), texte(t.mRearTireCompoundName)
+        if av:
+            res["compose_avant"], res["compose_arriere"] = av, ar or av
+        usures = [r.mWear for r in t.mWheels]
+        if any(0 < u <= 1 for u in usures):
+            res["usure_pneus_pct"] = [round(u * 100, 1) for u in usures]
+        degats = sum(t.mDentSeverity)
+        res["degats_carrosserie"] = int(degats)
+        if t.mLastImpactET > 0:
+            res["dernier_choc_temps_s"] = round(t.mLastImpactET, 1)
+        res["pneus_creves"] = sum(1 for r in t.mWheels if r.mFlat)
+        return res
+
+    def _classement(self, voitures, telem_par_id=None):
         tri = sorted(voitures, key=lambda v: v.mPlace or 999)
         par_classe = {}
         lignes = []
@@ -295,6 +457,10 @@ class SourceLMU:
                 "penalites": v.mNumPenalties,
                 "statut": STATUTS_FIN.get(v.mFinishStatus, str(v.mFinishStatus)),
                 "est_joueur": bool(v.mIsPlayer),
+                # mFuelFraction : essence restante de CHAQUE voiture, 0-255 (= 0-100 %)
+                "carburant_pct": round(v.mFuelFraction / 255 * 100, 1),
+                "limite_stands_m": round(v.mPitLapDist, 1) if v.mPitLapDist > 0 else None,
+                **self._rival((telem_par_id or {}).get(v.mID)),
             })
         return lignes
 
@@ -343,6 +509,7 @@ class SourceLMU:
                 "tour_invalide": bool(t.mLapInvalidated),
                 "limiteur_stands": bool(t.mSpeedLimiterActive),
                 "lift_and_coast_pct": round(t.mLiftAndCoastProgress / 255 * 100),
+                "volant_pct": round(abs(t.mUnfilteredSteering) * 100),
             })
         return res
 

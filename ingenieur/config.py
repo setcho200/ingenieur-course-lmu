@@ -41,6 +41,10 @@ DEFAUTS = {
     # bouton_strategie : 2e bouton pour parler directement au stratège (-1 = aucun, routage automatique)
     "radio": {"mode_bouton": "maintenir", "auto": "non", "manette_strategie": "", "bouton_strategie": "-1"},
     "interface": {"taille": "1.0"},
+    # Mémoire longue (telemetrie/memoire_longue.py) : ce que l'ingénieur retient d'une session à l'autre.
+    # actif : oui / non. dossier_resultats : dossier des fichiers de résultats de LMU
+    # (…\Le Mans Ultimate\UserData\Log\Results) ; vide = trouvé tout seul via Steam.
+    "memoire": {"actif": "oui", "dossier_resultats": ""},
 }
 
 
