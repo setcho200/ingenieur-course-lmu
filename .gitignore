@@ -1,0 +1,8 @@
+# Environnement Python et fichiers temporaires
+.venv/
+__pycache__/
+*.pyc
+# Réglages personnels (créés par 2_reglages.bat)
+config.ini
+# Ne jamais publier de clé
+.env

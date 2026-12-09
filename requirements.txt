@@ -1,0 +1,11 @@
+# Cerveau (API Claude : seule partie payante)
+anthropic>=2.18
+# Reconnaissance vocale gratuite, sur le PC
+faster-whisper>=1.2
+sounddevice>=0.5
+numpy
+# Bouton du volant + lecture du son
+pygame>=2.6
+# Voix gratuite (en ligne) + voix Windows hors ligne en secours
+edge-tts>=7.0
+pyttsx3>=2.90; sys_platform == "win32"
