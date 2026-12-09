@@ -56,6 +56,9 @@ class Bilan:
         self.noms = {}        # virage -> nom parlé
         self.diagnostics = {}  # virage -> {diagnostic: nombre}
         self.session_finie_annoncee = False
+        self.historique = []   # par tour mesuré : {virage: perte}
+        self.coaching_dit = {}  # virage -> n° de tour du dernier conseil
+        self.conseils = []      # conseils de coaching à dire (pris par la radio)
 
     def observer(self, suivi):
         tours = getattr(suivi, "tours_joueur", None) or []
@@ -74,6 +77,12 @@ class Bilan:
         ref = next((c for c in comps if c.get("contre") == "mon meilleur tour"), None) or (comps[0] if comps else None)
         if not ref:
             return
+        ce_tour = {}
+        for x in ref.get("plus_grosses_pertes") or []:
+            if x.get("virage") is not None and (x.get("perte_s") or 0) > 0:
+                ce_tour[x["virage"]] = x["perte_s"]
+        self.historique.append(ce_tour)
+        self._coaching(n)
         for x in ref.get("plus_grosses_pertes") or []:
             v = x.get("virage")
             if v is None or (x.get("perte_s") or 0) <= 0:
@@ -83,6 +92,28 @@ class Bilan:
             if x.get("diagnostic"):
                 d = self.diagnostics.setdefault(v, {})
                 d[x["diagnostic"]] = d.get(x["diagnostic"], 0) + 1
+
+    def _coaching(self, tour):
+        """Conseil seulement si la même erreur revient (3 tours sur les 4 derniers, au moins 15 centièmes),
+        un seul virage à la fois, et pas deux fois de suite le même conseil avant 5 tours (méthode LMU Engineer)."""
+        recents = self.historique[-4:]
+        if len(recents) < 3:
+            return
+        candidats = []
+        for v in set().union(*recents):
+            pertes = [h[v] for h in recents if h.get(v, 0) >= PERTE_COACHING_S]
+            if len(pertes) >= 3 and tour - self.coaching_dit.get(v, -99) >= 5:
+                candidats.append((sum(pertes) / len(pertes), v))
+        if not candidats:
+            return
+        perte, v = max(candidats)
+        self.coaching_dit[v] = tour
+        diag = max(self.diagnostics.get(v, {"": 0}).items(), key=lambda kv: kv[1])[0]
+        self.conseils.append(f"{self.noms.get(v, f'virage {v}')} : tu y laisses {_dixiemes(perte)} à chaque tour, "
+                             f"{_conseil(diag)}.")
+
+    def prendre_conseil(self):
+        return self.conseils.pop(0) if self.conseils else None
 
     def pires_virages(self, n=3, tours_mesures=None):
         """Les n virages où je perds le plus en moyenne sur la session (s par tour)."""
@@ -102,6 +133,17 @@ class Bilan:
             self.session_finie_annoncee = True
             return True
         return False
+
+
+PERTE_COACHING_S = 0.15
+
+
+def _conseil(diag):
+    diag = diag or ""
+    return ("freine un peu plus tôt et garde de la vitesse au point de corde" if "mini plus basse" in diag
+            else "remets les gaz plus tôt, sortie propre" if "sortie" in diag or "remise" in diag
+            else "freine plus tard, en dégressif" if "tôt" in diag
+            else "même point de freinage à chaque tour")
 
 
 def calculer(suivi, bilan=None):
@@ -171,11 +213,7 @@ def objectif(d):
     gain_virage = v["perte_moy_s"] if v else 0
     gain_regul = max(0.0, d["regularite"] - 0.3)
     if v and gain_virage >= gain_regul:
-        diag = v.get("diagnostic") or ""
-        conseil = ("freine un peu plus tôt et garde de la vitesse au point de corde" if "mini plus basse" in diag
-                   else "remets les gaz plus tôt, sortie propre" if "sortie" in diag or "remise" in diag
-                   else "freine plus tard, en dégressif" if "tôt" in diag
-                   else "même point de freinage à chaque tour")
+        conseil = _conseil(v.get("diagnostic"))
         return f"{v['nom']} : {conseil}, il y a {_dixiemes(gain_virage)} à prendre."
     if gain_regul > 0.2:
         return f"régularité : tous tes tours dans 3 dixièmes (écart actuel {_dixiemes(d['regularite'])})."

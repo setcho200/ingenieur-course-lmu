@@ -1615,6 +1615,18 @@ def verifier_installation(chemin_rapport):
         return f"tableau de bord de {len(construire_contexte(suivi).split())} mots"
 
     etape("suivi de course (fausse course)", suivi_simulation)
+
+    def deux_agents():
+        from ingenieur import agents, debrief, moteur, scenarios
+        from ingenieur.sources import ouvrir_suivi
+        suivi = ouvrir_suivi("simulation", demarrer=False)
+        suivi.source.avance_rapide(suivi.ingerer)
+        n = len(scenarios.scenarios(suivi))
+        d = debrief.calculer(suivi)
+        assert agents.choisir_agent("on rentre quand ?") == agents.STRATEGIE and moteur.Cadence
+        return f"{n} scénarios, débrief {d['note'] if d else '-'}/100"
+
+    etape("stratège et ingénieur", deux_agents)
     def voix_en_ligne():
         import asyncio
 

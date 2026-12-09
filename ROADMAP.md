@@ -80,6 +80,19 @@ rejoué en accéléré pour que l'ingénieur ait déjà un historique.
 - La voix part dès la première virgule après 3 mots, sans attendre la fin de la phrase.
 - Consignes : repérer le type de question (combien, comparé, où, décision, quand, pourquoi) et y répondre dans la bonne forme, respecter la portée (secteur par secteur, N tours), savoir dans quelle ligne du tableau chercher (écart par secteur, virages avec diagnostic de freinage, freins, fenêtre d'arrêt, coût d'un arrêt en places). Virages : « virage 10, Mulsanne », le nom seulement pour les virages célèbres.
 
+## V0.8 : deux agents, le stratège et l'ingénieur
+
+Objectifs fixés, et où on en est :
+- [x] Deux IA briefées chacune sur son rôle (`ingenieur/agents.py`). **Stratège** : carburant, énergie, arrêts, météo et pneus pluie, rivaux, position, scénarios. **Ingénieur** : pilotage et coaching, pneus et freins en température, voiture, réglages, dégâts, sécurité. Une voix chacun (stratège : Vivienne par défaut). Réglage `[agents] mode = deux | ingenieur_seul`.
+- [x] Routage automatique de chaque question : appel explicite (« stratège, … », « ingé, … »), sinon le sujet, sinon la suite de l'échange. 2e bouton du volant facultatif = stratège direct. Chaque agent sait ce que l'autre vient de dire.
+- [x] Annonces réparties : carburant, arrêts, météo, rivaux = stratège ; drapeaux, dégâts, pénalités, limites, voiture = ingénieur. L'analyse continue choisit aussi qui parle (« priorité|S ou I|message »).
+- [x] Radio en ligne droite seulement, sauf urgence (`ingenieur/cadence.py`, idée de LMU Engineer) : accélérateur à fond, pas de frein, plus de 150 km/h depuis 1,5 s ; 10 messages par tour au plus (`[annonces] max_par_tour`) ; une annonce trop vieille est oubliée.
+- [x] Scénarios « et si… » chiffrés en local pour le stratège (`ingenieur/scenarios.py`, idée du Race Strategist de Simulator Controller) : box ce tour (places perdues, qui passe devant), rester dehors (fin de fenêtre), arrêt sous Full Course Yellow, doubler les pneus, un tour de plus, un arrêt de moins, arrêts estimés des rivaux et undercut / overcut.
+- [x] Débrief local, sans IA (`ingenieur/debrief.py`, idées de LMU Engineer, Track Titan, Coach Dave Delta) : dis « débrief » ou attends la fin de session. Note sur 100, tour théorique, régularité, les 3 virages où tu perds le plus sur la session, UN objectif chiffré. Gardé dans le dossier historique.
+- [x] Coaching seulement quand une erreur se répète (même virage, 3 tours sur 4, au moins 15 centièmes), un seul conseil à la fois.
+- [x] Fiches de savoir « symptôme → réglage » et « pilotage en 4 phases » (freinage, entrée, milieu, sortie ; trail braking, blocages, patinage), envoyées seulement à l'ingénieur.
+- [ ] À valider en vrai : le routage sur tes vraies questions, la détection de ligne droite dans LMU, le débrief sur un vrai relais.
+
 ## À valider sur ton PC (impossible à tester sans le jeu)
 
 - [ ] Lecture des nouvelles valeurs dans LMU : secteurs des autres voitures, dégâts, énergie.

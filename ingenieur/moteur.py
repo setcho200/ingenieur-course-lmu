@@ -186,6 +186,9 @@ class Radio(threading.Thread):
                         return
                     # Pendant l'attente : annonces spontanées (carburant, drapeaux, dégâts...)
                     self.bilan.observer(suivi)
+                    conseil = self.bilan.prendre_conseil()
+                    if conseil and niveau_annonces >= 2:  # coaching (erreur répétée) : niveaux « importantes » et « toutes »
+                        cadence.ajouter(3, "coaching", conseil)
                     if self.bilan.session_terminee(suivi) and self.dire_debrief(suivi):
                         break  # le pilote a appuyé pendant le débrief
                     # (en ligne droite seulement, sauf urgence ; réparties entre stratège et ingénieur)
@@ -296,6 +299,8 @@ class Radio(threading.Thread):
                 texte = construire_contexte(suivi, question)
         else:
             texte = construire_contexte(suivi, question)
+        if agent:  # dit au cerveau (et au tri des fiches de savoir) quel agent répond
+            texte += f"\nAGENT : {'stratège' if agent == agents.STRATEGIE else 'ingénieur'}"
         if agent == agents.STRATEGIE:
             bloc = scenarios.bloc(suivi)
             if bloc:

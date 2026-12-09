@@ -79,6 +79,30 @@ FICHES = {
 - Full Course Yellow : vitesse limitée pour tout le monde, interdiction de dépasser ; drapeau jaune local : pas de dépassement dans la zone.
 - Énergie virtuelle à 0 % : stop-and-go de 100 secondes.
 - Sortie des stands en coupant la ligne blanche : avertissement, ou drive-through en mode strict.""",
+
+    "reglages": """SYMPTÔME → RÉGLAGE (LMU, garage)
+Un seul changement à la fois, petit pas, et on juge sur plusieurs tours. D'abord vérifier pressions et températures des pneus avant de toucher au reste. Pour chaque symptôme, du plus efficace au plus fin :
+- Sous-virage à l'entrée (la voiture ne tourne pas au freinage) : répartition de freinage un peu vers l'arrière, barre anti-roulis avant plus souple, aileron arrière moins chargé (ou avant plus), freinage moins appuyé en fin de freinage.
+- Sous-virage au milieu du virage : barre avant plus souple ou arrière plus raide, plus de carrossage négatif avant, hauteur avant plus basse (plus d'appui avant).
+- Sous-virage en sortie, à la remise des gaz : différentiel moins bloqué en accélération (puissance), ressorts arrière plus raides, remettre les gaz plus progressivement.
+- Survirage à l'entrée (l'arrière part au freinage) : répartition de freinage vers l'avant, frein moteur ou récupération moins forte (récupération haute = arrière qui bloque sur les LMH), différentiel plus bloqué en décélération (coast).
+- Survirage en sortie (patinage, l'arrière glisse à l'accélération) : contrôle de traction plus haut, différentiel plus ouvert en accélération, barre arrière plus souple, plus d'aileron arrière.
+- Instable dans les virages rapides : plus d'aileron arrière, hauteur arrière plus basse (rake réduit).
+- Instable ou qui saute sur les vibreurs et les bosses : amortisseurs rapides (fast bump) plus souples, ressorts plus souples, voiture un peu plus haute.
+- Blocages de roues : répartition de freinage vers l'essieu qui ne bloque pas, pression de freinage un peu plus basse, ABS plus haut en GT3.
+- Pneu trop chaud à l'intérieur : moins de carrossage ou pression un peu plus haute ; trop chaud au centre : pression trop haute ; aux bords : pression trop basse.
+- Trop lent en ligne droite : moins d'aileron, si la voiture tient dans les virages rapides.
+En course, seuls se changent depuis le volant : répartition de freinage, contrôle de traction, ABS (GT3), cartos moteur et hybride. Le reste attend le garage.""",
+
+    "pilotage": """PILOTAGE ET COACHING (méthode des coachs pros)
+Chaque virage a 4 phases : freinage, entrée (lâcher le frein en tournant), milieu (vitesse mini), sortie (remise des gaz). Trouve la phase où il perd, donne UNE consigne, chiffrée en dixièmes.
+- Freinage : freiner fort tout de suite (pic de pression au début), puis relâcher progressivement en tournant (trail braking) ; ça charge l'avant et aide la voiture à tourner. Freiner plus tard ne sert à rien si la vitesse mini baisse.
+- Vitesse mini plus basse que les rapides : il freine trop ou trop longtemps, ou sa trajectoire est trop serrée ; viser un freinage plus court et porter plus de vitesse au point de corde.
+- Même vitesse mini mais perte après : remise des gaz trop tardive ou trop brutale ; ouvrir la trajectoire en sortie, remettre les gaz progressivement mais plus tôt. Une bonne sortie de virage lent vaut du temps sur toute la ligne droite suivante.
+- Blocages : trop de pression en fin de freinage ou en tournant ; relâcher plus tôt, ou baisser la pression maximale.
+- Patinage : remettre les gaz en ligne plus droite, monter le contrôle de traction d'un cran, rapport plus long en sortie de virage lent.
+- Régularité avant vitesse : mêmes repères à chaque tour (panneaux, vibreurs). Un tour propre régulier rapporte plus en endurance qu'un tour record suivi d'une erreur.
+- Ne corrige que les erreurs qui se répètent, une priorité à la fois, et dis aussi quand c'est bien.""",
 }
 
 SESSIONS = {
@@ -93,6 +117,18 @@ Session courte avant la course : vérifier que la voiture va bien (freins, pneus
 }
 
 # Mots-clés en plus de ceux du tableau de bord, pour les fiches qui n'ont pas de rubrique.
+MOTS_REGLAGES = ("sous-vir", "sous vir", "survir", "sur-vir", "reglage", "setup", "set-up", "aileron", "anti-roulis",
+                 "barre", "carrossage", "pincement", "ressort", "amortis", "hauteur", "differentiel", "diff ",
+                 "repartition", "instable", "flotte", "tire a", "ne tourne pas", "tourne pas", "glisse", "patine",
+                 "patinage", "traction", "abs", "bloque", "blocage")
+MOTS_PILOTAGE = ("freine", "freinage", "trail", "corde", "trajectoire", "sortie de virage", "entree de virage",
+                 "remise des gaz", "comment passer", "comment je passe", "plus vite", "je perds", "ou je perds",
+                 "coach", "pilotage", "bloque", "blocage", "patine", "patinage", "regulier", "regularite")
+# Ce que chaque agent a besoin de savoir (le stratège ne parle ni pilotage ni réglages).
+FICHES_AGENT = {
+    "strategie": ("meteo", "carburant", "pneus", "rivaux", "degats", "regles"),
+    "ingenieur": ("meteo", "pneus", "rythme", "pilotage", "reglages", "degats", "voiture", "regles", "carburant"),
+}
 MOTS_REGLES = ("penalit", "drive", "stop and go", "stop-and-go", "limite", "track limit", "drapeau", "fcy",
                "full course", "safety", "voiture de securite", "jaune", "bleu", "regle", "reglement", "avertissement",
                "sanction", "interdit", "le droit")
@@ -124,20 +160,40 @@ def _sans_accents(texte):
     return f(texte)
 
 
-def savoir_pour(question, tableau=None, cfg=None):
-    """Les fiches de savoir LMU utiles pour cette question (texte court, ou chaîne vide)."""
+def detecter_agent(tableau):
+    """« strategie » ou « ingenieur » si la radio à deux agents a marqué le tableau (ligne « AGENT : … »)."""
+    if not isinstance(tableau, str):
+        return None
+    m = re.search(r"^AGENT : (strat|ing)", tableau, re.M | re.I)
+    return None if not m else ("strategie" if m.group(1).lower() == "strat" else "ingenieur")
+
+
+def _contient(q, mots):
+    return any(re.search(r"(?<![a-z0-9])" + re.escape(m), q) for m in mots)
+
+
+def savoir_pour(question, tableau=None, cfg=None, agent=None):
+    """Les fiches de savoir LMU utiles pour cette question (texte court, ou chaîne vide).
+    agent : « strategie » / « ingenieur » pour n'envoyer que les fiches de son rôle (sinon lu dans le tableau)."""
     from ingenieur.contexte import sujets_question
     sujets = sujets_question(question)
     q = _sans_accents(question or "")
-    if any(re.search(r"(?<![a-z0-9])" + re.escape(m), q) for m in MOTS_REGLES):
+    if _contient(q, MOTS_REGLES):
         sujets.add("regles")
+    if _contient(q, MOTS_REGLAGES):
+        sujets.add("reglages")
+    if _contient(q, MOTS_PILOTAGE):
+        sujets.add("pilotage")
+    agent = agent or detecter_agent(tableau)
+    if agent in FICHES_AGENT:
+        sujets &= set(FICHES_AGENT[agent])
     if "meteo" in sujets and "pluie" in q:
         sujets.discard("pneus")  # la fiche pluie suffit : moins de jetons
     fiches = []
     session = detecter_session(tableau)
     if session:
         fiches.append(SESSIONS[session])
-    for sujet in ("meteo", "carburant", "pneus", "rythme", "rivaux", "degats", "voiture", "regles"):
+    for sujet in ("meteo", "carburant", "pneus", "rythme", "pilotage", "reglages", "rivaux", "degats", "voiture", "regles"):
         if sujet in sujets:
             fiches.append(fiche_pluie(_seuil(cfg)) if sujet == "meteo" else FICHES[sujet])
     return "\n\n".join(fiches)

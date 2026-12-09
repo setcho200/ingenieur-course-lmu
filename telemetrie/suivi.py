@@ -793,12 +793,13 @@ class SuiviCourse:
                 "moy5_av": _arrondi(_moyenne([t["frein_av_max_c"] for t in cinq]), 0),
                 "moy5_ar": _arrondi(_moyenne([t.get("frein_ar_max_c") for t in cinq]), 0)}
 
-    def noter_analyse(self, texte, priorite=2):
-        """Une remarque de l'analyse continue par Claude : à dire à la radio + gardée pour le tableau de bord."""
+    def noter_analyse(self, texte, priorite=2, categorie="analyse"):
+        """Une remarque de l'analyse continue par Claude : à dire à la radio + gardée pour le tableau de bord.
+        categorie : « analyse » (dite par l'ingénieur) ou « analyse_strategie » (dite par le stratège)."""
         with self._verrou:
             self.notes_veille.append((self.dernier_et, texte))
             self._memo = {}
-            self._alerte(("veille", self.dernier_et, texte), priorite, "analyse", texte)
+            self._alerte(("veille", self.dernier_et, texte), priorite, categorie, texte)
 
     def _propres(self, n=None, relais=None):
         tours = [t for t in self.tours_joueur if t.get("propre") and t.get("temps")]

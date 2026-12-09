@@ -133,6 +133,12 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
   « Appuyer pour parler, rappuyer pour envoyer » dans Mes réglages.
 - Appuyer pendant qu'il parle **lui coupe la parole**.
 - Le curseur **Effet radio** du panneau de droite se règle même pendant qu'il parle.
+- **Deux voix à la radio** : le **stratège** (carburant, arrêts, météo, rivaux) et l'**ingénieur**
+  (pilotage, pneus, freins, voiture, réglages). Chaque question va automatiquement au bon ; pour
+  choisir, commence par « Stratège, … » ou « Ingé, … », ou lie un 2e bouton au stratège.
+- Les annonces arrivent **dans les lignes droites**, jamais au freinage, sauf urgence (box ce tour,
+  crevaison, drapeau). Dis **« débrief »** pour une note sur 100, les 3 virages où tu perds et un
+  objectif pour le relais suivant.
 
 **Exemples de questions**
 - « Combien de tours d'essence ? » · « Si je fais du lift and coast, je gagne un tour ? »
@@ -140,6 +146,7 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
 - « Mes pneus tiennent un double relais ? » · « Il va pleuvoir ? On passe en pluie quand ? »
 - « La voiture derrière revient ? » · « Quand est-ce que la voiture devant s'arrête ? »
 - « J'ai des dégâts ? » · « Combien de temps il reste ? »
+- « Et si je rentre maintenant ? » · « Et s'il y a une Full Course Yellow ? » · « Ça sous-vire en entrée, je règle quoi ? »
 
 ---
 

@@ -87,6 +87,11 @@ class Cadence:
                 continue
             self.attente.append([prio, cat, texte, self.horloge()])
 
+    def ajouter(self, priorite, categorie, texte):
+        """Annonce venue d'ailleurs que le suivi (coaching du débrief...)."""
+        if texte and not any(x[2] == texte for x in self.attente):
+            self.attente.append([priorite, categorie, texte, self.horloge()])
+
     def prochaine(self, niveau_max):
         """(priorité, catégorie, texte) de l'annonce à dire maintenant, ou None (attendre)."""
         if not niveau_max:

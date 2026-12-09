@@ -30,7 +30,8 @@ DEFAUTS = {
     # modele vide = le même que pour les questions.
     "veille": {"niveau": "arret", "modele": ""},
     # Annonces spontanées de l'ingénieur : aucune, critiques, importantes (conseillé) ou toutes
-    "annonces": {"niveau": "importantes"},
+    # max_par_tour : annonces spontanées par tour au plus (sauf urgences), dites en ligne droite
+    "annonces": {"niveau": "importantes", "max_par_tour": "10"},
     # Personnalité de l'ingénieur : style court / normal / detaille ; ton calme / motivant / direct
     "ingenieur": {"prenom": "", "style": "normal", "ton": "calme", "pression": "kPa"},
     # mode_bouton : maintenir (parler tant qu'on appuie) ou bascule (un appui ouvre, un appui ferme)

@@ -182,7 +182,7 @@ def sans_appel(question):
 # ====================================================================== annonces
 CATEGORIES = {
     STRATEGIE: ("carburant", "strategie", "meteo", "rivaux", "rivaux_carburant", "rivaux_arret", "course", "position",
-                "arret", "projection"),
+                "arret", "projection", "analyse_strategie"),
     INGENIEUR: ("drapeau", "degats", "voiture", "limites", "penalite", "pilotage", "coaching", "pneus", "freins",
                 "incident"),
 }

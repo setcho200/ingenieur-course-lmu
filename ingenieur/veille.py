@@ -28,10 +28,11 @@ CONSIGNES_VEILLE = """Tu es l'ingénieur de course d'un pilote d'endurance sur L
 
 Ta seule question : y a-t-il quelque chose que le pilote doit savoir MAINTENANT, qu'il ne sait pas déjà ?
 - Si non (cas le plus fréquent) : réponds exactement RAS.
-- Si oui : réponds sur une seule ligne « priorité|message ».
+- Si oui : réponds sur une seule ligne « priorité|agent|message ».
   priorité 1 = danger ou action immédiate (box ce tour, crevaison, pneus pluie à monter, dégâts graves) ;
   priorité 2 = utile ce tour-ci (rival qui revient vite, conso à corriger, pneu qui surchauffe, tendance qui se dégrade) ;
   priorité 3 = information (rythme qui s'améliore, arrêt d'un rival).
+  agent = qui le dit au pilote : S pour le stratège (carburant, énergie, arrêts, météo et pneus pluie, rivaux, position, temps restant) ; I pour l'ingénieur (pilotage, virages, pneus et freins qui chauffent ou s'usent, voiture, dégâts, limites de piste).
 - Message : 15 mots maximum, style radio d'un vrai ingénieur, chiffres arrondis faciles à dire, une action concrète. Pas de prénom, pas de politesse, jamais de kilomètres : virages par leur nom, ou secteur.
 - Adapte-toi à la session (première ligne SESSION) : en qualification, ni carburant ni stratégie ; en essais, le rythme, la conso et l'usure sur la durée ; en course, la position et la stratégie.
 - Ne répète jamais ce qui figure dans « DÉJÀ ANNONCÉ » ou « ANALYSE CONTINUE », ni ce que tu as déjà dit dans les échanges précédents, sauf si la situation a nettement empiré.
@@ -39,12 +40,13 @@ Ta seule question : y a-t-il quelque chose que le pilote doit savoir MAINTENANT,
 
 Exemples :
 RAS
-2|La Toyota 7 revient de 4 dixièmes par tour, elle est sur toi dans 3 tours.
-1|Piste à 6 pour cent d'humidité, pneus pluie plus rapides : box ce tour.
-3|Bon relais, tu gagnes 2 dixièmes par tour sur la Porsche devant.
+2|S|La Toyota 7 revient de 4 dixièmes par tour, elle est sur toi dans 3 tours.
+1|S|Piste à 6 pour cent d'humidité, pneus pluie plus rapides : box ce tour.
+2|I|Avant gauche à 105 degrés, épargne-le dans les virages rapides.
+3|I|Bon relais, tu gagnes 2 dixièmes par tour sur la Porsche devant.
 """
 
-QUESTION_VEILLE = "Nouveautés de la télémétrie ci-dessus. RAS ou priorité|message ?"
+QUESTION_VEILLE = "Nouveautés de la télémétrie ci-dessus. RAS ou priorité|agent|message ?"
 
 TOUS = ("session", "piste_meteo", "rythme", "carburant", "pneus", "rivaux", "voiture", "evenements")
 NIVEAUX = {
@@ -94,15 +96,24 @@ def estimer_jetons(texte):
 
 
 def lire_reponse(texte):
-    """« 2|message » -> (2, "message") ; « RAS » ou réponse illisible -> None."""
+    """« 2|message » ou « 2|S|message » -> (2, "message") ; « RAS » ou réponse illisible -> None."""
+    lu = lire_reponse_agent(texte)
+    return (lu[0], lu[2]) if lu else None
+
+
+def lire_reponse_agent(texte):
+    """« 2|S|message » -> (2, "strategie", "message") ; sans agent -> (2, None, "message") ; RAS -> None."""
     t = (texte or "").strip().strip("`").strip()
     if not t or t.upper().startswith("RAS"):
         return None
-    m = re.match(r"^\s*([123])\s*[|:\-]\s*(.+)$", t.splitlines()[0])
+    m = re.match(r"^\s*([123])\s*[|:\-]\s*(?:(S|I|strat\w*|ing\w*)\s*\|\s*)?(.+)$", t.splitlines()[0], re.I)
     if not m:
         return None
-    message = m.group(2).strip().strip('"« »')
-    return (int(m.group(1)), message) if len(message) > 3 else None
+    agent = None
+    if m.group(2):
+        agent = "strategie" if m.group(2)[0].lower() == "s" else "ingenieur"
+    message = m.group(3).strip().strip('"« »')
+    return (int(m.group(1)), agent, message) if len(message) > 3 else None
 
 
 def creer_ingenieur_veille(cfg):
@@ -187,11 +198,16 @@ class Veille(threading.Thread):
         self.changements.marquer(sig, envoyes)
         self.appels += 1
         self._compter(texte, reponse)
-        lu = lire_reponse(reponse)
+        lu = lire_reponse_agent(reponse)
         if lu:
-            priorite, message = lu
+            priorite, agent, message = lu
             self.remarques += 1
-            self.suivi.noter_analyse(message, priorite)
+            try:  # la radio à deux agents fait dire la remarque par le bon agent
+                self.suivi.noter_analyse(message, priorite,
+                                         categorie="analyse_strategie" if agent == "strategie" else "analyse")
+            except TypeError:
+                self.suivi.noter_analyse(message, priorite)
+            lu = (priorite, message)
             self.journal(f"(analyse) {message}", "info")
         return lu
 
