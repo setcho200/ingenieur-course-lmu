@@ -32,15 +32,21 @@ import customtkinter as ctk  # noqa: E402
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 COULEURS = {"vert": "#2ecc71", "orange": "#f39c12", "rouge": "#e74c3c", "gris": "#7f8c8d", "bleu": "#5dade2"}
 SECONDAIRE = {"fg_color": "gray30", "hover_color": "gray38"}
 MODELES_CLAUDE = {
-    "Haiku 5.5 (rapide, conseillé)": "claude-haiku-5-5",
-    "Sonnet 5.5 (plus fin)": "claude-sonnet-5-5",
-    "Opus 5.5 (le plus poussé)": "claude-opus-5-5",
+    "Haiku 5.5 (le plus rapide, conseillé)": "claude-haiku-5-5",
+    "Sonnet 5.5 (plus lent en course)": "claude-sonnet-5-5",
+    "Opus 5.5 (lent, pour analyser)": "claude-opus-5-5",
 }
 MODES_CERVEAU = {"Mon abonnement Claude": "abonnement", "Clé API": "api"}
+ANNONCES = {
+    "Annonces : importantes": "importantes",
+    "Annonces : toutes": "toutes",
+    "Annonces : critiques seulement": "critiques",
+    "Annonces : aucune": "aucune",
+}
 MOTEURS_VOIX = {
     "Auto (conseillé)": "auto",
     "Microsoft (en ligne)": "edge",
@@ -442,12 +448,15 @@ class Application(ctk.CTk):
         cfg = config.charger()
 
         def test():
+            from ingenieur.contexte import construire_contexte
             from ingenieur.moteur import creer_ingenieur
-            from ingenieur.sources import ouvrir_source
+            from ingenieur.sources import ouvrir_suivi
             ingenieur = creer_ingenieur(cfg)
+            suivi = ouvrir_suivi("simulation", demarrer=False)
+            suivi.source.avance_rapide(suivi.ingerer)  # fausse course déjà commencée
             try:
                 debut = time.monotonic()
-                reponse = ingenieur.repondre(QUESTION_TEST, ouvrir_source("simulation").lire_etat(), au_fil=lambda x: None)
+                reponse = ingenieur.repondre(QUESTION_TEST, construire_contexte(suivi), au_fil=lambda x: None)
                 return reponse, time.monotonic() - debut
             finally:
                 if hasattr(ingenieur, "fermer"):
@@ -472,6 +481,11 @@ class Application(ctk.CTk):
         self.choix_source.pack(side="left", padx=(0, 6))
         c.bouton("Comment activer ?", lambda: self.fenetre_texte("Activer la télémétrie LMU", diagnostic.AIDE_LMU))
         c.bouton("Lancer LMU", lambda: webbrowser.open(f"steam://rungameid/{diagnostic.ID_STEAM_LMU}"), secondaire=True)
+        ligne = c.ligne()
+        c.menu(list(ANNONCES), lambda v: self.modifier("annonces", "niveau", ANNONCES[v]), ligne=ligne, largeur=240,
+               valeur=inverse(ANNONCES, self.cfg.get("annonces", "niveau", fallback="importantes"), list(ANNONCES)[0]))
+        ctk.CTkLabel(ligne, text="l'ingénieur parle tout seul (carburant, drapeaux, dégâts...)",
+                     text_color="gray60").pack(side="left")
 
     def changer_source(self, valeur):
         self.modifier("telemetrie", "source", "lmu" if valeur == "LMU en direct" else "simulation")
@@ -815,6 +829,7 @@ class Application(ctk.CTk):
         self.journal.grid(row=5, column=0, sticky="nsew", padx=16, pady=(6, 8))
         self.journal.tag_config("pilote", foreground="#5dade2")
         self.journal.tag_config("inge", foreground="#58d68d")
+        self.journal.tag_config("annonce", foreground="#f5b041")
         self.journal.tag_config("erreur", foreground="#ec7063")
         self.journal.tag_config("info", foreground="gray60")
         pied = ctk.CTkFrame(parent, fg_color="transparent")
@@ -840,7 +855,7 @@ class Application(ctk.CTk):
             self.compteur.configure(text=f"Questions cette session : {self.questions}  ·  dépensé : {cout:.3f} centime")
 
     def ecrire(self, texte, genre="info"):
-        prefixe = {"pilote": "Toi  > ", "inge": "Ingé > "}.get(genre, "")
+        prefixe = {"pilote": "Toi  > ", "inge": "Ingé > ", "annonce": "Ingé (annonce) > "}.get(genre, "")
         self.journal.insert("end", f"{time.strftime('%H:%M:%S')}  {prefixe}{texte}\n", genre)
         self.journal.see("end")
         if genre == "inge":
@@ -948,6 +963,15 @@ def verifier_installation(chemin_rapport):
     etape("pygame", lambda: __import__("pygame").version.ver)
     etape("manettes", lambda: (__import__("ingenieur.manettes", fromlist=["x"]).surveillance().erreur or "ok"))
     etape("télémétrie LMU", lambda: diagnostic.DiagnosticLMU().verifier())
+
+    def suivi_simulation():
+        from ingenieur.contexte import construire_contexte
+        from ingenieur.sources import ouvrir_suivi
+        suivi = ouvrir_suivi("simulation", demarrer=False)
+        suivi.source.avance_rapide(suivi.ingerer)
+        return f"tableau de bord de {len(construire_contexte(suivi).split())} mots"
+
+    etape("suivi de course (fausse course)", suivi_simulation)
     def voix_en_ligne():
         import asyncio
 

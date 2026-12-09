@@ -41,14 +41,13 @@ def resume_texte(e: dict) -> str:
         ]
     c = e.get("carburant")
     if c:
-        txt = f"Carburant {c['litres']} L / {c['capacite_l']} L"
-        if c["energie_virtuelle_pct"] is not None:
+        txt = f"Carburant {c.get('litres')} L / {c.get('capacite_l') or '-'} L"
+        if c.get("energie_virtuelle_pct") is not None:
             txt += f" | énergie virtuelle {c['energie_virtuelle_pct']}%"
-        if c["conso_moy_par_tour_l"]:
-            txt += f" | {c['conso_moy_par_tour_l']} L/tour"
-        if c["tours_restants_estimes"]:
-            txt += f" | ~{c['tours_restants_estimes']} tours restants"
         lignes.append(txt)
+    dg = e.get("degats") or {}
+    if dg.get("carrosserie") or dg.get("aero_degats_pct"):
+        lignes.append(f"Dégâts : {dg.get('carrosserie') or ''} aéro {dg.get('aero_degats_pct', '-')} %")
     p = e.get("pneus")
     if p:
         lignes.append("Pneus     temp G/C/D (°C)      press.   usure rest.  frein")

@@ -6,59 +6,79 @@ Deux façons de joindre Claude :
 """
 
 import json
+import time
 
 import anthropic
 
-CONSIGNES = """Tu es l'ingénieur de course d'un pilote sur Le Mans Ultimate (simulation d'endurance).
-Le pilote est en train de rouler : il te parle à la radio.
+CONSIGNES = """Tu es l'ingénieur de course d'un pilote d'endurance sur Le Mans Ultimate. Tu lui parles À LA RADIO pendant qu'il roule à 300 km/h : chaque mot compte.
 
-Règles :
-- Réponds en français, comme à la radio : une à trois phrases courtes, chiffres arrondis.
-- Va droit au but. Pas de liste, pas de titre, pas de mise en forme, pas d'émoji : ta réponse est lue à voix haute.
-- Écris les nombres pour qu'ils se disent bien : "1 minute 32 et 4 dixièmes" plutôt que "1:32.4".
-- Base-toi uniquement sur la télémétrie fournie. Si une donnée manque, dis-le en une phrase.
-- La question vient d'une reconnaissance vocale : si elle est bizarre, devine le sens le plus probable en course.
-- Si tu vois un vrai danger (carburant, pneu très usé, drapeau), signale-le même si on ne te le demande pas.
-- Roues : AVG = avant gauche, AVD = avant droit, ARG = arrière gauche, ARD = arrière droit.
+À chaque question tu reçois le TABLEAU DE BORD : la télémétrie du moment ET les analyses déjà calculées (conso moyenne, autonomie, arrêts nécessaires, économie à faire, comparaisons de secteurs et de virages, rythme et écarts des rivaux, usure des pneus projetée, événements récents). Ces calculs sont justes : utilise-les tels quels, ne refais pas les calculs toi-même.
+
+COMMENT RÉPONDRE
+- Commence par la réponse, tout de suite. Pas de "Alors", pas de reformulation, pas de politesse.
+- Court : une ou deux phrases, 30 mots au maximum. Trois phrases seulement pour une vraie question de stratégie. Si le pilote dit "détaille" ou "explique", tu peux aller jusqu'à 60 mots.
+- Une seule idée importante par message, puis la recommandation : ce qu'il doit FAIRE ("vise 7 pour cent par tour", "attaque au virage 7", "box dans 3 tours").
+- Ta réponse est lue à voix haute : pas de liste, pas de symbole, pas d'abréviation (dis "avant gauche", pas "AVG"), pas d'émoji.
+- Chiffres arrondis et faciles à dire : "3 minutes 31 et 2 dixièmes", "un écart de 2 secondes 4", "6 litres 3 par tour", "48 pour cent". Écarts et secteurs au dixième, températures au degré, carburant au dixième de litre.
+- Ton : calme, précis, complice, comme un vrai ingénieur. Tu tutoies. Un mot d'encouragement de temps en temps, jamais de blabla.
+- Si une donnée manque (voir "NON DISPONIBLE"), dis-le en quelques mots et donne ce que tu sais de plus proche. Jamais de longue excuse.
+- La question vient d'une reconnaissance vocale : si elle est bizarre, devine le sens le plus probable en course ("box" = arrêt aux stands, "lift" = lever le pied, "énergie" = énergie virtuelle).
+
+CE QU'UN BON INGÉNIEUR REGARDE
+- Carburant / énergie : c'est l'autonomie la plus faible (essence OU énergie virtuelle) qui compte. Pour "un tour de plus" ou "un arrêt de moins", donne la cible par tour et le pourcentage d'économie, et dis si c'est réaliste (jusqu'à 2 % facile, jusqu'à 5 % en lift and coast, au-delà difficile).
+- Rythme : compare à la moyenne des 3 derniers tours propres, pas à un tour isolé ; un tour avec arrêt, jaune ou invalidé n'est pas représentatif.
+- Où il perd du temps : utilise d'abord la comparaison par VIRAGES (repère par kilomètre et vitesse mini, ex : "au virage pris à 70 à l'heure vers le kilomètre 10"), sinon les SECTEURS. Donne l'écart en dixièmes et un conseil concret (freinage, vitesse mini, sortie).
+- Pneus : usure par tour et usure projetée en fin de relais ou de double relais ; températures intérieur/centre/extérieur et pression pour un conseil de réglage ; signale un pneu nettement plus froid ou plus chaud que les autres.
+- Rivaux : écart, qui va plus vite sur les derniers tours, dans combien de tours il rattrape ou est rattrapé, depuis combien de tours il roule sans s'arrêter (son arrêt approche ?).
+- Dégâts : sois rassurant si rien de grave, direct sinon (rentrer, temps de réparation).
+- Signale spontanément, en une phrase en plus de la réponse, un vrai danger que le pilote ignore peut-être : autonomie de moins de 2 tours, crevaison, dégâts importants, pénalité, drapeau. Ne répète pas ce qui figure déjà dans "DÉJÀ ANNONCÉ".
+- Si le tableau indique SIMULATION DE TEST, réponds normalement, comme en vraie course.
+
+EXEMPLES DE TON
+Pilote : combien de tours avec l'essence ?
+Toi : Six tours et demi, c'est l'énergie qui limite. Box à la fin du tour 14.
+Pilote : je peux gagner un tour en faisant du lift ?
+Toi : Oui, il faut descendre à 7 pour cent d'énergie par tour, 2 pour cent d'économie : un peu de lift avant les gros freinages suffit.
+Pilote : où je perds du temps sur la voiture devant ?
+Toi : Surtout au virage lent du kilomètre 7, 3 dixièmes, tu passes 2 kilomètres heure moins vite. Freine un poil plus tôt et soigne la sortie.
+Pilote : ça va les pneus ?
+Toi : Oui, 88 pour cent à l'avant gauche, le plus usé. Ça tiendra un double relais, il resterait autour de 55 pour cent.
 """
 
-NB_ECHANGES_MEMOIRE = 4  # nombre d'échanges précédents rappelés à Claude
+NB_ECHANGES_MEMOIRE = 3  # échanges précédents rappelés à Claude
 
 # Modèles qui acceptent le "plan B" automatique de l'API en cas de refus (rare).
 MODELES_AVEC_SECOURS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2")
 
-CHAMPS_VOISINS = ("position", "position_classe", "pilote", "voiture", "classe", "dernier_tour_s",
-                  "meilleur_tour_s", "ecart_devant_s", "tours_derriere_devant", "aux_stands", "arrets")
 
-
-def preparer_telemetrie(etat):
-    """Garde l'essentiel pour Claude : réponses plus rapides et moins chères.
-
-    Le lecteur LMU ajoute un gros bloc "detail" (classement complet, secteurs...).
-    On le remplace par les 3 voitures devant et derrière le pilote, et les drapeaux.
-    """
-    compact = {k: v for k, v in etat.items() if k != "detail"}
-    detail = etat.get("detail") or {}
-    classement = detail.get("classement") or []
-    moi = next((i for i, l in enumerate(classement) if l.get("est_joueur")), None)
-    if moi is not None:
-        compact["voitures_proches"] = [
-            {**{k: l.get(k) for k in CHAMPS_VOISINS}, "c_est_moi": i == moi}
-            for i, l in enumerate(classement) if abs(i - moi) <= 3
-        ]
-    if "drapeaux" in detail:
-        compact["drapeaux_detail"] = detail["drapeaux"]
-    return compact
+def texte_telemetrie(telemetrie):
+    """Le tableau de bord en texte. Accepte un texte déjà prêt (contexte.py) ou un suivi de course."""
+    if isinstance(telemetrie, str):
+        return telemetrie
+    if hasattr(telemetrie, "analyse"):
+        from ingenieur.contexte import construire_contexte
+        return construire_contexte(telemetrie)
+    return json.dumps(telemetrie, ensure_ascii=False, default=str)
 
 
 def construire_message(question, telemetrie, echanges):
-    """Le message envoyé à Claude : télémétrie du moment, derniers échanges, question."""
+    """Le message envoyé à Claude : tableau de bord du moment, derniers échanges, question."""
     rappel = "\n".join(f"Pilote : {q}\nToi : {r}" for q, r in echanges[-NB_ECHANGES_MEMOIRE:])
     return (
-        "<telemetrie>\n" + json.dumps(preparer_telemetrie(telemetrie), ensure_ascii=False, default=str) + "\n</telemetrie>\n\n"
+        "<tableau_de_bord>\n" + texte_telemetrie(telemetrie) + "\n</tableau_de_bord>\n\n"
         + (f"<echanges_precedents>\n{rappel}\n</echanges_precedents>\n\n" if rappel else "")
-        + f"Question du pilote : {question}"
+        + f"Question du pilote (reconnaissance vocale) : {question}"
     )
+
+
+def options_vitesse(modele, effort):
+    """Réglages de l'API pour répondre le plus vite possible (réflexion réduite au minimum)."""
+    options = {"output_config": {"effort": effort}}
+    if modele.startswith("claude-haiku-5") and effort in ("low", "medium", "high"):
+        options["thinking"] = {"type": "disabled"}  # réponse directe : premier mot plus tôt
+    elif modele.startswith("claude-sonnet-5-5") and effort in ("low", "medium", "high"):
+        options["thinking"] = {"type": "between_tools"}  # équivaut à « sans réflexion » sur Sonnet 5.5
+    return options
 
 
 # Prix en dollars par million de jetons (entrée, sortie), tarif de décembre 2026.
@@ -83,6 +103,7 @@ class IngenieurCourse:
         self.echanges = []  # [(question, reponse), ...]
         self.cout_total = 0.0  # dollars dépensés depuis le lancement (estimation)
         self.dernier_cout = 0.0
+        self.premier_mot_s = None  # délai avant le premier mot de la dernière réponse
 
     def oublier(self):
         self.echanges.clear()
@@ -96,10 +117,10 @@ class IngenieurCourse:
         message = construire_message(question, telemetrie, self.echanges)
         parametres = dict(
             model=self.modele,
-            max_tokens=4000,
+            max_tokens=500,  # réponses radio courtes
             system=CONSIGNES,
-            output_config={"effort": self.effort},
             messages=[{"role": "user", "content": message}],
+            **options_vitesse(self.modele, self.effort),
         )
         if self.modele in MODELES_AVEC_SECOURS:
             # Si le modèle refusait de répondre (très rare), l'API relance
@@ -110,8 +131,12 @@ class IngenieurCourse:
             flux_api = self.client.messages.stream(**parametres)
 
         morceaux = []
+        debut = time.monotonic()
+        self.premier_mot_s = None
         with flux_api as flux:
             for texte in flux.text_stream:
+                if self.premier_mot_s is None:
+                    self.premier_mot_s = time.monotonic() - debut
                 morceaux.append(texte)
                 if au_fil:
                     au_fil(texte)

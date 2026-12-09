@@ -50,6 +50,28 @@ coupe la parole. Sans volant, le bouton « Maintenir pour parler » ou la barre 
 
 Le volant est lu même quand c'est le jeu qui est au premier plan.
 
+### Ce que sait ton ingénieur (V0.4)
+
+Il suit la course en permanence (10 lectures par seconde) et garde l'historique : temps et secteurs
+de chaque tour (les tiens et ceux des autres), conso d'essence et d'énergie tour par tour, usure des
+pneus, relais, arrêts des rivaux, et même **où tu perds du temps virage par virage** face à la voiture
+devant. Les calculs (autonomie, arrêts nécessaires, économie pour un tour de plus, usure en fin de
+relais...) sont faits par l'application : l'IA n'a plus qu'à te répondre, court et juste.
+
+Exemples de questions : « combien de tours d'essence ? », « si je lift, je gagne un tour ? »,
+« où je perds du temps sur la voiture devant ? », « dans quel secteur je suis plus lent ? »,
+« ça va les pneus, je peux faire un double relais ? », « j'ai des dégâts ? »,
+« la voiture derrière revient ? », « quand est-ce que la voiture devant va s'arrêter ? ».
+
+Il parle aussi **tout seul** quand il le faut (réglable à l'étape 2) : carburant bas et « box ce
+tour », drapeaux, chocs et crevaison, pénalité, limites de piste, pluie, fin de course.
+
+Chaque tour est enregistré dans `%APPDATA%\IngenieurCourseIA\historique` (pour les analyses
+d'après-course). La feuille de route complète est dans [ROADMAP.md](ROADMAP.md).
+
+**Rapidité** : le journal affiche le délai avant le premier mot de Claude et avant la voix.
+**Haiku 5.5 est de loin le plus rapide** pour la radio ; Sonnet et Opus réfléchissent plus longtemps.
+
 ## Si ça ne marche pas
 
 | Problème | Piste |
@@ -89,10 +111,8 @@ voir `telemetrie/LICENCE_pyLMUSharedMemory.txt`).
 
 ## Prochaines étapes
 
-- Alertes automatiques : l'ingénieur parle de lui-même (carburant bas, drapeau jaune, pluie).
-- Lier une touche du clavier en plus du volant.
-- Voix encore plus rapides (lecture en continu pendant la synthèse).
-- Choix du jeu (autres simulateurs) pour une version grand public.
+Voir [ROADMAP.md](ROADMAP.md) : réponses instantanées pour les questions simples, noms des virages,
+mémoire entre les sessions, stratégie complète (undercut, sortie des stands), débrief d'après-course.
 
 ## Comment ça marche (détails)
 

@@ -1,4 +1,6 @@
-"""Choix de la source de télémétrie : vrai jeu (LMU) ou fausse course (simulation)."""
+"""Choix de la source de télémétrie : vrai jeu (LMU) ou fausse course (simulation réaliste)."""
+
+from ingenieur import config
 
 
 def ouvrir_source(nom):
@@ -6,4 +8,12 @@ def ouvrir_source(nom):
         from telemetrie.lecteur_lmu import SourceLMU
         return SourceLMU()
     from ingenieur.simulateur import SimulateurCourse
-    return SimulateurCourse(acceleration=10)  # 1 s réelle = 10 s de course
+    return SimulateurCourse()  # temps réel ; le début de course est rejoué en accéléré
+
+
+def ouvrir_suivi(nom, demarrer=True):
+    """Source + suivi de course (historique des tours, analyses, alertes), lancé en tâche de fond.
+    Les tours du pilote sont enregistrés dans le dossier des réglages, sous « historique »."""
+    from telemetrie.suivi import SuiviCourse
+    suivi = SuiviCourse(ouvrir_source(nom), dossier_historique=config.dossier() / "historique")
+    return suivi.demarrer() if demarrer else suivi

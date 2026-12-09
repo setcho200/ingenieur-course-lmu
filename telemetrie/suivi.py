@@ -1,0 +1,1092 @@
+"""
+Suivi de course : la MÉMOIRE de l'ingénieur.
+
+Le lecteur (lecteur_lmu.py) ou le simulateur ne donnent qu'un instantané. Ce module
+les lit 10 fois par seconde en tâche de fond et construit tout ce qu'un vrai
+ingénieur suit sur ses écrans :
+  - chaque tour du pilote : temps, secteurs, carburant et énergie consommés, usure
+    des pneus, tour propre ou non (stands, jaune, tour invalidé) ;
+  - les relais (stints) : début, carburant, pneus, nombre de tours ;
+  - les tours de TOUTES les voitures (temps + secteurs), pour comparer les rythmes ;
+  - des "points de passage" tous les 50 m pour chaque voiture : on sait ainsi où,
+    sur le tour, le pilote gagne ou perd du temps face à la voiture devant ;
+  - les virages, détectés tout seuls grâce à la courbe de vitesse du pilote ;
+  - les événements (dépassements, arrêts des rivaux, drapeaux, chocs, pénalités...) ;
+  - les ALERTES à dire spontanément à la radio (carburant, crevaison, drapeaux...).
+
+analyse() renvoie un dictionnaire avec toutes ces analyses, déjà calculées en Python
+(l'IA n'a plus qu'à expliquer : réponses plus justes et plus rapides).
+Chaque tour du pilote est aussi enregistré sur le disque (un fichier par session),
+pour les analyses d'après-course.
+"""
+
+import json
+import math
+import statistics
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+ROUES = ("AVG", "AVD", "ARG", "ARD")
+PAS_CP_M = 50.0             # un point de passage tous les 50 m
+TOURS_CP_GARDES = 4         # points de passage gardés par voiture (derniers tours)
+TOURS_VOITURE_GARDES = 40   # tours gardés par voiture adverse
+FORCE_CHOC = 3000           # HYPOTHÈSE : en dessous, simple vibreur / contact léger
+FORCE_GROS_CHOC = 12000
+
+
+def _moyenne(valeurs):
+    valeurs = [v for v in valeurs if v is not None]
+    return sum(valeurs) / len(valeurs) if valeurs else None
+
+
+def _pente(valeurs):
+    """Pente (unité par tour) d'une série, par moindres carrés. None si moins de 3 points."""
+    if len(valeurs) < 3:
+        return None
+    n = len(valeurs)
+    xm, ym = (n - 1) / 2, sum(valeurs) / n
+    den = sum((i - xm) ** 2 for i in range(n))
+    return sum((i - xm) * (v - ym) for i, v in enumerate(valeurs)) / den if den else None
+
+
+def _arrondi(x, n=1):
+    return round(x, n) if isinstance(x, (int, float)) else None
+
+
+class Voiture:
+    """Ce qu'on garde pour chaque voiture (adversaires ET pilote)."""
+
+    def __init__(self, ligne):
+        self.id = ligne["_id"]
+        self.tours = deque(maxlen=TOURS_VOITURE_GARDES)  # dicts : num, temps, secteurs, stands
+        self.cp = {}            # n° de tour -> liste des temps de passage (s) aux points
+        self.cp_vitesse = {}    # n° de tour -> vitesses (km/h) aux points
+        self.vmin = {}          # n° de tour -> vitesse mini (km/h) mesurée dans chaque virage
+        self.dernier_c = None   # distance continue (tours * longueur + distance dans le tour)
+        self.dernier_t = None
+        self.dernier_v = None
+        self.tours_vus = ligne["tours"]
+        self.attente = None     # tour terminé dont le temps n'est pas encore publié par le jeu
+        self.stands_pendant_tour = bool(ligne["aux_stands"])
+        self.aux_stands = bool(ligne["aux_stands"])
+        self.tour_dernier_arret = None
+        self.longueurs_relais = []
+        self.maj(ligne)
+
+    def maj(self, ligne):
+        self.nom = ligne["pilote"]
+        self.voiture = ligne["voiture"]
+        self.classe = ligne["classe"]
+
+
+class SuiviCourse:
+    def __init__(self, source, frequence_hz=10, dossier_historique=None):
+        self.source = source
+        self.periode = 1 / frequence_hz
+        self.dossier_historique = Path(dossier_historique) if dossier_historique else None
+        self._verrou = threading.RLock()
+        self._arret = threading.Event()
+        self._fil = None
+        self.erreur = None
+        self.alertes = deque(maxlen=20)     # (priorité, catégorie, texte) à dire à la radio
+        self.annonces_faites = deque(maxlen=8)
+        self._reinitialiser()
+
+    # ================================================================== cycle de vie
+    def _reinitialiser(self):
+        self.dernier = {}
+        self.cle_session = None
+        self.longueur = 0.0
+        self.voitures = {}
+        self.tours_joueur = []      # tours complets du pilote (dicts)
+        self.relais = []            # relais du pilote
+        self.evenements = deque(maxlen=40)
+        self.tour_en_cours = None   # accumulateurs du tour en cours du pilote
+        self.trace_ref = None       # courbe de vitesse de référence [(distance, vitesse)]
+        self.zones = []             # virages détectés [(début_m, fin_m, apex_m, v_min)]
+        self.temps_ref_zones = None
+        self.dernier_et = None
+        self._deja_alerte = set()
+        self._memo = {}
+        self._fichier = None
+        self.usure_debut_pneus = None
+        self.tour_debut_pneus = 0
+        self.freins_mm_neufs = None
+        self.dernier_usure = {}
+        self._position_ligne = None
+
+    def demarrer(self):
+        if hasattr(self.source, "avance_rapide"):
+            # Simulateur : on rejoue le début de course en accéléré pour avoir un historique.
+            self.source.avance_rapide(self.ingerer)
+            self.alertes.clear()  # rien à annoncer sur le passé
+        self._fil = threading.Thread(target=self._boucle, daemon=True, name="suivi-course")
+        self._fil.start()
+        return self
+
+    def arreter(self):
+        self._arret.set()
+        if hasattr(self.source, "fermer"):
+            try:
+                self.source.fermer()
+            except Exception:
+                pass
+
+    def _boucle(self):
+        while not self._arret.is_set():
+            debut = time.monotonic()
+            try:
+                self.ingerer(self.source.lire())
+                self.erreur = None
+            except Exception as err:  # ne jamais arrêter le suivi
+                self.erreur = str(err)
+            self._arret.wait(max(0.0, self.periode - (time.monotonic() - debut)))
+
+    def instantane(self):
+        with self._verrou:
+            return self.dernier
+
+    def pret(self):
+        e = self.instantane()
+        return bool(e.get("en_piste") and e.get("joueur"))
+
+    # ================================================================== ingestion
+    def ingerer(self, etat):
+        with self._verrou:
+            if not etat.get("connecte") or "session" not in etat:
+                self.dernier = etat
+                return
+            s = etat["session"]
+            cle = (s["circuit"], s["type"])
+            et = s["temps_ecoule_s"]
+            if cle != self.cle_session or (self.dernier_et is not None and et < self.dernier_et - 5):
+                self._reinitialiser()
+                self.cle_session = cle
+                self._evenement(et, None, f"Nouvelle session : {s['type']} à {s['circuit']}.")
+            self.longueur = s.get("longueur_circuit_m") or self.longueur or 1.0
+            ancien = self.dernier
+            self.dernier = etat
+            self.dernier_et = et
+            self._memo = {}
+            self._suivre_voitures(etat, et)
+            if etat.get("joueur"):
+                self._suivre_joueur(etat, ancien, et)
+                self._suivre_evenements(etat, ancien, et)
+
+    # ------------------------------------------------------------------ toutes les voitures
+    def _suivre_voitures(self, etat, et):
+        L = self.longueur
+        nb_cp = max(1, int(L // PAS_CP_M))
+        for ligne in etat.get("classement", []):
+            v = self.voitures.get(ligne["_id"])
+            if v is None:
+                v = self.voitures[ligne["_id"]] = Voiture(ligne)
+            v.maj(ligne)
+            # Tour terminé ?
+            if ligne["tours"] > v.tours_vus:
+                if ligne["tours"] == v.tours_vus + 1:
+                    v.attente = {"num": ligne["tours"], "et": et, "ancien_temps": ligne["dernier_tour_s"],
+                                 "stands": v.stands_pendant_tour}
+                v.tours_vus = ligne["tours"]
+                v.stands_pendant_tour = bool(ligne["aux_stands"])
+            if v.attente and (ligne["dernier_tour_s"] != v.attente["ancien_temps"] or et - v.attente["et"] > 2.5):
+                if ligne["dernier_tour_s"]:
+                    v.tours.append({"num": v.attente["num"], "temps": ligne["dernier_tour_s"],
+                                    "secteurs": ligne["secteurs_dernier_tour"], "stands": v.attente["stands"],
+                                    "fin_et": v.attente["et"]})
+                v.attente = None
+            # Arrêts aux stands
+            if ligne["aux_stands"]:
+                v.stands_pendant_tour = True
+            if ligne["aux_stands"] and not v.aux_stands:
+                if v.tour_dernier_arret is not None and ligne["tours"] - v.tour_dernier_arret > 2:
+                    v.longueurs_relais.append(ligne["tours"] - v.tour_dernier_arret)
+                v.tour_dernier_arret = ligne["tours"]
+            v.aux_stands = bool(ligne["aux_stands"])
+            # Points de passage (temps à chaque tranche de 50 m)
+            c = ligne["tours"] * L + ligne["distance_tour_m"]
+            vit = ligne.get("vitesse_kmh") or 0.0
+            if v.dernier_c is not None and 0 < c - v.dernier_c < L / 2 and et > v.dernier_t:
+                k0 = math.floor(v.dernier_c / PAS_CP_M) + 1
+                k1 = math.floor(c / PAS_CP_M)
+                for k in range(k0, k1 + 1):
+                    pos = k * PAS_CP_M
+                    n_tour = int(pos // L)
+                    idx = int(round((pos - n_tour * L) / PAS_CP_M))
+                    if idx >= nb_cp:
+                        continue
+                    f = (pos - v.dernier_c) / (c - v.dernier_c)
+                    liste = v.cp.setdefault(n_tour, [None] * nb_cp)
+                    vitesses = v.cp_vitesse.setdefault(n_tour, [None] * nb_cp)
+                    liste[idx] = v.dernier_t + f * (et - v.dernier_t)
+                    vitesses[idx] = v.dernier_v + f * (vit - v.dernier_v)
+                for vieux in [n for n in v.cp if n < ligne["tours"] - TOURS_CP_GARDES]:
+                    del v.cp[vieux]
+                    v.cp_vitesse.pop(vieux, None)
+            v.dernier_c, v.dernier_t, v.dernier_v = c, et, vit
+            if self.zones and vit > 0:
+                d = ligne["distance_tour_m"]
+                for iz, (debut, fin, _, _) in enumerate(self.zones):
+                    if debut <= d < fin:
+                        mins = v.vmin.setdefault(ligne["tours"], [None] * len(self.zones))
+                        if len(mins) == len(self.zones) and (mins[iz] is None or vit < mins[iz]):
+                            mins[iz] = vit
+                        break
+                for vieux in [n for n in v.vmin if n < ligne["tours"] - TOURS_CP_GARDES]:
+                    del v.vmin[vieux]
+
+    # ------------------------------------------------------------------ le pilote
+    def _suivre_joueur(self, etat, ancien, et):
+        j = etat["joueur"]
+        c = etat.get("carburant", {})
+        p = etat.get("pneus", {})
+        dr = etat.get("drapeaux", {})
+        usure = {r: p[r]["usure_restante_pct"] for r in ROUES if r in p}
+
+        # Pneus neufs ? (l'usure restante remonte)
+        if usure and (self.usure_debut_pneus is None or
+                      sum(usure.values()) > sum(self.dernier_usure.values()) + 4):
+            if self.usure_debut_pneus is not None:
+                self._evenement(et, j["tours_completes"], "Pneus neufs montés.")
+            self.usure_debut_pneus = dict(usure)
+            self.tour_debut_pneus = j["tours_completes"]
+        if usure:
+            self.dernier_usure = usure
+        # Freins neufs (API web) : on retient l'épaisseur la plus grande vue
+        epaisseurs = [p[r].get("frein_epaisseur_mm") for r in ROUES if r in p]
+        if all(epaisseurs) and epaisseurs:
+            if self.freins_mm_neufs is None or sum(epaisseurs) > sum(self.freins_mm_neufs) + 1:
+                self.freins_mm_neufs = epaisseurs
+
+        # Relais : un nouveau commence à la sortie des stands (ou au tout début)
+        litres = c.get("litres")
+        ve = c.get("energie_virtuelle_pct")
+        if not self.relais or (ancien.get("joueur", {}).get("aux_stands") and not j["aux_stands"]):
+            if self.relais:
+                self.relais[-1]["fin_tour"] = j["tours_completes"]
+            self.relais.append({"num": len(self.relais) + 1, "debut_tour": j["tours_completes"], "debut_et": et,
+                                "carbu_debut": litres, "ve_debut": ve, "fin_tour": None})
+        # Ravitaillement détecté
+        ancien_c = ancien.get("carburant", {}) if ancien else {}
+        if litres is not None and ancien_c.get("litres") is not None and litres > ancien_c["litres"] + 0.8:
+            if self.tour_en_cours:
+                self.tour_en_cours["ravitaillement"] = True
+
+        # Tour en cours : on accumule
+        tc = self.tour_en_cours
+        if tc is None or j["tours_completes"] != tc["base"]:
+            if tc is not None and j["tours_completes"] == tc["base"] + 1:
+                self._finir_tour(tc, etat, et)
+            self.tour_en_cours = tc = {
+                "base": j["tours_completes"], "debut_et": et,
+                "carbu": litres, "ve": ve, "usure": dict(usure),
+                "complet": tc is not None and j["tours_completes"] == tc["base"] + 1,
+                "stands_debut": j["aux_stands"], "stands": j["aux_stands"], "jaune": False, "invalide": False,
+                "ravitaillement": False, "trace": [], "temps_pneus": {r: [] for r in ROUES},
+                "secteur_jaune": False,
+            }
+        if j["aux_stands"]:
+            tc["stands"] = True
+        if dr.get("full_course_yellow") or dr.get("drapeau_rouge"):
+            tc["jaune"] = True
+        if dr.get("jaunes_par_secteur", {}).get(f"S{j.get('secteur_actuel')}"):
+            tc["secteur_jaune"] = True
+        if j.get("tour_invalide"):
+            tc["invalide"] = True
+        if j.get("vitesse_kmh") is not None:
+            tc["trace"].append((j["distance_tour_m"], j["vitesse_kmh"]))
+        for r in ROUES:
+            if r in p:
+                tc["temps_pneus"][r].append(p[r]["temp_moy_c"])
+
+    def _finir_tour(self, tc, etat, et):
+        j = etat["joueur"]
+        c = etat.get("carburant", {})
+        p = etat.get("pneus", {})
+        m = etat.get("meteo", {})
+        num = tc["base"] + 1
+        conso = None
+        if tc["complet"] and tc["carbu"] is not None and c.get("litres") is not None and not tc["ravitaillement"]:
+            conso = tc["carbu"] - c["litres"]
+            conso = conso if 0 < conso < 60 else None
+        conso_ve = None
+        if tc["complet"] and tc["ve"] is not None and c.get("energie_virtuelle_pct") is not None and not tc["ravitaillement"]:
+            conso_ve = tc["ve"] - c["energie_virtuelle_pct"]
+            conso_ve = conso_ve if 0 < conso_ve < 60 else None
+        usure_tour = {}
+        for r in ROUES:
+            if r in p and r in tc["usure"]:
+                d = tc["usure"][r] - p[r]["usure_restante_pct"]
+                if 0 <= d < 30:
+                    usure_tour[r] = round(d, 2)
+        tour = {
+            "num": num,
+            "temps": None,  # complété quand le jeu publie le temps (voir _completer_temps)
+            "secteurs": None,
+            "fin_et": et,
+            "conso_l": _arrondi(conso, 3),
+            "conso_ve_pct": _arrondi(conso_ve, 3),
+            "carbu_fin_l": c.get("litres"),
+            "ve_fin_pct": c.get("energie_virtuelle_pct"),
+            "usure_pct": usure_tour,
+            "usure_restante": {r: p[r]["usure_restante_pct"] for r in ROUES if r in p},
+            "temp_pneus_moy": {r: _arrondi(_moyenne(v)) for r, v in tc["temps_pneus"].items() if v},
+            "sortie_stands": tc["stands_debut"],
+            "entree_stands": tc["stands"] and not tc["stands_debut"],
+            "jaune": tc["jaune"],
+            "secteur_jaune": tc["secteur_jaune"],
+            "invalide": tc["invalide"],
+            "complet": tc["complet"],
+            "position": j["position"],
+            "position_classe": j["position_classe"],
+            "temp_piste_c": m.get("temp_piste_c"),
+            "pluie_pct": m.get("pluie_pct"),
+            "relais": self.relais[-1]["num"] if self.relais else 1,
+            "_trace": tc["trace"],
+        }
+        self.tours_joueur.append(tour)
+
+    def _completer_temps(self):
+        """Le temps du tour est publié par le jeu un peu après le passage de la ligne."""
+        moi = self.voitures.get(self.dernier.get("joueur", {}).get("_id"))
+        if not moi:
+            return
+        par_num = {t["num"]: t for t in moi.tours}
+        for tour in self.tours_joueur[-5:]:
+            if tour["temps"] is None and tour["num"] in par_num:
+                tour["temps"] = par_num[tour["num"]]["temps"]
+                tour["secteurs"] = par_num[tour["num"]]["secteurs"]
+                tour["propre"] = (tour["complet"] and not tour["sortie_stands"] and not tour["entree_stands"]
+                                  and not tour["jaune"] and not tour["invalide"])
+                self._apres_tour(tour)
+
+    def _apres_tour(self, tour):
+        """Un tour du pilote est complet (temps connu) : référence virages, record, disque."""
+        propres = [t for t in self.tours_joueur if t.get("propre") and t["temps"]]
+        if tour.get("propre") and tour["temps"]:
+            meilleur = min(t["temps"] for t in propres)
+            if tour["temps"] == meilleur:
+                if len(propres) > 1:
+                    self._evenement(tour["fin_et"], tour["num"], "Meilleur tour personnel.")
+                if len(tour["_trace"]) > 50:
+                    self.trace_ref = tour["_trace"]
+                    nouvelles = detecter_virages(self.trace_ref, self.longueur)
+                    if len(nouvelles) != len(self.zones):
+                        for v in self.voitures.values():
+                            v.vmin = {}
+                    self.zones = nouvelles
+        # Garder la mémoire raisonnable : on ne garde les courbes que des derniers tours
+        for t in self.tours_joueur[:-3]:
+            t["_trace"] = []
+        self._enregistrer(tour)
+
+    def _enregistrer(self, tour):
+        if not self.dossier_historique:
+            return
+        try:
+            if self._fichier is None:
+                self.dossier_historique.mkdir(parents=True, exist_ok=True)
+                circuit, type_session = self.cle_session or ("?", "?")
+                nom = f"{time.strftime('%Y-%m-%d_%Hh%M')}_{circuit}_{type_session}".replace(" ", "_")
+                nom = "".join(ch for ch in nom if ch.isalnum() or ch in "_-.")
+                self._fichier = self.dossier_historique / f"{nom}.jsonl"
+            ligne = {k: v for k, v in tour.items() if not k.startswith("_")}
+            with open(self._fichier, "a", encoding="utf-8") as f:
+                f.write(json.dumps(ligne, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+
+    # ------------------------------------------------------------------ événements et alertes
+    def _evenement(self, et, tour, texte):
+        self.evenements.append({"et": et, "tour": tour, "texte": texte})
+
+    def _alerte(self, cle, priorite, categorie, texte):
+        """priorité : 1 = critique, 2 = importante, 3 = information. Une seule fois par clé."""
+        if cle in self._deja_alerte:
+            return
+        self._deja_alerte.add(cle)
+        self.alertes.append((priorite, categorie, texte))
+
+    def prendre_alerte(self, niveau_max):
+        """La plus urgente des alertes en attente dont la priorité <= niveau_max, ou None."""
+        with self._verrou:
+            for a in [a for a in self.alertes if a[0] > niveau_max]:
+                self.alertes.remove(a)  # celles qu'on ne dira pas ne s'accumulent pas
+            if not self.alertes:
+                return None
+            meilleure = min(self.alertes, key=lambda a: a[0])
+            self.alertes.remove(meilleure)
+            return meilleure[2]
+
+    def noter_annonce(self, texte):
+        with self._verrou:
+            self.annonces_faites.append((self.dernier_et, texte))
+
+    def _suivre_evenements(self, etat, ancien, et):
+        j = etat["joueur"]
+        aj = ancien.get("joueur") if ancien else None
+        dr, adr = etat.get("drapeaux", {}), (ancien.get("drapeaux", {}) if ancien else {})
+        tour = j["tours_completes"] + 1
+        course = etat["session"].get("est_course")
+        self._completer_temps()
+
+        if aj:
+            # Position : jugée sur la ligne (pas à chaque échange de place dans le trafic)
+            if course and j["tours_completes"] != aj["tours_completes"]:
+                avant = self._position_ligne
+                self._position_ligne = j["position_classe"]
+                if avant is not None and avant != j["position_classe"]:
+                    gagne = j["position_classe"] < avant
+                    self._evenement(et, tour, f"{'Gagne' if gagne else 'Perd'} {abs(avant - j['position_classe'])} "
+                                              f"place(s) sur le dernier tour : P{j['position_classe']} en classe.")
+                    self._alerte(("pos", et), 3, "position",
+                                 f"{'Bien joué, ' if gagne else ''}P{j['position_classe']} en classe.")
+            if j.get("penalites", 0) > aj.get("penalites", 0):
+                self._evenement(et, tour, "Pénalité reçue.")
+                self._alerte(("penalite", et), 1, "penalite", "Attention, pénalité reçue. Je regarde laquelle.")
+            if j["aux_stands"] and not aj["aux_stands"]:
+                self._evenement(et, tour, "Entrée aux stands.")
+            if aj["aux_stands"] and not j["aux_stands"]:
+                self._evenement(et, tour, "Sortie des stands.")
+        # Drapeaux
+        if dr.get("full_course_yellow") and not adr.get("full_course_yellow"):
+            self._evenement(et, tour, "Full course yellow.")
+            self._alerte(("fcy", et), 1, "drapeau", "Full course yellow, full course yellow. Ralentis.")
+        if adr.get("full_course_yellow") and not dr.get("full_course_yellow"):
+            self._evenement(et, tour, "Fin de la full course yellow.")
+            self._alerte(("fcy_fin", et), 1, "drapeau", "Drapeau vert, vert, vert.")
+        if dr.get("drapeau_rouge") and not adr.get("drapeau_rouge"):
+            self._evenement(et, tour, "Drapeau rouge.")
+            self._alerte(("rouge", et), 1, "drapeau", "Drapeau rouge, rentre aux stands.")
+        jaunes = {k for k, v in dr.get("jaunes_par_secteur", {}).items() if v}
+        anciens = {k for k, v in adr.get("jaunes_par_secteur", {}).items() if v}
+        for s in sorted(jaunes - anciens):
+            self._evenement(et, tour, f"Drapeau jaune en {s}.")
+            num = int(s[1])
+            prochain = j.get("secteur_actuel") in (num, num - 1 if num > 1 else 3)
+            self._alerte(("jaune", s, et), 2 if prochain else 3, "drapeau", f"Jaune secteur {num}.")
+        if dr.get("drapeau_bleu") and not adr.get("drapeau_bleu"):
+            self._alerte(("bleu", round(et / 30)), 2, "drapeau", "Drapeau bleu, voiture plus rapide derrière.")
+        # Dégâts
+        dg, adg = etat.get("degats", {}), (ancien.get("degats", {}) if ancien else {})
+        if dg.get("dernier_choc_temps_s") and dg.get("dernier_choc_temps_s") != adg.get("dernier_choc_temps_s"):
+            force = dg.get("dernier_choc_force") or 0
+            if force >= FORCE_CHOC:
+                gros = force >= FORCE_GROS_CHOC
+                self._evenement(et, tour, f"{'Gros choc' if gros else 'Choc'} (force {force}).")
+                self._alerte(("choc", dg["dernier_choc_temps_s"]), 1 if gros else 2, "degats",
+                             "Gros choc ! Ça va ? Je regarde les dégâts." if gros else "Petit contact, je surveille.")
+        for r in dg.get("crevaisons", []):
+            self._evenement(et, tour, f"Crevaison {r}.")
+            self._alerte(("crevaison", r, j["arrets"]), 1, "degats",
+                         f"Crevaison {NOMS_ROUES[r]} ! Rentre aux stands doucement.")
+        for zone, n in dg.get("carrosserie", {}).items():
+            if n > adg.get("carrosserie", {}).get(zone, 0):
+                self._evenement(et, tour, f"Dégâts carrosserie {zone} ({'importants' if n >= 2 else 'légers'}).")
+        if dg.get("surchauffe_moteur") and not adg.get("surchauffe_moteur"):
+            self._alerte(("surchauffe", tour), 1, "voiture", "Le moteur surchauffe ! Dégage les entrées d'air, sors de l'aspiration.")
+        # Limites de piste
+        v, av = etat.get("voiture", {}), (ancien.get("voiture", {}) if ancien else {})
+        if (v.get("limites_piste_points") or 0) > (av.get("limites_piste_points") or 0):
+            n = v["limites_piste_points"]
+            self._evenement(et, tour, f"Limites de piste : {n} point(s).")
+            par_penalite = etat["session"].get("limites_piste_points_par_penalite")
+            reste = f", encore {par_penalite - n} avant la pénalité" if par_penalite and par_penalite > n else ""
+            self._alerte(("limites", n), 2, "limites", f"Attention aux limites de piste{reste}.")
+        # Météo
+        m, am = etat.get("meteo", {}), (ancien.get("meteo", {}) if ancien else {})
+        if m.get("pluie_pct", 0) >= 5 > am.get("pluie_pct", 0):
+            self._evenement(et, tour, "La pluie commence.")
+            self._alerte(("pluie", round(et / 300)), 2, "meteo", "Il commence à pleuvoir.")
+        if am.get("pluie_pct", 0) >= 5 > m.get("pluie_pct", 0):
+            self._evenement(et, tour, "La pluie s'arrête.")
+        # Rivaux proches (même classe) : arrêts aux stands
+        cl = etat.get("classement", [])
+        moi = next((l for l in cl if l["est_joueur"]), None)
+        if moi and ancien:
+            anciens_stands = {l["_id"]: l["aux_stands"] for l in ancien.get("classement", [])}
+            for l in cl:
+                if l["est_joueur"] or l["classe"] != moi["classe"]:
+                    continue
+                if abs(l["position_classe"] - moi["position_classe"]) <= 2 and l["aux_stands"] and not anciens_stands.get(l["_id"], True):
+                    devant = l["position_classe"] < moi["position_classe"]
+                    self._evenement(et, tour, f"{l['voiture']} (P{l['position_classe']} classe, "
+                                              f"{'devant' if devant else 'derrière'}) rentre aux stands.")
+                    self._alerte(("rival_stands", l["_id"], l.get("arrets")), 3, "rivaux",
+                                 f"La voiture {'devant' if devant else 'derrière'} rentre aux stands.")
+        # Carburant / énergie : alertes calculées depuis l'analyse
+        if course and not j["aux_stands"]:
+            st = self.analyse_carburant()
+            reste = st.get("tours_restants")
+            if reste is not None and st.get("conso_moy") and not self.voitures_en_fin(etat):
+                limite = "d'énergie" if st.get("limitant") == "énergie virtuelle" else "d'essence"
+                relais = self.relais[-1]["num"] if self.relais else 0
+                if reste <= 1.2:
+                    self._alerte(("carbu", relais, 1), 1, "carburant", f"Box, box, box ce tour. Plus que {reste:.1f} tour {limite}.")
+                elif reste <= 2.2:
+                    self._alerte(("carbu", relais, 2), 2, "carburant", f"Deux tours {limite} restants, on prépare l'arrêt.")
+                elif reste <= 3.5:
+                    self._alerte(("carbu", relais, 3), 3, "carburant", f"Environ trois tours {limite}.")
+            # La voiture derrière revient
+            ecart = j.get("ecart_derriere_meme_classe_s")
+            if ecart is not None and ecart < 1.0:
+                self._alerte(("derriere", tour // 3), 3, "rivaux", f"Voiture derrière à {ecart:.1f} seconde, défends.")
+        # Fin de course
+        restant = etat["session"].get("temps_restant_s")
+        if course and restant:
+            for minutes in (30, 10, 5):
+                if restant <= minutes * 60 < restant + 3:
+                    self._alerte(("fin", minutes), 2, "course", f"Encore {minutes} minutes de course.")
+
+    def voitures_en_fin(self, etat):
+        """Vrai si la course est sur le point de finir (pas d'alerte de stand inutile)."""
+        st = self.analyse_strategie()
+        return st.get("arrets_necessaires") == 0
+
+    # ================================================================== ANALYSES
+    def analyse(self):
+        """Toutes les analyses, prêtes à être résumées pour l'IA."""
+        with self._verrou:
+            if "analyse" in self._memo:
+                return self._memo["analyse"]
+            e = self.dernier
+            if not e.get("joueur"):
+                return {}
+            res = {
+                "rythme": self.analyse_rythme(),
+                "secteurs": self.analyse_secteurs(),
+                "carburant": self.analyse_carburant(),
+                "strategie": self.analyse_strategie(),
+                "pneus": self.analyse_pneus(),
+                "rivaux": self.analyse_rivaux(),
+                "virages": self.analyse_virages(),
+                "relais": dict(self.relais[-1]) if self.relais else None,
+                "tours": [{k: v for k, v in t.items() if not k.startswith("_")} for t in self.tours_joueur[-6:]],
+                "evenements": list(self.evenements)[-8:],
+                "annonces": list(self.annonces_faites)[-4:],
+            }
+            self._memo["analyse"] = res
+            return res
+
+    def _propres(self, n=None, relais=None):
+        tours = [t for t in self.tours_joueur if t.get("propre") and t.get("temps")]
+        if relais is not None:
+            tours = [t for t in tours if t["relais"] == relais]
+        if tours:  # on écarte les tours très lents (trafic, faute) : > 107 % du meilleur
+            ref = min(t["temps"] for t in tours)
+            tours = [t for t in tours if t["temps"] <= ref * 1.07]
+        return tours[-n:] if n else tours
+
+    def analyse_rythme(self):
+        j = self.dernier["joueur"]
+        tous = [t for t in self.tours_joueur if t.get("temps")]
+        propres = self._propres()
+        recents = [t["temps"] for t in propres[-3:]]
+        relais = self.relais[-1]["num"] if self.relais else None
+        du_relais = [t["temps"] for t in self._propres(relais=relais)]
+        return {
+            "dernier": j.get("dernier_tour_s"),
+            "dernier_propre": tous[-1].get("propre") if tous else None,
+            "meilleur": j.get("meilleur_tour_s"),
+            "moyenne_3": _arrondi(_moyenne(recents), 3) if recents else None,
+            "regularite": _arrondi(statistics.pstdev(recents), 2) if len(recents) >= 3 else None,
+            "tendance_relais_s_par_tour": _arrondi(_pente(du_relais), 2),
+            "delta_live": j.get("delta_meilleur_tour_s"),
+            "tours_propres": len(propres),
+            "derniers": [(t["num"], t["temps"], t.get("propre")) for t in tous[-5:]],
+        }
+
+    def analyse_secteurs(self):
+        e = self.dernier
+        j = e["joueur"]
+        cl = e.get("classement", [])
+        moi = self.voitures.get(j["_id"])
+        res = {"dernier": j.get("secteurs_dernier_tour")}
+        perso = [t["secteurs"] for t in self._propres() if t.get("secteurs")]
+        if moi:  # les tours vus par le classement (au cas où un tour a raté le suivi détaillé)
+            perso += [t["secteurs"] for t in moi.tours if not t["stands"] and t.get("secteurs")]
+        res["meilleurs_perso"] = _meilleurs_secteurs(perso + [j.get("secteurs_meilleur_tour")])
+        if all(res["meilleurs_perso"]):
+            res["tour_ideal"] = round(sum(res["meilleurs_perso"]), 3)
+        meme_classe = [l for l in cl if l["classe"] == j["classe"]]
+        tous_classe = []
+        for l in meme_classe:
+            v = self.voitures.get(l["_id"])
+            tous_classe += [l.get("secteurs_meilleur_tour")]
+            if v:
+                tous_classe += [t["secteurs"] for t in v.tours if not t["stands"]]
+        res["meilleurs_classe"] = _meilleurs_secteurs(tous_classe)
+        devant, derriere = _voisins_classe(cl, j)
+        for nom, l in (("devant", devant), ("derriere", derriere)):
+            if l:
+                res[nom] = {"voiture": l["voiture"], "secteurs": l.get("secteurs_dernier_tour"),
+                            "moyenne_3": self._moyenne_secteurs(l["_id"])}
+        res["moi_moyenne_3"] = _moyenne_secteurs([t["secteurs"] for t in self._propres(3) if t.get("secteurs")])
+        return res
+
+    def _moyenne_secteurs(self, id_voiture):
+        v = self.voitures.get(id_voiture)
+        if not v:
+            return None
+        return _moyenne_secteurs([t["secteurs"] for t in list(v.tours)[-3:] if not t["stands"] and t.get("secteurs")])
+
+    def analyse_carburant(self):
+        if "carbu" in self._memo:
+            return self._memo["carbu"]
+        e = self.dernier
+        c = e.get("carburant", {})
+        j = e["joueur"]
+        valides = [t for t in self.tours_joueur if t.get("conso_l") and t["complet"] and not t["sortie_stands"]
+                   and not t["entree_stands"] and not t["jaune"]]
+        valides_ve = [t for t in self.tours_joueur if t.get("conso_ve_pct") and t["complet"] and not t["sortie_stands"]
+                      and not t["entree_stands"] and not t["jaune"]]
+        conso = [t["conso_l"] for t in valides[-5:]]
+        conso_ve = [t["conso_ve_pct"] for t in valides_ve[-5:]]
+        moy = _moyenne(conso[-3:])
+        moy_ve = _moyenne(conso_ve[-3:])
+        # Pas encore de tour complet : estimation sur le tour en cours
+        tc = self.tour_en_cours
+        fraction = (j.get("distance_tour_m") or 0) / self.longueur if self.longueur else 0
+        estime = False
+        if moy is None and tc and tc["complet"] and tc["carbu"] is not None and fraction > 0.3 and c.get("litres") is not None:
+            moy, estime = (tc["carbu"] - c["litres"]) / fraction, True
+            moy = moy if moy > 0 else None
+        if moy_ve is None and tc and tc["complet"] and tc["ve"] is not None and fraction > 0.3 and c.get("energie_virtuelle_pct") is not None:
+            moy_ve = (tc["ve"] - c["energie_virtuelle_pct"]) / fraction
+            moy_ve = moy_ve if moy_ve > 0 else None
+        litres, ve = c.get("litres"), c.get("energie_virtuelle_pct")
+        t_carbu = litres / moy if moy and litres is not None else None
+        t_ve = ve / moy_ve if moy_ve and ve is not None else None
+        options = [(t_carbu, "essence"), (t_ve, "énergie virtuelle")]
+        options = [o for o in options if o[0] is not None]
+        reste, limitant = min(options) if options else (None, None)
+        # Ce tour-ci, consommé jusqu'ici
+        tour_actuel_l = (tc["carbu"] - litres) if tc and tc["carbu"] is not None and litres is not None and tc["complet"] else None
+        res = {
+            "litres": litres,
+            "capacite_l": c.get("capacite_l"),
+            "ve_pct": ve,
+            "conso_moy": _arrondi(moy, 2),
+            "conso_moy_5": _arrondi(_moyenne(conso), 2) if conso else None,
+            "conso_min": min(conso) if conso else None,
+            "conso_max": max(conso) if conso else None,
+            "conso_derniers": [_arrondi(x, 2) for x in conso],
+            "conso_ve_moy": _arrondi(moy_ve, 2),
+            "conso_ve_derniers": [_arrondi(x, 2) for x in conso_ve],
+            "estimation_provisoire": estime,
+            "tours_restants_essence": _arrondi(t_carbu),
+            "tours_restants_ve": _arrondi(t_ve),
+            "tours_restants": _arrondi(reste),
+            "limitant": limitant,
+            "fraction_tour": round(fraction, 2),
+            "tour_actuel_conso_l": _arrondi(tour_actuel_l, 2),
+            "batterie_pct": c.get("batterie_pct"),
+            "arret_estime_s": c.get("arret_estime_s"),
+            "menu_stands": c.get("menu_stands"),
+        }
+        self._memo["carbu"] = res
+        return res
+
+    def analyse_strategie(self):
+        """Fin de course, arrêts nécessaires, économie pour gagner un tour ou un arrêt."""
+        if "strat" in self._memo:
+            return self._memo["strat"]
+        e = self.dernier
+        s, j = e["session"], e["joueur"]
+        cb = self.analyse_carburant()
+        rythme = self.analyse_rythme()
+        res = {}
+        tour_moyen = rythme["moyenne_3"] or rythme["meilleur"] or j.get("tour_estime_s")
+        f = cb["fraction_tour"]
+        position_tours = j["tours_completes"] + f
+        # Tours restants jusqu'au drapeau à damier (à mon rythme)
+        restant = None
+        if s.get("temps_restant_s") and tour_moyen:
+            fin = math.ceil(position_tours + s["temps_restant_s"] / tour_moyen)
+            restant = fin - position_tours
+            res["base_fin"] = "temps"
+        elif s.get("tours_max"):
+            fin = s["tours_max"] - (j.get("tours_derriere_leader") or 0)
+            restant = max(0.0, fin - position_tours)
+            res["base_fin"] = "tours"
+        if restant is not None:
+            res["tours_avant_arrivee"] = round(restant, 1)
+            res["tour_arrivee"] = int(round(position_tours + restant))
+        # Autonomie du relais en cours
+        if cb["tours_restants"] is not None:
+            reste = cb["tours_restants"]
+            # tours ENTIERS encore possibles après celui en cours
+            res["tours_complets_restants"] = max(0, int(math.floor(reste - (1 - f))))
+            res["dernier_tour_possible"] = j["tours_completes"] + 1 + res["tours_complets_restants"]
+        # Durée max d'un relais complet (réservoir plein / 100 % d'énergie)
+        relais_max = []
+        if cb["conso_moy"] and cb.get("capacite_l"):
+            relais_max.append(cb["capacite_l"] / cb["conso_moy"])
+        if cb["conso_ve_moy"]:
+            relais_max.append(100 / cb["conso_ve_moy"])
+        if relais_max:
+            res["tours_par_relais_plein"] = round(min(relais_max), 1)
+        # Économie pour UN TOUR DE PLUS sur ce relais
+        if cb["tours_restants"] is not None:
+            n = math.floor(cb["tours_restants"]) + 1
+            econ = {}
+            if cb["conso_moy"] and cb["litres"]:
+                cible = cb["litres"] / n
+                econ["essence"] = {"cible_par_tour": round(cible, 2), "economie_pct": round((1 - cible / cb["conso_moy"]) * 100, 1)}
+            if cb["conso_ve_moy"] and cb["ve_pct"]:
+                cible = cb["ve_pct"] / n
+                econ["énergie virtuelle"] = {"cible_par_tour": round(cible, 2), "economie_pct": round((1 - cible / cb["conso_ve_moy"]) * 100, 1)}
+            if econ:
+                res["un_tour_de_plus"] = {"tours_vises": n, **econ}
+        # Arrêts nécessaires et économie pour un arrêt de moins
+        if restant is not None and cb["tours_restants"] is not None and res.get("tours_par_relais_plein"):
+            manque = restant - cb["tours_restants"]
+            if manque <= 0:
+                res["arrets_necessaires"] = 0
+                marge_tours = cb["tours_restants"] - restant
+                res["marge_a_l_arrivee_tours"] = round(marge_tours, 1)
+                if cb["conso_moy"]:
+                    res["marge_a_l_arrivee_l"] = round(marge_tours * cb["conso_moy"], 1)
+            else:
+                arrets = math.ceil(manque / res["tours_par_relais_plein"])
+                res["arrets_necessaires"] = arrets
+                # un arrêt de moins : quelle conso moyenne faudrait-il sur toute la fin de course ?
+                econ = []
+                if cb["conso_moy"] and cb.get("capacite_l") and cb["litres"] is not None:
+                    dispo = cb["litres"] + (arrets - 1) * cb["capacite_l"]
+                    econ.append(1 - (dispo / restant) / cb["conso_moy"])
+                if cb["conso_ve_moy"] and cb["ve_pct"] is not None:
+                    dispo = cb["ve_pct"] + (arrets - 1) * 100
+                    econ.append(1 - (dispo / restant) / cb["conso_ve_moy"])
+                if econ:
+                    pct = max(econ) * 100
+                    res["un_arret_de_moins_economie_pct"] = round(pct, 1)
+                    res["un_arret_de_moins_avis"] = (
+                        "facile" if pct <= 2 else "jouable en lift and coast" if pct <= 5
+                        else "difficile" if pct <= 9 else "irréaliste")
+                # Dernier arrêt : à partir de quand peut-on aller au bout ?
+                if arrets == 1:
+                    res["fenetre_dernier_arret_a_partir_du_tour"] = int(math.ceil(
+                        position_tours + restant - res["tours_par_relais_plein"]))
+                    besoin = restant - cb["tours_restants"] + 0.5  # + une demi-tour de marge
+                    if cb["conso_moy"]:
+                        res["essence_a_mettre_pour_finir_l"] = round(min(besoin * cb["conso_moy"], cb.get("capacite_l") or 999), 1)
+                    if cb["conso_ve_moy"]:
+                        res["energie_a_mettre_pour_finir_pct"] = round(min(besoin * cb["conso_ve_moy"], 100), 1)
+        self._memo["strat"] = res
+        return res
+
+    def analyse_pneus(self):
+        e = self.dernier
+        p = e.get("pneus", {})
+        j = e["joueur"]
+        if not p:
+            return {}
+        tours_pneus = j["tours_completes"] - self.tour_debut_pneus
+        res = {"tours_sur_ces_pneus": tours_pneus, "compose": p.get("AVG", {}).get("compose"), "roues": {}}
+        strat = self.analyse_strategie()
+        relais_restant = strat.get("tours_complets_restants")
+        relais_plein = strat.get("tours_par_relais_plein")
+        for r in ROUES:
+            x = p[r]
+            usures = [t["usure_pct"].get(r) for t in self.tours_joueur[-6:]
+                      if t.get("usure_pct", {}).get(r) is not None and not t["sortie_stands"]]
+            par_tour = _moyenne(usures[-3:])
+            if par_tour is None and self.usure_debut_pneus and tours_pneus > 0:
+                par_tour = (self.usure_debut_pneus[r] - x["usure_restante_pct"]) / tours_pneus
+            g, c_, d = x["temp_surface_c"]
+            # côté intérieur/extérieur : pour une roue gauche, le bord gauche est à l'extérieur
+            ext, inter = (g, d) if r.endswith("G") else (d, g)
+            roue = {
+                "usure_restante": x["usure_restante_pct"],
+                "usure_par_tour": _arrondi(par_tour, 2),
+                "temp_int_centre_ext": [inter, c_, ext],
+                "temp_moy": x["temp_moy_c"],
+                "temp_interne": x.get("temp_interne_c"),
+                "temp_optimale": x.get("temp_optimale_c"),
+                "pression_kpa": x["pression_kpa"],
+                "temp_frein": x.get("temp_frein_c"),
+                "creve": x.get("creve"),
+            }
+            if par_tour and relais_restant is not None:
+                roue["usure_fin_relais"] = round(x["usure_restante_pct"] - par_tour * relais_restant, 1)
+                if relais_plein:
+                    roue["usure_fin_double_relais"] = round(x["usure_restante_pct"] - par_tour * (relais_restant + relais_plein), 1)
+            if x.get("frein_epaisseur_mm") and self.freins_mm_neufs:
+                neuf = self.freins_mm_neufs[ROUES.index(r)]
+                roue["frein_restant_pct"] = round(x["frein_epaisseur_mm"] / neuf * 100) if neuf else None
+            # Indices de réglage (prudents)
+            bords = (inter + ext) / 2
+            if c_ - bords > 5:
+                roue["indice"] = "centre plus chaud que les bords : pression peut-être haute"
+            elif bords - c_ > 5:
+                roue["indice"] = "bords plus chauds que le centre : pression peut-être basse"
+            elif inter - ext > 12:
+                roue["indice"] = "intérieur bien plus chaud : beaucoup de carrossage"
+            if x.get("temp_optimale_c") and x["temp_moy_c"]:
+                ecart = x["temp_moy_c"] - x["temp_optimale_c"]
+                if abs(ecart) >= 8:
+                    roue["ecart_optimum"] = round(ecart)
+            res["roues"][r] = roue
+        # Perte de temps liée aux pneus (tendance du relais)
+        res["tendance_rythme_s_par_tour"] = self.analyse_rythme()["tendance_relais_s_par_tour"]
+        return res
+
+    def analyse_rivaux(self):
+        e = self.dernier
+        cl = e.get("classement", [])
+        j = e["joueur"]
+        moi = next((l for l in cl if l["est_joueur"]), None)
+        if not moi:
+            return {}
+        mon_rythme = self.analyse_rythme()["moyenne_3"]
+
+        def fiche(l, role):
+            v = self.voitures.get(l["_id"])
+            propres = [t["temps"] for t in (list(v.tours) if v else []) if not t["stands"] and t["temps"]]
+            if propres:
+                ref = min(propres)
+                propres = [t for t in propres if t <= ref * 1.07]
+            moy = _moyenne(propres[-3:])
+            ecart, tours = _ecart(moi, l)
+            fiche = {
+                "role": role, "voiture": l["voiture"], "pilote": l["pilote"], "classe": l["classe"],
+                "position": l["position"], "position_classe": l["position_classe"],
+                "ecart_s": ecart, "ecart_tours": tours,
+                "dernier": l.get("dernier_tour_s"), "meilleur": l.get("meilleur_tour_s"),
+                "moyenne_3": _arrondi(moy, 3), "arrets": l.get("arrets"), "aux_stands": l.get("aux_stands"),
+                "penalites": l.get("penalites"),
+            }
+            if v and v.tour_dernier_arret is not None:
+                fiche["tours_depuis_arret"] = l["tours"] - v.tour_dernier_arret
+            elif v:
+                fiche["tours_depuis_arret"] = l["tours"]
+            if v and v.longueurs_relais:
+                fiche["relais_typique_tours"] = round(_moyenne(v.longueurs_relais[-3:]))
+            if tours == 0 and ecart is not None:
+                # Comparaison sur les MÊMES tours (passages sur la ligne) ; sinon sur les moyennes
+                diff = self._difference_rythme(l["_id"])
+                if diff is None and moy and mon_rythme:
+                    diff = moy - mon_rythme
+                if diff is None:
+                    return fiche
+                diff = round(diff, 2)  # > 0 : je suis plus rapide
+                fiche["je_suis_plus_rapide_de_s_par_tour"] = diff
+                if ecart < 0 and diff > 0.05:  # il est devant et je vais plus vite
+                    fiche["rattrape_dans_tours"] = round(-ecart / diff, 1)
+                if ecart > 0 and diff < -0.05:  # il est derrière et va plus vite
+                    fiche["sur_moi_dans_tours"] = round(ecart / -diff, 1)
+            return fiche
+
+        devant, derriere = _voisins_classe(cl, j)
+        res = {"classe": []}
+        if devant:
+            res["classe"].append(fiche(devant, "devant (classe)"))
+        if derriere:
+            res["classe"].append(fiche(derriere, "derrière (classe)"))
+        leader = next((l for l in cl if l["classe"] == moi["classe"] and l["position_classe"] == 1), None)
+        if leader and leader is not moi and leader is not devant:
+            res["classe"].append(fiche(leader, "leader de la classe"))
+        # Trafic : voitures d'autres classes juste devant / derrière sur la piste (au classement général)
+        idx = cl.index(moi)
+        res["general"] = []
+        for k, role in ((idx - 1, "devant (général)"), (idx + 1, "derrière (général)")):
+            if 0 <= k < len(cl) and cl[k]["classe"] != moi["classe"]:
+                res["general"].append(fiche(cl[k], role))
+        res["voitures_classe"] = sum(1 for l in cl if l["classe"] == moi["classe"])
+        return res
+
+    def _difference_rythme(self, id_voiture, n=3):
+        """Écart de rythme moyen (s/tour) sur les n derniers tours communs, hors tours aux stands.
+        > 0 : je suis plus rapide."""
+        moi = self.voitures.get(self.dernier["joueur"]["_id"])
+        lui = self.voitures.get(id_voiture)
+        if not moi or not lui:
+            return None
+        mes = {t["num"]: t["temps"] for t in moi.tours if not t["stands"] and t["temps"]}
+        ses = {t["num"]: t["temps"] for t in lui.tours if not t["stands"] and t["temps"]}
+        communs = sorted(set(mes) & set(ses))[-n:]
+        if len(communs) < 2:
+            return None
+        return sum(ses[k] - mes[k] for k in communs) / len(communs)
+
+    def analyse_virages(self):
+        """Où je gagne / perds du temps, virage par virage, face à la voiture devant et à mon meilleur tour."""
+        if not self.zones:
+            return {"disponible": False, "raison": "il faut au moins un tour propre complet pour repérer les virages"}
+        e = self.dernier
+        j = e["joueur"]
+        moi = self.voitures.get(j["_id"])
+        if not moi:
+            return {"disponible": False}
+        res = {"disponible": True, "nb_virages": len(self.zones), "comparaisons": []}
+        mon_tour = _dernier_tour_mesure(moi, self.zones, exclure_stands=True)
+        if mon_tour is None:
+            return {"disponible": False, "raison": "pas encore de tour complet mesuré"}
+        devant, _ = _voisins_classe(e.get("classement", []), j)
+        cibles = []
+        if devant:
+            cibles.append(("voiture devant", self.voitures.get(devant["_id"]), devant["voiture"]))
+        meilleur_classe = self._voiture_la_plus_rapide(j)
+        if meilleur_classe and (not devant or meilleur_classe.id != devant["_id"]):
+            cibles.append(("plus rapide de la classe", meilleur_classe, meilleur_classe.voiture))
+        for nom, v, voiture in cibles:
+            if not v:
+                continue
+            son_tour = _dernier_tour_mesure(v, self.zones, exclure_stands=True)
+            if son_tour is None:
+                continue
+            res["comparaisons"].append(_comparer(nom, voiture, mon_tour, son_tour, self.zones))
+        # Moi contre mon propre meilleur tour (si mesuré)
+        meilleurs = [t for t in self._propres() if t["num"] - 1 in moi.cp]
+        if meilleurs:
+            ref = min(meilleurs, key=lambda t: t["temps"])
+            temps_ref = _temps_zones(moi.cp.get(ref["num"] - 1), moi.cp_vitesse.get(ref["num"] - 1), self.zones,
+                                     moi.vmin.get(ref["num"] - 1))
+            if temps_ref and mon_tour["num"] != ref["num"] - 1:
+                res["comparaisons"].append(_comparer("mon meilleur tour", "moi", mon_tour,
+                                                     {"num": ref["num"] - 1, "zones": temps_ref}, self.zones))
+        res["virages"] = [{"n": i + 1, "km": round(z[2] / 1000, 1), "vitesse_mini": round(z[3])}
+                          for i, z in enumerate(self.zones)]
+        return res
+
+    def _voiture_la_plus_rapide(self, j):
+        meilleur, ref = None, None
+        for v in self.voitures.values():
+            if v.classe != j["classe"] or v.id == j["_id"]:
+                continue
+            temps = [t["temps"] for t in list(v.tours)[-5:] if not t["stands"] and t["temps"]]
+            if temps and (ref is None or min(temps) < ref):
+                meilleur, ref = v, min(temps)
+        return meilleur
+
+
+# ====================================================================== outils
+NOMS_ROUES = {"AVG": "avant gauche", "AVD": "avant droit", "ARG": "arrière gauche", "ARD": "arrière droit"}
+
+
+def _meilleurs_secteurs(listes):
+    res = [None, None, None]
+    for sect in listes:
+        if not sect:
+            continue
+        for i, x in enumerate(sect[:3]):
+            if x and (res[i] is None or x < res[i]):
+                res[i] = x
+    return res
+
+
+def _moyenne_secteurs(listes):
+    listes = [s for s in listes if s and all(s)]
+    if not listes:
+        return None
+    return [round(sum(s[i] for s in listes) / len(listes), 3) for i in range(3)]
+
+
+def _voisins_classe(classement, j):
+    meme = [l for l in classement if l["classe"] == j["classe"]]
+    moi = next((i for i, l in enumerate(meme) if l["est_joueur"]), None)
+    if moi is None:
+        return None, None
+    return (meme[moi - 1] if moi > 0 else None), (meme[moi + 1] if moi + 1 < len(meme) else None)
+
+
+def _ecart(moi, lui):
+    """(écart en secondes, écart en tours). Négatif = il est devant moi."""
+    if lui["tours_derriere_leader"] != moi["tours_derriere_leader"]:
+        return None, lui["tours_derriere_leader"] - moi["tours_derriere_leader"]  # < 0 : il a des tours d'avance
+    return round(lui["ecart_leader_s"] - moi["ecart_leader_s"], 1), 0
+
+
+def detecter_virages(trace, longueur):
+    """Repère les virages sur une courbe de vitesse : chaque creux de vitesse marqué est un virage.
+
+    Renvoie [(début_m, fin_m, apex_m, vitesse_mini)], début/fin = points les plus rapides
+    entre deux virages (les lignes droites).
+    """
+    pts = sorted((d, v) for d, v in trace if 0 <= d <= longueur)
+    if len(pts) < 50:
+        return []
+    # lissage
+    lisse = []
+    for i in range(len(pts)):
+        fen = pts[max(0, i - 3): i + 4]
+        lisse.append((pts[i][0], sum(v for _, v in fen) / len(fen)))
+    # creux : minimum local sur ±150 m, et au moins 20 km/h sous le maximum des 400 m précédents
+    creux = []
+    for i, (d, v) in enumerate(lisse):
+        voisins = [w for (x, w) in lisse if abs(x - d) <= 150]
+        if v > min(voisins) + 1e-9:
+            continue
+        avant = [w for (x, w) in lisse if d - 400 <= x < d]
+        if not avant or max(avant) - v < 20:
+            continue
+        if creux and d - creux[-1][0] < 250:  # chicane : on garde le point le plus lent
+            if v < creux[-1][1]:
+                creux[-1] = (d, v)
+            continue
+        creux.append((d, v))
+    if len(creux) < 2:
+        return []
+    # limites : point le plus rapide entre deux creux
+    limites = []
+    for (d1, _), (d2, _) in zip(creux, creux[1:]):
+        entre = [(w, x) for (x, w) in lisse if d1 < x < d2]
+        limites.append(max(entre)[1] if entre else (d1 + d2) / 2)
+    zones = []
+    debut = max(PAS_CP_M * 2, creux[0][0] - 300)  # pas trop près de la ligne (points de passage manquants)
+    for i, (apex, vmin) in enumerate(creux):
+        fin = limites[i] if i < len(limites) else min(longueur - PAS_CP_M * 2, apex + 300)
+        if fin > debut:
+            zones.append((round(debut), round(fin), round(apex), vmin))
+        debut = fin
+    return zones
+
+
+def _temps_zones(cp, cp_vit, zones, vmin=None):
+    """Temps passé dans chaque zone (s) et vitesse mini (km/h), d'après les points de passage."""
+    if not cp:
+        return None
+    res = []
+    n = len(cp)
+    if vmin is not None and len(vmin) != len(zones):
+        vmin = None
+    for iz, (debut, fin, _, _) in enumerate(zones):
+        i0, i1 = int(round(debut / PAS_CP_M)), int(round(fin / PAS_CP_M))
+        if i1 >= n or cp[i0] is None or cp[i1] is None:
+            res.append(None)
+            continue
+        vit = [x for x in (cp_vit or [])[i0:i1 + 1] if x is not None]
+        mini = vmin[iz] if vmin and vmin[iz] else (min(vit) if vit else None)
+        res.append((cp[i1] - cp[i0], mini))
+    if sum(1 for r in res if r) < len(zones) * 0.7:
+        return None
+    return res
+
+
+def _dernier_tour_mesure(v, zones, exclure_stands=True):
+    stands = {t["num"] - 1 for t in v.tours if t["stands"]}  # cp indexés par tours complétés au départ
+    for n in sorted(v.cp, reverse=True):
+        if exclure_stands and n in stands:
+            continue
+        if n + 1 > v.tours_vus:  # tour encore en cours
+            continue
+        temps = _temps_zones(v.cp[n], v.cp_vitesse.get(n), zones, v.vmin.get(n))
+        if temps:
+            return {"num": n, "zones": temps}
+    return None
+
+
+def _comparer(nom, voiture, mon_tour, son_tour, zones):
+    ecarts = []
+    for i, (a, b) in enumerate(zip(mon_tour["zones"], son_tour["zones"])):
+        if a and b:
+            ecarts.append({"virage": i + 1, "km": round(zones[i][2] / 1000, 1), "perte_s": round(a[0] - b[0], 2),
+                           "ma_vitesse_mini": round(a[1]) if a[1] else None,
+                           "sa_vitesse_mini": round(b[1]) if b[1] else None})
+    pertes = sorted([e for e in ecarts if e["perte_s"] >= 0.05], key=lambda e: -e["perte_s"])[:3]
+    gains = sorted([e for e in ecarts if e["perte_s"] <= -0.05], key=lambda e: e["perte_s"])[:2]
+    return {"contre": nom, "voiture": voiture, "total_mesure_s": round(sum(e["perte_s"] for e in ecarts), 2),
+            "plus_grosses_pertes": pertes, "plus_gros_gains": gains}

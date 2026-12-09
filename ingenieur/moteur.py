@@ -8,10 +8,13 @@ import threading
 import time
 
 from ingenieur.cerveau import IngenieurCourse, message_erreur
+from ingenieur.contexte import construire_contexte
 from ingenieur.micro import FREQUENCE, Enregistreur, trouver_micro
-from ingenieur.sources import ouvrir_source
+from ingenieur.sources import ouvrir_suivi
 
 FIN_ENREGISTREMENT_S = 0.25  # on écoute encore un quart de seconde après le relâchement (fin de mot)
+# Annonces spontanées (style CrewChief) : niveau réglé dans config.ini, [annonces] niveau
+NIVEAUX_ANNONCES = {"aucune": 0, "critiques": 1, "importantes": 2, "toutes": 3}
 
 _ecoutes = {}  # modèles de reconnaissance déjà chargés (pour relancer la radio sans attendre)
 
@@ -47,6 +50,7 @@ class Radio(threading.Thread):
         self.arret = threading.Event()
         self.appui_ecran = threading.Event()  # bouton « parler » de la fenêtre / barre d'espace
         self.ingenieur = None
+        self.suivi = None
 
     # ------------------------------------------------------------------ bouton
     def appuye(self):
@@ -67,6 +71,8 @@ class Radio(threading.Thread):
         finally:
             if self.ingenieur is not None and hasattr(self.ingenieur, "fermer"):
                 self.ingenieur.fermer()
+            if self.suivi is not None:
+                self.suivi.arreter()
             self.etat("arret")
             self.fin()
 
@@ -90,7 +96,9 @@ class Radio(threading.Thread):
         if v["sortie"] and not voix.sortie_trouvee:
             self.journal(f"Sortie audio « {v['sortie']} » introuvable : j'utilise celle par défaut.", "erreur")
         micro = Enregistreur(trouver_micro(c["micro"]["appareil"]), self.niveau)
-        source = ouvrir_source(c["telemetrie"]["source"])
+        self.journal("Démarrage du suivi de course (télémétrie lue 10 fois par seconde)...", "info")
+        suivi = self.suivi = ouvrir_suivi(c["telemetrie"]["source"])
+        niveau_annonces = NIVEAUX_ANNONCES.get(c.get("annonces", "niveau", fallback="importantes"), 2)
         mode = "ton abonnement Claude" if getattr(self.ingenieur, "abonnement", False) else "ta clé API"
         self.journal(f"Radio prête (réponses avec {mode}). Garde le bouton appuyé pour parler.", "info")
         voix.dire("Radio OK, je t'écoute.")
@@ -105,7 +113,18 @@ class Radio(threading.Thread):
                 while not self.appuye():
                     if self.arret.is_set():
                         return
+                    # Pendant l'attente : annonces spontanées (carburant, drapeaux, dégâts...)
+                    annonce = suivi.prendre_alerte(niveau_annonces) if niveau_annonces else None
+                    if annonce:
+                        self.etat("parle")
+                        self.journal(annonce, "annonce")
+                        suivi.noter_annonce(annonce)
+                        if voix.dire(annonce, interrompre=self.appuye):
+                            break  # le pilote a appuyé pour parler
+                        self.etat("prete")
                     time.sleep(0.01)
+                if self.arret.is_set():
+                    return
             deja_appuye = False
 
             self.etat("ecoute")
@@ -128,19 +147,20 @@ class Radio(threading.Thread):
                 continue
             self.journal(f"{question}   [{time.monotonic() - debut:.1f} s]", "pilote")
 
+            if not suivi.pret():
+                message = suivi.erreur or suivi.instantane().get("message", "Pas encore en piste.")
+                self.journal(f"Télémétrie : {message}", "info")
+                voix.dire("Je n'ai pas encore de télémétrie, tu n'es pas en piste.")
+                continue
             try:
-                etat = source.lire_etat()
+                tableau = construire_contexte(suivi)
             except Exception as err:
                 self.journal(f"Télémétrie illisible : {err}", "erreur")
                 voix.dire("Je n'arrive pas à lire la télémétrie.")
                 continue
-            if "tour_actuel" not in etat:
-                self.journal(etat.get("message", "Pas encore en piste."), "info")
-                voix.dire("Je n'ai pas encore de télémétrie, tu n'es pas en piste.")
-                continue
 
             self.etat("reflexion")
-            deja_appuye = self._repondre(question, etat, voix)
+            deja_appuye = self._repondre(question, tableau, voix)
 
     def _repondre(self, question, etat, voix):
         """Claude écrit la réponse pendant que la voix lit les phrases déjà finies."""
@@ -170,9 +190,21 @@ class Radio(threading.Thread):
             self.journal(resultat["erreur"], "erreur")
         else:
             duree = time.monotonic() - debut
+            mot = getattr(self.ingenieur, "premier_mot_s", None)
+            # Ce qui compte en course : le délai avant d'ENTENDRE la réponse (pas sa durée totale)
+            ecoute = parole.debut_lecture_s
+            delais = []
+            if mot is not None:
+                delais.append(f"Claude {mot:.1f} s")
+            if ecoute is not None:
+                delais.append(f"voix {ecoute:.1f} s")
+            delais.append(f"fini {duree:.0f} s")
             if getattr(self.ingenieur, "abonnement", False):
-                detail = f"{duree:.1f} s, inclus dans l'abonnement"
+                detail = ", ".join(delais) + ", inclus dans l'abonnement"
             else:
-                detail = f"{duree:.1f} s, {self.ingenieur.dernier_cout * 100:.3f} centime"
+                detail = ", ".join(delais) + f", {self.ingenieur.dernier_cout * 100:.3f} centime"
             self.journal(f"{resultat['texte']}   [{detail}]", "inge")
+            if mot is not None and mot > 6 and not getattr(self, "_conseil_latence", False):
+                self._conseil_latence = True
+                self.journal("Astuce : réponses lentes ? Choisis Haiku 5.5 (étape 1), c'est le plus rapide en course.", "info")
         return coupe

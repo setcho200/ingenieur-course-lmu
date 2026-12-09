@@ -31,6 +31,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
 
+      - name: Tester le suivi de course et l'ingénieur (fausse course)
+        run: python -m unittest discover tests -v
+
       - name: Fabriquer l'exe
         run: >
           pyinstaller --noconfirm --windowed --name IngenieurCourseIA

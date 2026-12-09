@@ -3,16 +3,18 @@ Lecteur de télémétrie Le Mans Ultimate.
 
 Il lit la mémoire partagée "LMU_Data" et la transforme en un dictionnaire
 Python simple, en français et dans des unités lisibles (°C, km/h, secondes...).
-C'est ce dictionnaire que le serveur, l'affichage et plus tard le module Claude
-utiliseront.
+C'est un INSTANTANÉ : l'historique (tours, conso par tour, relais, virages...)
+est construit par telemetrie/suivi.py, qui appelle lire() 10 fois par seconde.
 
-Pour ajouter un autre jeu plus tard : écrire une autre classe avec les mêmes
-méthodes (ouvrir / lire / fermer) qui renvoie un dictionnaire de même forme.
+Le simulateur de test (ingenieur/simulateur.py) renvoie exactement le même format :
+tout le reste du programme ne voit pas la différence.
+
+En plus de la mémoire partagée, on lit (facultatif) l'API web locale du jeu
+(telemetrie/api_rest.py) : dégâts détaillés, usure des freins, prévisions météo.
 """
 
 import ctypes
 import time
-from collections import deque
 
 from . import structures as S
 from .memoire import ouvrir_memoire
@@ -54,6 +56,10 @@ NUAGES = {
 
 COMPOSES = {0: "tendre", 1: "medium", 2: "dur", 3: "pluie"}
 ETATS_STANDS = {0: "aucun", 1: "demandé", 2: "entrée", 3: "arrêté", 4: "sortie"}
+STATUTS_FIN = {0: "en course", 1: "arrivé", 2: "abandon", 3: "disqualifié"}
+# mDentSeverity : 8 zones autour de la voiture (ordre rFactor 2)
+ZONES_CARROSSERIE = ("avant", "avant droit", "droite", "arrière droit", "arrière", "arrière gauche", "gauche",
+                     "avant gauche")
 
 
 def texte(b: bytes) -> str:
@@ -82,32 +88,43 @@ def format_duree(secondes):
     return f"{h}h{m:02d}m{s:02d}s"
 
 
+def secteurs(s1, s2_cumule, tour):
+    """Temps des 3 secteurs à partir des temps cumulés du jeu (S2 du jeu = S1 + S2)."""
+    s1 = chrono(s1)
+    s2 = round(s2_cumule - s1, 3) if s1 and s2_cumule > s1 else None
+    s3 = round(tour - s2_cumule, 3) if s2 and tour and tour > s2_cumule else None
+    return [s1, s2, s3]
+
+
+def vitesse(v) -> float:
+    return round(((v.x ** 2 + v.y ** 2 + v.z ** 2) ** 0.5) * 3.6, 1)
+
+
 class SourceLMU:
     """Lit LMU en direct. Utilisation : s = SourceLMU(); s.ouvrir(); s.lire()"""
 
     nom_jeu = "Le Mans Ultimate"
+    simulation = False
 
-    def __init__(self):
+    def __init__(self, api_rest=True):
         self._mm = None
-        # Pour calculer la consommation moyenne par tour
-        self._dernier_tour = None
-        self._carbu_debut_tour = None
-        self._energie_debut_tour = None
-        self._conso_tours = deque(maxlen=5)
-        self._energie_tours = deque(maxlen=5)
-        # Historique des tours et relais de pneus
-        self._historique_tours = deque(maxlen=10)
-        self._tour_historique = None
-        self._arrets_connus = None
-        self._tour_debut_relais = 0
+        self._rest = None
+        self._avec_rest = api_rest
 
     def ouvrir(self):
         self._mm = ouvrir_memoire(S.NOM_MEMOIRE, ctypes.sizeof(S.MemoireLMU))
+        if self._avec_rest and self._rest is None:
+            from .api_rest import ApiRestLMU
+            self._rest = ApiRestLMU()
+            self._rest.start()
 
     def fermer(self):
         if self._mm is not None:
             self._mm.close()
             self._mm = None
+        if self._rest is not None:
+            self._rest.arreter()
+            self._rest = None
 
     def _copie(self) -> S.MemoireLMU:
         """Copie la mémoire d'un coup, pour ne pas lire pendant que le jeu écrit."""
@@ -129,6 +146,7 @@ class SourceLMU:
 
         etat = {
             "jeu": self.nom_jeu,
+            "simulation": False,
             "horodatage": time.time(),
             "connecte": d.generic.gameVersion != 0 or nb > 0,
             "version_jeu": d.generic.gameVersion,
@@ -152,56 +170,35 @@ class SourceLMU:
             etat["carburant"] = self._carburant(telem, joueur)
             etat["pneus"] = self._pneus(telem)
             etat["voiture"] = self._voiture(telem)
+            etat["degats"] = self._degats(telem)
+        if self._rest is not None:
+            self._rest.type_session = etat["session"]["type"]
+            self._ajouter_rest(etat, self._rest.donnees())
         return etat
 
-    def lire_etat(self) -> dict:
-        """Même format "à plat" que le simulateur du module de discussion
-        (ingenieur-course/simulateur.py), plus l'état complet sous "detail"."""
-        e = self.lire()
-        if not e.get("en_piste") or "joueur" not in e:
-            return {"source": "LMU", "connecte": e.get("connecte", False),
-                    "message": e.get("message", "Pas encore en piste."), "detail": e}
-        s, j, c, m, dr = e["session"], e["joueur"], e.get("carburant", {}), e["meteo"], e["drapeaux"]
-        if dr["drapeau_rouge"]:
-            drapeau = "rouge"
-        elif dr["full_course_yellow"]:
-            drapeau = "full course yellow"
-        elif any(dr["jaunes_par_secteur"].values()):
-            drapeau = "jaune (" + ", ".join(k for k, v in dr["jaunes_par_secteur"].items() if v) + ")"
-        elif dr.get("drapeau_bleu"):
-            drapeau = "bleu"
-        else:
-            drapeau = "vert"
-        pneus = {nom: {"usure_pct_restant": p["usure_restante_pct"], "temp_c": p["temp_moy_c"],
-                       "pression_kpa": p["pression_kpa"]} for nom, p in e.get("pneus", {}).items()}
-        return {
-            "source": "LMU",
-            "circuit": s["circuit"],
-            "voiture": j["voiture"],
-            "classe": j["classe"],
-            "session": s["type"],
-            "drapeau": drapeau,
-            "temps_course_ecoule": format_duree(s["temps_ecoule_s"]),
-            "temps_course_restant": format_duree(s["temps_restant_s"]) if s["temps_restant_s"] else None,
-            "tour_actuel": j["tours_completes"] + 1,
-            "position": j["position"],
-            "position_classe": j["position_classe"],
-            "ecart_voiture_devant_s": j["ecart_voiture_devant_s"],
-            "ecart_voiture_derriere_s": j["ecart_voiture_derriere_s"],
-            "dernier_tour": format_tour(j["dernier_tour_s"]),
-            "meilleur_tour": format_tour(j["meilleur_tour_s"]),
-            "cinq_derniers_tours": [format_tour(t) for t in j["derniers_tours_s"][-5:]],
-            "carburant_l": c.get("litres"),
-            "energie_virtuelle_pct": c.get("energie_virtuelle_pct"),
-            "conso_moyenne_l_par_tour": c.get("conso_moy_par_tour_l"),
-            "tours_restants_carburant": c.get("tours_restants_estimes"),
-            "pneus": pneus,
-            "tours_sur_ces_pneus": j["tours_depuis_dernier_arret"],  # HYPOTHÈSE : pneus changés à chaque arrêt
-            "meteo": {"temp_air_c": m["temp_air_c"], "temp_piste_c": m["temp_piste_c"],
-                      "pluie_0_a_1": round(m["pluie_pct"] / 100, 2), "nuages": m["nuages"],
-                      "humidite_piste_pct": m["humidite_piste_moy_pct"], "grip_piste": m["grip_piste"]},
-            "detail": e,
-        }
+    @staticmethod
+    def _ajouter_rest(etat, r):
+        """Ajoute les données de l'API web du jeu (si elle a répondu)."""
+        etat["api_rest_ok"] = bool(r)
+        if not r:
+            return
+        if "previsions" in r:
+            etat["meteo"]["previsions"] = r["previsions"]
+        dg = etat.setdefault("degats", {})
+        for cle in ("aero_degats_pct", "suspension_degats_pct", "reparation_estimee_s"):
+            if cle in r:
+                dg[cle] = r[cle]
+        if "freins_epaisseur_mm" in r:
+            for nom, mm in zip(ROUES, r["freins_epaisseur_mm"]):
+                if nom in etat.get("pneus", {}):
+                    etat["pneus"][nom]["frein_epaisseur_mm"] = mm
+        c = etat.setdefault("carburant", {})
+        if "energie_virtuelle_max" in r:
+            c["energie_virtuelle_max"] = r["energie_virtuelle_max"]
+        if "arret_estime_s" in r:
+            c["arret_estime_s"] = r["arret_estime_s"]
+        if "menu_stands" in r:
+            c["menu_stands"] = r["menu_stands"]
 
     def _telemetrie_joueur(self, d, joueur):
         t = d.telemetry
@@ -218,16 +215,19 @@ class SourceLMU:
     # ------------------------------------------------------------------ blocs
     def _session(self, info, nb):
         restant = info.mEndET - info.mCurrentET if info.mEndET > 0 else None
+        type_session = TYPES_SESSION.get(info.mSession, f"inconnue ({info.mSession})")
         return {
-            "type": TYPES_SESSION.get(info.mSession, f"inconnue ({info.mSession})"),
+            "type": type_session,
+            "est_course": type_session.startswith("course"),
             "circuit": texte(info.mTrackName),
             "phase": PHASES.get(info.mGamePhase, str(info.mGamePhase)),
-            "temps_ecoule_s": round(info.mCurrentET, 1),
+            "temps_ecoule_s": round(info.mCurrentET, 2),
             "temps_restant_s": round(restant, 1) if restant and restant > 0 else None,
             "tours_max": info.mMaxLaps if 0 < info.mMaxLaps < 10000 else None,
             "longueur_circuit_m": round(info.mLapDist, 1),
             "nb_voitures": nb,
             "heure_du_jour": time.strftime("%H:%M", time.gmtime(info.mTimeOfDay)) if info.mTimeOfDay else None,
+            "limites_piste_points_par_penalite": info.mTrackLimitsStepsPerPenalty or None,
         }
 
     def _meteo(self, info):
@@ -266,22 +266,35 @@ class SourceLMU:
             classe = texte(v.mVehicleClass)
             par_classe[classe] = par_classe.get(classe, 0) + 1
             lignes.append({
+                "_id": v.mID,
                 "position": v.mPlace,
                 "position_classe": par_classe[classe],
                 "pilote": texte(v.mDriverName),
                 "voiture": texte(v.mVehicleName),
                 "classe": classe,
                 "tours": v.mTotalLaps,
+                "distance_tour_m": round(v.mLapDist, 1),
+                "secteur": {1: 1, 2: 2, 0: 3}.get(v.mSector),
                 "dernier_tour_s": chrono(v.mLastLapTime),
                 "meilleur_tour_s": chrono(v.mBestLapTime),
+                "secteurs_dernier_tour": secteurs(v.mLastSector1, v.mLastSector2, v.mLastLapTime),
+                "secteurs_meilleur_tour": secteurs(v.mBestLapSector1, v.mBestLapSector2, v.mBestLapTime),
+                "secteurs_tour_en_cours": [chrono(v.mCurSector1),
+                                           round(v.mCurSector2 - v.mCurSector1, 3)
+                                           if v.mCurSector1 > 0 and v.mCurSector2 > v.mCurSector1 else None],
                 "ecart_leader_s": round(v.mTimeBehindLeader, 3),
                 "tours_derriere_leader": v.mLapsBehindLeader,
                 "ecart_devant_s": round(v.mTimeBehindNext, 3),
                 "tours_derriere_devant": v.mLapsBehindNext,
+                "vitesse_kmh": vitesse(v.mLocalVel),
+                "temps_dans_tour_s": round(v.mTimeIntoLap, 2),
                 "aux_stands": bool(v.mInPits),
+                "au_garage": bool(v.mInGarageStall),
+                "etat_stands": ETATS_STANDS.get(v.mPitState, str(v.mPitState)),
                 "arrets": v.mNumPitstops,
+                "penalites": v.mNumPenalties,
+                "statut": STATUTS_FIN.get(v.mFinishStatus, str(v.mFinishStatus)),
                 "est_joueur": bool(v.mIsPlayer),
-                "_id": v.mID,
             })
         return lignes
 
@@ -289,34 +302,23 @@ class SourceLMU:
         ligne = next(l for l in classement if l["_id"] == j.mID)
         idx = classement.index(ligne)
         derriere = classement[idx + 1] if idx + 1 < len(classement) else None
-        # même classe
         meme_classe = [l for l in classement if l["classe"] == ligne["classe"]]
         ic = meme_classe.index(ligne)
 
-        def secteurs(s1, s2, tour):
-            if s1 <= 0:
-                return None
-            return {
-                "S1": round(s1, 3),
-                "S2": round(s2 - s1, 3) if s2 > 0 else None,
-                "S3": round(tour - s2, 3) if tour > 0 and s2 > 0 else None,
-            }
-
         res = {
+            "_id": j.mID,
             "pilote": ligne["pilote"],
             "voiture": ligne["voiture"],
             "classe": ligne["classe"],
             "position": ligne["position"],
             "position_classe": ligne["position_classe"],
             "tours_completes": j.mTotalLaps,
-            "secteur_actuel": {1: 1, 2: 2, 0: 3}.get(j.mSector, None),
+            "secteur_actuel": ligne["secteur"],
+            "distance_tour_m": ligne["distance_tour_m"],
             "dernier_tour_s": chrono(j.mLastLapTime),
             "meilleur_tour_s": chrono(j.mBestLapTime),
-            "secteurs_dernier_tour": secteurs(j.mLastSector1, j.mLastSector2, j.mLastLapTime),
-            "meilleurs_secteurs": {
-                "S1": chrono(j.mBestSector1),
-                "S2": chrono(j.mBestSector2 - j.mBestSector1) if j.mBestSector2 > 0 else None,
-            },
+            "secteurs_dernier_tour": ligne["secteurs_dernier_tour"],
+            "secteurs_meilleur_tour": ligne["secteurs_meilleur_tour"],
             "temps_dans_le_tour_s": round(j.mTimeIntoLap, 1),
             "tour_estime_s": chrono(j.mEstimatedLapTime),
             "ecart_leader_s": ligne["ecart_leader_s"],
@@ -328,69 +330,45 @@ class SourceLMU:
             "aux_stands": bool(j.mInPits),
             "etat_stands": ETATS_STANDS.get(j.mPitState, str(j.mPitState)),
             "arrets": j.mNumPitstops,
+            "penalites": j.mNumPenalties,
         }
-        # Historique des derniers tours et nombre de tours depuis le dernier arrêt
-        if self._tour_historique is not None and j.mTotalLaps == self._tour_historique + 1 and j.mLastLapTime > 0:
-            self._historique_tours.append(round(j.mLastLapTime, 3))
-        self._tour_historique = j.mTotalLaps
-        if self._arrets_connus is None or j.mNumPitstops != self._arrets_connus:
-            self._arrets_connus = j.mNumPitstops
-            self._tour_debut_relais = j.mTotalLaps
-        res["derniers_tours_s"] = list(self._historique_tours)
-        res["tours_depuis_dernier_arret"] = j.mTotalLaps - self._tour_debut_relais
         if t is not None:
-            v = t.mLocalVel
             res.update({
-                "vitesse_kmh": round(((v.x ** 2 + v.y ** 2 + v.z ** 2) ** 0.5) * 3.6),
+                "vitesse_kmh": vitesse(t.mLocalVel),
                 "rapport": t.mGear,
                 "regime_tr_min": round(t.mEngineRPM),
+                "accelerateur_pct": round(t.mUnfilteredThrottle * 100),
+                "frein_pct": round(t.mUnfilteredBrake * 100),
                 "delta_meilleur_tour_s": round(t.mDeltaBest, 3),
                 "tour_invalide": bool(t.mLapInvalidated),
+                "limiteur_stands": bool(t.mSpeedLimiterActive),
+                "lift_and_coast_pct": round(t.mLiftAndCoastProgress / 255 * 100),
             })
         return res
 
     def _carburant(self, t, j):
-        litres = t.mFuel
         energie = t.mVirtualEnergy * 100
-        tour = j.mTotalLaps if j is not None else t.mLapNumber
-        if self._dernier_tour is None:
-            self._dernier_tour, self._carbu_debut_tour, self._energie_debut_tour = tour, litres, energie
-        elif tour != self._dernier_tour:
-            conso = self._carbu_debut_tour - litres
-            conso_e = self._energie_debut_tour - energie
-            if tour == self._dernier_tour + 1 and 0 < conso < 50:  # ignore ravitaillements et resets
-                self._conso_tours.append(conso)
-            if tour == self._dernier_tour + 1 and 0 < conso_e < 50:
-                self._energie_tours.append(conso_e)
-            self._dernier_tour, self._carbu_debut_tour, self._energie_debut_tour = tour, litres, energie
-
-        moy = sum(self._conso_tours) / len(self._conso_tours) if self._conso_tours else None
-        moy_e = sum(self._energie_tours) / len(self._energie_tours) if self._energie_tours else None
-        tours_carbu = litres / moy if moy else None
-        tours_energie = energie / moy_e if moy_e else None
-        restants = [x for x in (tours_carbu, tours_energie if energie > 0 else None) if x is not None]
         return {
-            "litres": round(litres, 2),
-            "capacite_l": round(t.mFuelCapacity, 1),
-            "energie_virtuelle_pct": round(energie, 1) if energie > 0 else None,
-            "conso_moy_par_tour_l": round(moy, 2) if moy else None,
-            "energie_moy_par_tour_pct": round(moy_e, 2) if moy_e else None,
-            "tours_restants_estimes": round(min(restants), 1) if restants else None,
-            "tours_mesures": len(self._conso_tours),
+            "litres": round(t.mFuel, 2),
+            "capacite_l": round(t.mFuelCapacity, 1) if t.mFuelCapacity > 0 else None,
+            # Énergie virtuelle (Hypercar, LMGT3) : 0 si la voiture n'en a pas (LMP2...)
+            "energie_virtuelle_pct": round(energie, 2) if energie > 0 else None,
+            "batterie_pct": round(t.mBatteryChargeFraction * 100, 1),
         }
 
     def _pneus(self, t):
         pneus = {}
         for nom, r in zip(ROUES, t.mWheels):
+            surface = [kelvin_vers_c(x) for x in r.mTemperature]
             pneus[nom] = {
                 # gauche / centre / droite de la bande de roulement (pas intérieur/extérieur !)
-                "temp_surface_c": [kelvin_vers_c(x) for x in r.mTemperature],
-                "temp_moy_c": round(sum(kelvin_vers_c(x) for x in r.mTemperature) / 3, 1),
+                "temp_surface_c": surface,
+                "temp_moy_c": round(sum(surface) / 3, 1),
+                "temp_interne_c": round(sum(kelvin_vers_c(x) for x in r.mTireInnerLayerTemperature) / 3, 1),
                 "temp_carcasse_c": kelvin_vers_c(r.mTireCarcassTemperature),
                 "temp_optimale_c": round(r.mOptimalTemp, 1) if r.mOptimalTemp > 0 else None,
                 "pression_kpa": round(r.mPressure, 1),
-                "pression_bar": round(r.mPressure / 100, 2),
-                # HYPOTHÈSE : mWear = 1.0 pneu neuf, descend vers 0 (comme dans rFactor 2)
+                # HYPOTHÈSE : mWear = 1.0 pneu neuf, descend vers 0 (comme rFactor 2 et TinyPedal)
                 "usure_restante_pct": round(r.mWear * 100, 1),
                 "compose": COMPOSES.get(r.mCompoundType, str(r.mCompoundType)),
                 "creve": bool(r.mFlat),
@@ -405,12 +383,28 @@ class SourceLMU:
             "temp_eau_c": round(t.mEngineWaterTemp, 1),
             "temp_huile_c": round(t.mEngineOilTemp, 1),
             "surchauffe": bool(t.mOverheating),
-            "degats_carrosserie": list(t.mDentSeverity),  # 8 zones, 0=rien 1=un peu 2=beaucoup
-            "pieces_detachees": bool(t.mDetached),
             "tc": t.mTC, "tc_max": t.mTCMax,
+            "tc_slip": t.mTCSlip, "tc_cut": t.mTCCut,
             "abs": t.mABS, "abs_max": t.mABSMax,
-            "carto_moteur": t.mMotorMap,
+            "carto_moteur": t.mMotorMap, "carto_moteur_max": t.mMotorMapMax,
+            "anti_roulis_av": t.mFrontAntiSway, "anti_roulis_ar": t.mRearAntiSway,
             "repartition_frein_avant_pct": round((1 - t.mRearBrakeBias) * 100, 1),
-            "batterie_pct": round(t.mBatteryChargeFraction * 100, 1),
+            "regen": round(t.mRegen, 1),
+            "etat_charge_pct": round(t.mStateOfCharge * 100, 1),
             "limites_piste_points": t.mTrackLimitsSteps,
+            "phares": bool(t.mHeadlights),
+            "compose_avant": texte(t.mFrontTireCompoundName),
+            "compose_arriere": texte(t.mRearTireCompoundName),
+        }
+
+    def _degats(self, t):
+        zones = list(t.mDentSeverity)
+        return {
+            "carrosserie": {nom: n for nom, n in zip(ZONES_CARROSSERIE, zones) if n},  # 1 = léger, 2 = important
+            "pieces_detachees": bool(t.mDetached),
+            "roues_detachees": [nom for nom, r in zip(ROUES, t.mWheels) if r.mDetached],
+            "crevaisons": [nom for nom, r in zip(ROUES, t.mWheels) if r.mFlat],
+            "dernier_choc_temps_s": round(t.mLastImpactET, 1) if t.mLastImpactET > 0 else None,
+            "dernier_choc_force": round(t.mLastImpactMagnitude),
+            "surchauffe_moteur": bool(t.mOverheating),
         }
