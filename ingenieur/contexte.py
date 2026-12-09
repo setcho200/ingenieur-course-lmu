@@ -38,20 +38,32 @@ def duree_courte(secondes):
 
 
 def _ligne_secteurs(nom, sect):
-    if not sect:
+    if not sect or not any(sect):
         return None
     return f"  {nom:<32} " + "  ".join(f"{ts(x):>6}" for x in sect[:3])
 
 
-def construire_contexte(suivi):
-    """Texte complet pour l'IA (environ 600 à 900 mots)."""
+class _Rubriques:
+    """Chaque texte ajouté est rangé dans la rubrique en cours (carburant, pneus, rivaux...)."""
+
+    def __init__(self):
+        self.rubrique = ""
+        outer = self
+
+        class _Liste(list):
+            def append(self, texte):
+                super().append((outer.rubrique, texte))
+
+        self.textes, self.manques = _Liste(), _Liste()
+
+
+def sections(suivi):
+    """Toutes les rubriques du tableau de bord, calculées à partir du suivi de course."""
     e = suivi.instantane()
-    if not e.get("joueur"):
-        return "PAS DE TÉLÉMÉTRIE : le pilote n'est pas en piste. " + e.get("message", "")
     a = suivi.analyse()
     s, j, m, dr = e["session"], e["joueur"], e.get("meteo", {}), e.get("drapeaux", {})
-    L = []
-    manque = []
+    R = _Rubriques()
+    L, manque = R.textes, R.manques
 
     # ---------------------------------------------------------------- session
     drapeau = "ROUGE" if dr.get("drapeau_rouge") else "FULL COURSE YELLOW" if dr.get("full_course_yellow") else "vert"
@@ -62,6 +74,7 @@ def construire_contexte(suivi):
         drapeau += " + DRAPEAU BLEU pour le pilote"
     restant = f", reste {duree_courte(s['temps_restant_s'])}" if s.get("temps_restant_s") else ""
     tours_max = f", course en {s['tours_max']} tours" if s.get("tours_max") else ""
+    R.rubrique = "session"
     L.append(f"SESSION : {s['type']}{' (SIMULATION DE TEST)' if e.get('simulation') else ''}, {s['circuit']} "
              f"({s['longueur_circuit_m'] / 1000:.1f} km). Drapeau {drapeau}. Écoulé {duree_courte(s['temps_ecoule_s'])}"
              f"{restant}{tours_max}. Heure locale piste {s.get('heure_du_jour') or '-'}.")
@@ -71,7 +84,9 @@ def construire_contexte(suivi):
         meteo += " Prévisions : " + " ; ".join(
             f"{p['moment']} {p['ciel']} {p['temp_c']} °C pluie {p['risque_pluie_pct']} %" for p in m["previsions"]) + "."
     else:
+        R.rubrique = "meteo"
         manque.append("prévisions météo")
+    R.rubrique = "meteo"
     L.append(meteo)
 
     # ---------------------------------------------------------------- moi
@@ -86,6 +101,7 @@ def construire_contexte(suivi):
     if v.get("limites_piste_points"):
         par = s.get("limites_piste_points_par_penalite")
         statut.append(f"limites de piste {v['limites_piste_points']} point(s)" + (f" sur {par}" if par else ""))
+    R.rubrique = "pilote"
     L.append(f"PILOTE : P{j['position']} au général, P{j['position_classe']} sur {a['rivaux'].get('voitures_classe', '?')} "
              f"en {j['classe']} ({j['voiture']}). Tour {j['tours_completes'] + 1}, secteur {j.get('secteur_actuel')}, "
              f"{(j.get('distance_tour_m') or 0) / 1000:.1f} km dans le tour. {j.get('arrets', 0)} arrêt(s). "
@@ -107,6 +123,7 @@ def construire_contexte(suivi):
     tours = [f"T{n} {t(x)}{'' if p else '*'}" for n, x, p in r["derniers"]]
     if tours:
         rythme += ". Derniers tours : " + ", ".join(tours) + " (* = non représentatif)"
+    R.rubrique = "rythme"
     L.append(rythme + ".")
 
     # ---------------------------------------------------------------- secteurs
@@ -124,8 +141,10 @@ def construire_contexte(suivi):
     if lignes:
         entete = "SECTEURS (s)" + " " * 25 + "S1      S2      S3"
         ideal = f"  Tour idéal (somme de mes meilleurs secteurs) : {t(sc['tour_ideal'])}." if sc.get("tour_ideal") else ""
+        R.rubrique = "secteurs"
         L.append(entete + "\n" + "\n".join(lignes) + ("\n" + ideal if ideal else ""))
     else:
+        R.rubrique = "secteurs"
         manque.append("temps par secteur (pas encore de tour complet)")
 
     # ---------------------------------------------------------------- virages
@@ -139,8 +158,10 @@ def construire_contexte(suivi):
             gains = ", ".join(f"virage {x['virage']} (km {x['km']}) {x['perte_s']:+.2f} s" for x in c["plus_gros_gains"]) or "aucun notable"
             bloc.append(f"  contre {c['contre']} ({c['voiture']}), bilan {c['total_mesure_s']:+.2f} s : "
                         f"je perds : {pertes} ; je gagne : {gains}.")
+        R.rubrique = "virages"
         L.append("\n".join(bloc))
     else:
+        R.rubrique = "virages"
         manque.append("comparaison virage par virage (" + vg.get("raison", "pas encore assez de tours") + ")")
 
     # ---------------------------------------------------------------- carburant et stratégie
@@ -154,9 +175,11 @@ def construire_contexte(suivi):
                 txt += f" (derniers tours : {', '.join(f'{x:.2f}' for x in cb['conso_derniers'])})"
             txt += f", autonomie {cb['tours_restants_essence']} tours"
         else:
+            R.rubrique = "carburant"
             manque.append("conso par tour (pas encore de tour complet mesuré)")
         if cb.get("tour_actuel_conso_l") is not None:
             txt += f". Ce tour-ci : {cb['tour_actuel_conso_l']:.2f} L consommés à {round(cb['fraction_tour'] * 100)} % du tour"
+        R.rubrique = "carburant"
         L.append(txt + ".")
     if cb.get("ve_pct") is not None:
         txt = f"ÉNERGIE VIRTUELLE : {cb['ve_pct']:.1f} %"
@@ -165,6 +188,7 @@ def construire_contexte(suivi):
             if len(cb["conso_ve_derniers"]) > 1:
                 txt += f" (derniers : {', '.join(f'{x:.2f}' for x in cb['conso_ve_derniers'])})"
             txt += f", autonomie {cb['tours_restants_ve']} tours"
+        R.rubrique = "carburant"
         L.append(txt + ".")
     strat = []
     if cb.get("tours_restants") is not None:
@@ -206,6 +230,7 @@ def construire_contexte(suivi):
     if cb.get("arret_estime_s"):
         strat.append(f"durée d'arrêt estimée par le jeu {cb['arret_estime_s']:.0f} s")
     if strat:
+        R.rubrique = "strategie"
         L.append("STRATÉGIE (calculée) : " + " ; ".join(strat) + ".")
 
     # ---------------------------------------------------------------- pneus et freins
@@ -229,6 +254,7 @@ def construire_contexte(suivi):
             if x.get("creve"):
                 ligne += " ; CREVÉ"
             bloc.append(ligne)
+        R.rubrique = "pneus"
         L.append("\n".join(bloc))
 
     # ---------------------------------------------------------------- dégâts et voiture
@@ -253,8 +279,10 @@ def construire_contexte(suivi):
     if dg.get("reparation_estimee_s"):
         deg.append(f"réparation estimée {dg['reparation_estimee_s']:.0f} s")
     source = "" if e.get("api_rest_ok") else " (détail aéro/suspension indisponible : API du jeu muette)"
+    R.rubrique = "degats"
     L.append("DÉGÂTS : " + ("; ".join(deg) if deg else "aucun dégât détecté") + source + ".")
     if v:
+        R.rubrique = "voiture"
         L.append(f"VOITURE : eau {v.get('temp_eau_c')} °C, huile {v.get('temp_huile_c')} °C, TC {v.get('tc')}/{v.get('tc_max')}, "
                  f"ABS {v.get('abs')}/{v.get('abs_max')}, carto moteur {v.get('carto_moteur')}, "
                  f"frein avant {v.get('repartition_frein_avant_pct')} %, batterie {e.get('carburant', {}).get('batterie_pct')} %.")
@@ -287,17 +315,158 @@ def construire_contexte(suivi):
             ligne += f", il sera sur moi dans ≈ {f['sur_moi_dans_tours']} tours"
         bloc.append(ligne)
     if bloc:
+        R.rubrique = "rivaux"
         L.append("RIVAUX :\n" + "\n".join(bloc))
 
     # ---------------------------------------------------------------- événements / annonces
     if a.get("evenements"):
+        R.rubrique = "evenements"
         L.append("ÉVÉNEMENTS RÉCENTS : " + " | ".join(
             f"{('T' + str(ev['tour']) + ' ') if ev.get('tour') else ''}{ev['texte']}" for ev in a["evenements"][-6:]))
     if a.get("annonces"):
+        R.rubrique = "annonces"
         L.append("DÉJÀ ANNONCÉ À LA RADIO : " + " | ".join(txt for _, txt in a["annonces"]))
+    return R
+
+
+# ====================================================================== briefing + tri par sujet
+# Le briefing (environ 120 mots) est TOUJOURS envoyé : l'essentiel de la course, comme le résumé
+# qu'un ingénieur garde en tête. Le détail n'est ajouté que pour le ou les sujets de la question :
+# 2 à 4 fois moins de texte pour Claude, donc moins de quota utilisé et un premier mot plus rapide.
+SUJETS = {
+    "carburant": ("essence", "carbu", "fuel", "conso", "litre", "energie", "autonomie", "lift", "coast",
+                  "tour de plus", "box", "stand", "arret", "ravitail", "plein", "strateg", "finir", "jusqu'au bout",
+                  "economis", "batterie", "relais"),
+    "pneus": ("pneu", "gomme", "usure", "pression", "temperature", "chaud", "froid", "grip", "carross",
+              "frein", "double relais", "glisse", "degrad"),
+    "rythme": ("rythme", "chrono", "temps au tour", "mon tour", "dernier tour", "meilleur tour", "rapide", "lent",
+               "perd", "gagne", "secteur", "virage", "ameliore", "freinage", "vitesse", "progress", "regulier",
+               "delta", "attaque", "pousse"),
+    "rivaux": ("devant", "derriere", "ecart", "rival", "adversaire", "leader", "rattrap", "revient", "depass",
+               "position", "place", "classement", "trafic", "bleu", "concurrent", "toyota", "porsche", "ferrari",
+               "cadillac", "bmw", "alpine", "peugeot", "lmp2", "gt3", "hypercar", "les autres", "les gens"),
+    "degats": ("degat", "dommage", "casse", "choc", "aero", "suspension", "repar", "crev", "touche", "contact",
+               "abime", "carrosserie"),
+    "meteo": ("meteo", "pluie", "pleuv", "ciel", "nuage", "temperature piste", "piste mouill", "prevision",
+              "temps sec", "piste seche", "humid", "mouill"),
+    "voiture": ("moteur", "huile", "eau", "tc", "traction", "abs", "carto", "repartition", "batterie", "reglage"),
+}
+RUBRIQUES_SUJET = {
+    "carburant": ("carburant", "strategie"),
+    "pneus": ("pneus",),
+    "rythme": ("rythme", "secteurs", "virages"),
+    "rivaux": ("rivaux", "secteurs"),
+    "degats": ("degats",),
+    "meteo": ("meteo",),
+    "voiture": ("voiture",),
+}
+TOUT = ("point", "bilan", "resume", "situation", "tout", "analyse", "debrief", "comment ca se passe", "comment ca va")
+
+
+def _sans_accents(texte):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", texte.lower()) if unicodedata.category(c) != "Mn")
+
+
+def _contient(q, mot):
+    """Le mot (ou le début de mot) apparaît-il au début d'un mot de la question ?"""
+    import re
+    return re.search(r"(?<![a-z0-9])" + re.escape(mot.strip()), q) is not None
+
+
+def sujets_question(question):
+    """Les sujets dont parle la question (vide = on ne sait pas : on enverra tout)."""
+    q = _sans_accents(question or "")
+    if any(_contient(q, m) for m in TOUT):
+        return set()
+    return {sujet for sujet, mots in SUJETS.items() if any(_contient(q, m) for m in mots)}
+
+
+def briefing(suivi):
+    """Le résumé permanent de la course : position, rythme, autonomie, pneus, rivaux, dégâts, nouveautés."""
+    e = suivi.instantane()
+    a = suivi.analyse()
+    s, j, dr = e["session"], e["joueur"], e.get("drapeaux", {})
+    r, cb, st, pn, rv = a["rythme"], a["carburant"], a["strategie"], a.get("pneus", {}), a.get("rivaux", {})
+    drapeau = "ROUGE" if dr.get("drapeau_rouge") else "FULL COURSE YELLOW" if dr.get("full_course_yellow") else "vert"
+    jaunes = [k for k, v in dr.get("jaunes_par_secteur", {}).items() if v]
+    if jaunes and drapeau == "vert":
+        drapeau = "jaune " + ",".join(jaunes)
+    morceaux = [f"{s['type']}{' (SIMULATION DE TEST)' if e.get('simulation') else ''} à {s['circuit']}, drapeau {drapeau}"
+                + (f", reste {duree_courte(s['temps_restant_s'])}" if s.get("temps_restant_s") else "")]
+    morceaux.append(f"P{j['position_classe']} en {j['classe']} (P{j['position']} au général), tour {j['tours_completes'] + 1}"
+                    + (f" sur environ {st['tour_arrivee']}" if st.get("tour_arrivee") else "")
+                    + (", AUX STANDS" if j.get("aux_stands") else ""))
+    rythme = f"dernier tour {t(r['dernier'])}"
+    if r.get("moyenne_3"):
+        rythme += f", moyenne 3 tours {t(r['moyenne_3'])}"
+    rythme += f", meilleur {t(r['meilleur'])}"
+    if r.get("tendance_relais_s_par_tour") is not None and abs(r["tendance_relais_s_par_tour"]) >= 0.05:
+        rythme += f", tendance {signe(r['tendance_relais_s_par_tour'], 2)}/tour"
+    morceaux.append(rythme)
+    if cb.get("tours_restants") is not None:
+        txt = (f"autonomie {cb['tours_restants']} tours ({cb['limitant']}), dernier tour possible {st.get('dernier_tour_possible')}")
+        if st.get("arrets_necessaires") is not None:
+            txt += f", {st['arrets_necessaires']} arrêt(s) d'ici l'arrivée"
+        morceaux.append(txt)
+    elif cb.get("litres") is not None:
+        morceaux.append(f"carburant {cb['litres']:.1f} L" + (f", énergie {cb['ve_pct']:.0f} %" if cb.get("ve_pct") else "")
+                        + ", conso pas encore mesurée")
+    if pn.get("roues"):
+        usures = {k: v["usure_restante"] for k, v in pn["roues"].items()}
+        pire = min(usures, key=usures.get)
+        morceaux.append(f"pneus {pn['tours_sur_ces_pneus']} tours, {min(usures.values()):.0f} à {max(usures.values()):.0f} % "
+                        f"(le plus usé : {pire})")
+    for f in rv.get("classe", [])[:2]:
+        if f.get("ecart_s") is None:
+            continue
+        txt = f"{f['role'].split(' ')[0]} : {f['voiture']} à {abs(f['ecart_s']):.1f} s"
+        d = f.get("je_suis_plus_rapide_de_s_par_tour")
+        if d is not None and abs(d) >= 0.1:
+            txt += f", je {'reprends' if d > 0 else 'perds'} {abs(d):.1f} s/tour"
+        if f.get("aux_stands"):
+            txt += ", aux stands"
+        morceaux.append(txt)
+    dg = e.get("degats", {})
+    graves = [z for z, n in dg.get("carrosserie", {}).items() if n >= 2] + dg.get("crevaisons", [])
+    if graves or dg.get("aero_degats_pct", 0) >= 10:
+        morceaux.append("DÉGÂTS : " + ", ".join(graves) + (f" aéro {dg['aero_degats_pct']} %" if dg.get("aero_degats_pct") else ""))
+    elif dg.get("carrosserie") or dg.get("aero_degats_pct"):
+        morceaux.append("dégâts légers")
+    texte = "BRIEFING : " + " ; ".join(morceaux) + "."
+    if a.get("evenements"):
+        texte += "\nRÉCENT : " + " | ".join(
+            f"{('T' + str(ev['tour']) + ' ') if ev.get('tour') else ''}{ev['texte']}" for ev in a["evenements"][-3:])
+    if a.get("annonces"):
+        texte += "\nDÉJÀ ANNONCÉ : " + " | ".join(txt for _, txt in a["annonces"][-2:])
+    return texte
+
+
+def construire_contexte(suivi, question=None):
+    """Tableau de bord pour l'IA. Sans question (ou question générale) : tout.
+    Avec une question précise : le briefing + le détail des seuls sujets concernés."""
+    e = suivi.instantane()
+    if not e.get("joueur"):
+        return "PAS DE TÉLÉMÉTRIE : le pilote n'est pas en piste. " + e.get("message", "")
+    R = sections(suivi)
+    sujets = sujets_question(question) if question is not None else set()
+    if not sujets:
+        textes = [txt for _, txt in R.textes]
+        manque = [txt for _, txt in R.manques]
+    else:
+        voulues = {rub for sujet in sujets for rub in RUBRIQUES_SUJET[sujet]}
+        textes = [briefing(suivi)] + [txt for rub, txt in R.textes if rub in voulues]
+        manque = [txt for rub, txt in R.manques if rub in voulues]
+        textes.append("(Détail envoyé seulement pour : " + ", ".join(sorted(sujets)) + ". Le reste est dans le briefing.)")
     if manque:
-        L.append("NON DISPONIBLE POUR L'INSTANT : " + " ; ".join(manque) + ".")
-    return "\n".join(L)
+        textes.append("NON DISPONIBLE POUR L'INSTANT : " + " ; ".join(manque) + ".")
+    return "\n".join(textes)
+
+
+def estimer_jetons(texte):
+    """Estimation du nombre de jetons (unités de texte facturées / décomptées) : environ 3,2 caractères
+    par jeton pour du français plein de chiffres."""
+    return round(len(texte) / 3.2)
 
 
 def resume_court(suivi):
