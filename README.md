@@ -1,165 +1,235 @@
-# Ingénieur de course IA pour Le Mans Ultimate
+# 🏁 Ingénieur de course IA pour Le Mans Ultimate
 
-Parle à ton ingénieur de course pendant la course, en français.
-Tu gardes un bouton du volant appuyé, tu poses ta question (« combien de tours avec l'essence ? »,
-« comment vont mes pneus ? »), tu relâches, et il te répond dans le casque à partir de ta télémétrie en direct.
+**Un ingénieur de course qui te parle à la radio, en français, pendant que tu roules.**
+Tu appuies sur un bouton du volant, tu poses ta question (« combien de tours avec l'essence ? »,
+« où je perds du temps ? », « on rentre quand ? »), tu relâches : il te répond dans le casque, en
+quelques mots, à partir de la télémétrie de ta voiture en direct. Et il te prévient tout seul quand
+il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 
-## ⬇️ [Télécharger pour Windows](https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Setup.exe)
-
-1. Clique sur le lien ci-dessus : le fichier `IngenieurCourseIA-Setup.exe` se télécharge.
-2. Double-clique dessus et suis l'installation (rien d'autre à installer, pas de droits administrateur).
-   Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**.
-3. Ouvre **Ingénieur de course IA** depuis le Bureau, fais passer les pastilles au vert, puis clique sur **LANCER LA RADIO**.
-
-Le « cerveau », c'est Claude. Deux possibilités, au choix dans l'application :
-- **ton abonnement Claude** (Pro, Max...) : rien à payer en plus. L'application installe et connecte
-  pour toi **Claude Code**, le programme officiel d'Anthropic, en deux clics ;
-- **une clé API Claude** : facturée à l'usage, environ 0,05 centime par question.
-
-Tout le reste (reconnaissance vocale, voix) est gratuit.
+<p align="center">
+  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Setup.exe"><b>⬇️ Télécharger la dernière version (Windows)</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases"><b>📦 Toutes les versions et nouveautés</b></a>
+</p>
 
 ---
 
-## Utilisation : suis les pastilles
+## Sommaire
 
-L'application (thème sombre) a trois onglets en haut : **Préparer la session** (les vérifications,
-faites à chaque ouverture), **Mes réglages** (prénom, longueur et ton des réponses, unités, voix,
-effet radio, volume, mode du bouton, lancement automatique de la radio, taille de l'affichage) et
-**Télémétrie** (ce que l'ingénieur voit de ta voiture, rangé par rubriques, en direct quand la radio
-tourne). Le curseur **Effet radio** du panneau de droite se règle même pendant que l'ingénieur parle :
-le changement s'entend dès la phrase suivante.
+- [Ce qu'il sait faire](#ce-quil-sait-faire)
+- [Ce qu'il te faut](#ce-quil-te-faut)
+- [Installation en 3 minutes](#installation-en-3-minutes)
+- [Premier lancement : fais passer les pastilles au vert](#premier-lancement--fais-passer-les-pastilles-au-vert)
+- [En course](#en-course)
+- [Combien ça coûte ?](#combien-ça-coûte-)
+- [Questions fréquentes et dépannage](#questions-fréquentes-et-dépannage)
+- [Confidentialité](#confidentialité)
+- [Pour les développeurs](#pour-les-développeurs)
 
-La reconnaissance vocale comprend les mots anglais du sim racing (« lift and coast », « box box »,
-« push », « undercut », « stint », « safety car »...).
+---
 
-L'application vérifie tout et met une pastille de couleur à chaque étape
-(vert = OK, orange = presque, rouge = problème, gris = pas vérifié).
+## Ce qu'il sait faire
 
-1. **Cerveau : Claude**
-   - **Mon abonnement Claude** (conseillé si tu as Pro ou plus) : clique sur **Installer Claude Code**
-     (une fenêtre bleue l'installe, environ une minute), puis sur **Se connecter** (ton navigateur
-     s'ouvre, connecte-toi à ton compte Claude). La pastille passe au vert toute seule.
-     **Question test** pose une vraie question pour vérifier que Claude répond.
-   - **Clé API** : clique sur **Créer une clé** (console Claude : crée un compte, ajoute 5 $ de
-     crédit, crée une clé `sk-ant-...`), puis **Entrer ma clé**. La clé reste sur ton PC, dans
-     `%APPDATA%\IngenieurCourseIA\config.ini`. Ne la partage jamais.
-2. **Télémétrie LMU** : choisis « Fausse course (test) » pour essayer sans le jeu, ou « LMU en direct ».
-   Si la pastille est rouge, clique sur **Comment activer ?** : dans LMU, Réglages > Gameplay >
-   **Enable Plugins** = ON, puis quitte et relance complètement le jeu.
-3. **Reconnaissance vocale** : clique sur **Télécharger** une fois (environ 480 Mo pour `small`).
-4. **Micro** : choisis ton casque HyperX, clique sur **Tester (4 s)** et parle. L'application te dit ce qu'elle a compris.
-5. **Voix** : choisis la sortie (le casque) et une voix, puis clique sur **Tester**.
-   - Les voix les plus naturelles sont **Rémy** et **Vivienne** (Microsoft, en ligne, gratuites).
-   - Pour ne pas tomber sur la voix Windows (robotique) quand Internet lâche, télécharge
-     **Supertonic** (400 Mo, la plus naturelle hors ligne, 5 voix d'homme et 5 de femme) ou **Piper** (60 Mo).
-   - **Effet radio** : de 0 % (voix propre) à 100 % (vraie radio de stand : bande étroite, saturation,
-     souffle). **Bruit du micro** : « Radio F1 » (clic et grésillement à l'ouverture et à la fermeture) ou « Bip ».
-6. **Bouton du volant** : clique sur **Lier un bouton**, puis appuie sur le bouton du volant Moza
-   qui servira à ouvrir la radio. Le témoin « APPUYÉ » s'allume quand tu appuies.
+**🎙️ Une vraie radio d'équipe**
+- Push-to-talk sur **le bouton du volant de ton choix** (lu même quand le jeu est au premier plan),
+  ou la barre d'espace.
+- Réponses **courtes et directes**, comme un ingénieur pro : virages et secteurs plutôt que kilomètres,
+  pas de bavardage.
+- Comprend le **franglais du sim racing** : « lift and coast », « box box », « push », « undercut »,
+  « stint », « safety car »...
+- Voix naturelles gratuites (Rémy, Vivienne), avec un **effet radio réglable de 0 à 100 %** et des
+  bruits d'ouverture et de fermeture du micro façon F1. Fonctionne aussi **hors ligne** (Supertonic, Piper).
 
-Puis clique sur **LANCER LA RADIO**. Garde le bouton du volant appuyé (bip aigu), parle, relâche
-(bip grave) : la réponse arrive dans le casque, phrase par phrase. Appuyer pendant qu'il parle lui
-coupe la parole. Sans volant, le bouton « Maintenir pour parler » ou la barre d'espace font pareil.
+**📊 Il connaît ta course**
+- Télémétrie lue **10 fois par seconde** : temps et secteurs (les tiens et ceux des rivaux),
+  carburant et énergie virtuelle tour par tour, usure et températures des pneus, freins, dégâts, météo.
+- Sait si tu es en **essais, qualif ou course**, et ce qui compte dans chaque cas.
+- **Virages nommés** sur les circuits de LMU, et où tu perds du temps virage par virage face à la
+  voiture devant, au plus rapide de ta classe ou à ton meilleur tour.
+- Calculs faits par l'application, donc justes : autonomie, arrêts nécessaires, économie pour un
+  tour de plus, usure en fin de relais, moyennes sur 3, 5 ou 10 tours.
+- Connaissances de LMU (pneus pluie, énergie virtuelle, classes Hypercar / LMP2 / LMGT3...).
 
-Le volant est lu même quand c'est le jeu qui est au premier plan.
+**🔔 Il parle quand il faut**
+- Annonces automatiques réglables (aucune, critiques, importantes, toutes) : carburant bas,
+  « box ce tour », drapeaux, chocs et crevaison, pénalité, limites de piste, pluie, fin de course.
+- **Analyse continue** facultative : l'IA surveille ta télémétrie et te glisse un conseil quand
+  c'est utile. Tu choisis l'intensité (et donc la consommation) dans les réglages.
 
-### Ce que sait ton ingénieur (V0.4)
+**🖥️ Une application simple**
+- Trois onglets : **Préparer la session** (tout est vérifié à l'ouverture, une pastille par étape),
+  **Mes réglages** (personnalité, voix, radio...) et **Télémétrie** (ce que voit l'ingénieur, en direct).
+- Une **fausse course** intégrée pour tout essayer sans lancer le jeu.
 
-Il suit la course en permanence (10 lectures par seconde) et garde l'historique : temps et secteurs
-de chaque tour (les tiens et ceux des autres), conso d'essence et d'énergie tour par tour, usure des
-pneus, relais, arrêts des rivaux, et même **où tu perds du temps virage par virage** face à la voiture
-devant. Les calculs (autonomie, arrêts nécessaires, économie pour un tour de plus, usure en fin de
-relais...) sont faits par l'application : l'IA n'a plus qu'à te répondre, court et juste.
+---
 
-Exemples de questions : « combien de tours d'essence ? », « si je lift, je gagne un tour ? »,
-« où je perds du temps sur la voiture devant ? », « dans quel secteur je suis plus lent ? »,
-« ça va les pneus, je peux faire un double relais ? », « j'ai des dégâts ? »,
-« la voiture derrière revient ? », « quand est-ce que la voiture devant va s'arrêter ? ».
+## Ce qu'il te faut
 
-Il parle aussi **tout seul** quand il le faut (réglable à l'étape 2) : carburant bas et « box ce
-tour », drapeaux, chocs et crevaison, pénalité, limites de piste, pluie, fin de course.
-
-Chaque tour est enregistré dans `%APPDATA%\IngenieurCourseIA\historique` (pour les analyses
-d'après-course). La feuille de route complète est dans [ROADMAP.md](ROADMAP.md).
-
-**Rapidité** : le journal affiche le délai avant le premier mot de Claude et avant la voix.
-**Haiku 5.5 est de loin le plus rapide** pour la radio ; Sonnet et Opus réfléchissent plus longtemps.
-
-## Si ça ne marche pas
-
-| Problème | Piste |
+| | |
 |---|---|
-| Télémétrie rouge « LMU est lancé mais n'envoie rien » | Enable Plugins = ON, puis relancer complètement le jeu |
-| Télémétrie orange « Jeu connecté » | sors du garage, l'ingénieur a besoin d'être en piste |
-| Lancer le jeu ou l'appli « en administrateur » | évite : les deux doivent être lancés de la même façon |
-| Micro « son trop faible » | mauvais micro choisi, micro coupé sur le casque, ou Paramètres Windows > Confidentialité > Microphone |
-| Voix robotique | c'est la voix Windows de secours : vérifie Internet, ou télécharge Supertonic (étape 5) |
-| Cerveau rouge « pas connecté » (abonnement) | clique sur **Se connecter** et termine la connexion dans le navigateur |
+| **PC** | Windows 10 ou 11. Pas besoin de carte graphique pour l'IA : la reconnaissance vocale tourne sur le processeur. |
+| **Jeu** | Le Mans Ultimate (Steam), avec l'option **Enable Plugins** activée (voir plus bas). |
+| **Micro et casque** | N'importe lesquels (casque gaming, micro USB...). |
+| **Volant** | Facultatif. N'importe quelle marque : tu lies le bouton de ton choix. Sans volant, la barre d'espace marche aussi. |
+| **Cerveau (IA)** | Un abonnement **Claude Pro** ou plus, **ou** une clé API Claude (quelques centimes par course). |
+| **Internet** | Conseillé (IA et voix les plus naturelles). |
+
+---
+
+## Installation en 3 minutes
+
+1. Clique sur **[⬇️ Télécharger](https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Setup.exe)** :
+   le fichier `IngenieurCourseIA-Setup.exe` se télécharge.
+2. Double-clique dessus et suis l'installation (pas besoin de droits administrateur).
+   Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**.
+3. Ouvre **Ingénieur de course IA** depuis le Bureau.
+
+**Mettre à jour** : télécharge la nouvelle version et installe-la par-dessus l'ancienne. Tes réglages
+sont conservés. Le numéro de version est affiché dans le titre de la fenêtre.
+Les nouveautés de chaque version sont sur la page **[Toutes les versions](https://github.com/setcho200/ingenieur-course-lmu/releases)**.
+
+---
+
+## Premier lancement : fais passer les pastilles au vert
+
+L'onglet **Préparer la session** vérifie tout à chaque ouverture
+(🟢 prêt, 🟠 presque, 🔴 problème, ⚪ pas encore vérifié). Un bouton à côté de chaque étape t'aide à la régler.
+
+1. **Cerveau (Claude)**
+   - **Avec ton abonnement Claude** (Pro ou plus) : clique sur **Installer Claude Code** (le programme
+     officiel d'Anthropic, environ une minute), puis sur **Se connecter** et connecte-toi dans ton navigateur.
+   - **Avec une clé API** : **Créer une clé** (console Claude, 5 $ de crédit suffisent pour des semaines),
+     puis **Entrer ma clé**.
+   - **Question test** vérifie que l'IA répond vraiment.
+2. **Télémétrie LMU** : dans le jeu, Réglages > Gameplay > **Enable Plugins** = ON, puis quitte et
+   relance complètement le jeu. Pour essayer sans le jeu, choisis **Fausse course (test)**.
+3. **Reconnaissance vocale** : clique sur **Télécharger** une seule fois (environ 480 Mo).
+4. **Micro** : choisis ton micro, clique sur **Tester** et parle. L'application affiche ce qu'elle a compris.
+5. **Voix** : choisis ton casque comme sortie, puis **Tester**. Dans **Mes réglages**, choisis la voix,
+   l'effet radio et le bruit du micro. Télécharge **Supertonic** (400 Mo) pour garder une voix naturelle sans Internet.
+6. **Bouton du volant** : clique sur **Lier un bouton** puis appuie sur le bouton du volant qui ouvrira la radio.
+
+Quand le résumé en haut dit **Tout est prêt**, clique sur **▶ LANCER LA RADIO**.
+Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglages).
+
+---
+
+## En course
+
+- **Maintiens** le bouton (bip d'ouverture), **parle**, **relâche** (bip de fermeture) : la réponse
+  arrive dans le casque, phrase par phrase. Si ton bouton est difficile à garder enfoncé, choisis
+  « Appuyer pour parler, rappuyer pour envoyer » dans Mes réglages.
+- Appuyer pendant qu'il parle **lui coupe la parole**.
+- Le curseur **Effet radio** du panneau de droite se règle même pendant qu'il parle.
+
+**Exemples de questions**
+- « Combien de tours d'essence ? » · « Si je fais du lift and coast, je gagne un tour ? »
+- « Où je perds du temps sur la voiture devant ? » · « Dans quel secteur je suis lent ? »
+- « Mes pneus tiennent un double relais ? » · « Il va pleuvoir ? On passe en pluie quand ? »
+- « La voiture derrière revient ? » · « Quand est-ce que la voiture devant s'arrête ? »
+- « J'ai des dégâts ? » · « Combien de temps il reste ? »
+
+---
+
+## Combien ça coûte ?
+
+| Élément | Prix |
+|---|---|
+| L'application, la reconnaissance vocale, les voix, la télémétrie | **Gratuit** |
+| Cerveau avec ton **abonnement Claude** (Pro ou plus) | **Inclus** dans ton abonnement (les questions comptent dans ses limites d'utilisation, très peu avec Haiku) |
+| Cerveau avec une **clé API Claude** | Environ **0,03 à 0,05 centime par question** avec Haiku, soit à peu près **0,50 $ pour 1 000 questions** |
+| Analyse continue (facultative) | De 0 à environ 150 000 jetons par heure selon le niveau choisi (l'estimation s'affiche dans Mes réglages) |
+
+Rien n'est facturé quand tu n'appuies pas sur le bouton, sauf si tu actives l'analyse continue.
+L'application affiche le nombre de questions et, avec une clé API, ce que tu as dépensé.
+
+---
+
+## Questions fréquentes et dépannage
+
+**C'est autorisé d'utiliser mon abonnement Claude ?**
+Oui, de cette façon. L'application n'utilise pas ta connexion claude.ai elle-même : elle lance
+**Claude Code**, le programme officiel d'Anthropic que tu connectes toi-même à ton abonnement,
+et lui pose les questions de course. Elle ne voit jamais ton mot de passe ni tes identifiants.
+
+**Il faut une grosse carte graphique ?**
+Non. La reconnaissance vocale tourne sur le processeur, et l'IA tourne dans le cloud. LMU garde
+toute ta carte graphique.
+
+**Ça marche avec mon volant (Fanatec, Logitech, Thrustmaster, Simucube, Moza...) ?**
+Oui : tout volant ou boîtier de boutons vu par Windows comme une manette fonctionne. Clique sur
+**Lier un bouton** et appuie sur le bouton de ton choix.
+
+| Problème | Solution |
+|---|---|
+| Télémétrie rouge « LMU est lancé mais n'envoie rien » | Enable Plugins = ON, puis relance complètement le jeu |
+| Télémétrie orange « jeu connecté » | Sors du garage : l'ingénieur a besoin que tu sois en piste |
+| Rien ne marche avec le jeu | Lance le jeu et l'application de la même façon (évite « en administrateur » pour un seul des deux) |
+| Micro « son trop faible » | Vérifie le micro choisi, le bouton muet du casque, et Paramètres Windows > Confidentialité > Microphone |
+| Il comprend mal | Parle après le bip, en phrases courtes. Si tu as une carte NVIDIA avec de la marge, choisis-la pour la reconnaissance vocale dans Mes réglages |
+| Voix robotique | C'est la voix Windows de secours : vérifie Internet, ou télécharge Supertonic |
+| Cerveau rouge « pas connecté » ou « connexion expirée » | Clique sur **Se connecter** et termine la connexion dans le navigateur |
 | Cerveau orange « connecté avec une clé API » | Claude Code utilise une variable `ANTHROPIC_API_KEY` de ton PC : supprime-la pour revenir à l'abonnement |
-| « Limite d'utilisation atteinte » | limite de ton abonnement : attends un peu, ou passe en **Clé API** |
-| Cerveau rouge « plus de crédit » (clé API) | ajoute du crédit sur la console Claude |
-| Réponses lentes | étape 3 : passe de `small` à `base` |
+| « Limite d'utilisation atteinte » | Limite de ton abonnement : attends un peu, ou passe en clé API |
+| « Plus de crédit » (clé API) | Ajoute du crédit sur la console Claude |
+| Réponses lentes | Choisis **Haiku** (le plus rapide) dans Mes réglages, et la reconnaissance vocale `base` au lieu de `small` |
+| Le bouton Télécharger donne une ancienne version | Une nouvelle version met une dizaine de minutes à être publiée : réessaie un peu plus tard |
 
-L'application écrit ses erreurs dans `%APPDATA%\IngenieurCourseIA\journal.txt` : envoie ce fichier à Claude en cas de souci.
+**Un bug ?** Clique sur **⚑ Signaler un problème** (sous le journal de la radio, ou dans Mes réglages).
+L'application prépare un fichier zip dans tes Téléchargements (journal technique et réglages, **sans tes clés ni
+tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse le zip dedans et envoie.
 
-## Pour les curieux : lancer depuis le code
+---
 
-1. Il faut Python 3.13 ou 3.14 (si tu n'en as aucun, `1_installer.bat` essaie d'installer la 3.13 tout seul).
+## Confidentialité
+
+- Tes réglages et ta clé API restent **sur ton PC**, dans `%APPDATA%\IngenieurCourseIA\config.ini`.
+  Ne partage jamais ce fichier.
+- Ta voix est transcrite **sur ton PC** : aucun enregistrement n'est envoyé sur Internet.
+- Seuls le texte de ta question et un résumé de la télémétrie partent vers l'IA (Claude).
+- L'historique de tes tours est enregistré dans `%APPDATA%\IngenieurCourseIA\historique` pour les analyses.
+
+---
+
+## Pour les développeurs
+
+<details>
+<summary>Lancer depuis le code, architecture et fabrication</summary>
+
+### Lancer depuis le code
+
+1. Python 3.13 ou 3.14 (`1_installer.bat` essaie d'installer la 3.13 s'il n'en trouve aucun).
 2. Double-clique sur `1_installer.bat`, puis sur `lancer_app.bat`.
 
-| Fichier | Rôle |
+### Comment ça marche
+
+```
+Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétrie LMU ─► Voix + effet radio ─► Casque
+ (pygame-ce) (sounddevice) (faster-whisper, sur le PC) (Claude Code ou API)  (edge-tts, Supertonic, Piper)
+```
+
+| Dossier / fichier | Rôle |
 |---|---|
-| `app.py` | l'application (fenêtre) |
+| `app.py` | l'application (fenêtre customtkinter) |
+| `ingenieur/` | cerveau, savoir LMU, écoute, voix, effet radio, micro, manettes, radio, analyse continue |
+| `telemetrie/` | lecture de la mémoire partagée `LMU_Data`, suivi de course, circuits, rangement par thèmes |
 | `texte.py` / `lancer_texte.bat` | discuter au clavier, sans micro ni voix |
-| `telemetrie_lmu.py` / `lmu_*.bat` | afficher la télémétrie, imiter le jeu (démo), serveur local |
-| `ingenieur/` | cerveau (Claude), écoute (Whisper), voix, micro, manettes, radio, diagnostics |
-| `telemetrie/` | lecteur de la mémoire partagée `LMU_Data` |
-| `.github/workflows/exe-windows.yml` | fabrique et teste l'exe sur un PC Windows de GitHub |
+| `telemetrie_lmu.py` / `lmu_*.bat` | afficher la télémétrie, imiter le jeu, serveur local |
+| `tests/` | tests unitaires |
+| `.github/workflows/exe-windows.yml` | fabrique, teste et publie l'installeur sur un PC Windows de GitHub |
 
-Publier une nouvelle version : chaque modification de `main` refabrique l'installeur et le met dans
-**Releases** (une dizaine de minutes). Pour changer de numéro de version, modifie le fichier `VERSION`.
+### Publier une version
 
-Le format des structures de la mémoire partagée vient de pyLMUSharedMemory (licence MIT,
-voir `telemetrie/LICENCE_pyLMUSharedMemory.txt`).
+Chaque modification de `main` refabrique et teste l'installeur, puis le publie dans
+[Releases](https://github.com/setcho200/ingenieur-course-lmu/releases) avec l'étiquette `v<VERSION>`
+(une dizaine de minutes). Pour changer de numéro, modifie le fichier `VERSION`.
 
-## Prochaines étapes
+La feuille de route est dans [ROADMAP.md](ROADMAP.md).
 
-Voir [ROADMAP.md](ROADMAP.md) : réponses instantanées pour les questions simples, noms des virages,
-mémoire entre les sessions, stratégie complète (undercut, sortie des stands), débrief d'après-course.
+### Licences
 
-## Comment ça marche (détails)
+Le format des structures de la mémoire partagée vient de pyLMUSharedMemory (licence MIT, voir
+`telemetrie/LICENCE_pyLMUSharedMemory.txt`). Voix Supertonic : licence MIT et OpenRAIL-M.
+Le Mans Ultimate est une marque de ses propriétaires ; ce projet n'y est pas affilié.
 
-```
-Bouton volant ─► Micro ─► Reconnaissance vocale ─► Claude + télémétrie LMU ─► Voix ─► Casque
- (pygame-ce) (sounddevice)  (faster-whisper, PC)  (ton abonnement via        (edge-tts, Supertonic, Piper
-                                                      Claude Code, ou clé API)    hors ligne)
-```
-
-| Élément | Outil | Prix |
-|---|---|---|
-| Bouton du volant (push-to-talk) | pygame-ce | gratuit |
-| Télémétrie LMU | mémoire partagée du jeu `LMU_Data` | gratuit |
-| Reconnaissance vocale | faster-whisper, sur ton PC (processeur, pas besoin de carte graphique) | gratuit |
-| Voix de l'ingénieur | edge-tts (voix Microsoft en ligne), Supertonic 3 et Piper (hors ligne, sur ton PC), voix Windows en dernier secours, effet radio calculé par l'appli | gratuit |
-| **Cerveau** | **Claude Haiku 5.5 par défaut** : ton abonnement via Claude Code, ou l'API Claude | **inclus dans l'abonnement**, ou à l'usage avec une clé |
-
-### Ton abonnement Claude : comment c'est possible (et autorisé)
-
-Les règles d'Anthropic interdisent à une application de récupérer ta connexion claude.ai pour s'en
-servir elle-même. En revanche, tu as le droit d'utiliser **Claude Code** (le programme officiel
-d'Anthropic, non modifié) connecté à ton propre abonnement. C'est ce que fait l'application : elle
-lance ton Claude Code en arrière-plan et lui pose les questions de course. Elle ne lit jamais tes
-identifiants : la connexion se fait uniquement dans la fenêtre officielle d'Anthropic.
-
-- Il faut un abonnement Pro ou plus (l'offre gratuite ne comprend pas Claude Code).
-- Les questions comptent dans les limites d'utilisation de ton abonnement ; avec Haiku, très peu.
-- Claude Code garde un dossier à part pour l'application (`%APPDATA%\IngenieurCourseIA\claude`),
-  sans outils ni accès à tes fichiers : il ne fait que répondre.
-
-### Avec une clé API : ce que ça coûte
-
-Avec Claude Haiku 5.5 (0,10 $ par million de jetons envoyés, 0,50 $ par million reçus, tarif de
-décembre 2026), une question coûte **environ 0,03 à 0,05 centime**, soit à peu près **0,50 $ pour
-1 000 questions**. 5 $ de crédit suffisent pour des semaines. L'application affiche ce que tu as dépensé.
-Rien n'est facturé si tu n'appuies pas sur le bouton, ni quand tu n'es pas en piste.
-
+</details>

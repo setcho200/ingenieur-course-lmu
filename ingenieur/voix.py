@@ -233,7 +233,7 @@ class Voix:
     @classmethod
     def depuis_config(cls, v):
         """Crée la voix à partir de la section [voix] des réglages."""
-        return cls(v.get("moteur", "auto"), v.get("voix_edge", "fr-FR-HenriNeural"), v.get("vitesse", "+10%"),
+        return cls(v.get("moteur", "auto"), v.get("voix_edge", "fr-FR-HenriNeural"), v.get("vitesse", "+20%"),
                    v.get("sortie", ""), v.get("voix_piper", "fr_FR-siwis-medium"), v.get("voix_super", "M1"),
                    v.get("effet_radio", "0"), v.get("son_radio", "f1"), v.get("volume", "100"))
 
