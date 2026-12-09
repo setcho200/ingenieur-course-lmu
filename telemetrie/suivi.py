@@ -476,8 +476,9 @@ class SuiviCourse:
         self._deja_alerte.add(cle)
         self.alertes.append((priorite, categorie, texte))
 
-    def prendre_alerte(self, niveau_max):
-        """La plus urgente des alertes en attente dont la priorité <= niveau_max, ou None."""
+    def prendre_alerte(self, niveau_max, details=False):
+        """La plus urgente des alertes en attente dont la priorité <= niveau_max, ou None.
+        details=True : renvoie (priorité, catégorie, texte) au lieu du texte seul (radio à deux agents)."""
         with self._verrou:
             for a in [a for a in self.alertes if a[0] > niveau_max]:
                 self.alertes.remove(a)  # celles qu'on ne dira pas ne s'accumulent pas
@@ -485,7 +486,7 @@ class SuiviCourse:
                 return None
             meilleure = min(self.alertes, key=lambda a: a[0])
             self.alertes.remove(meilleure)
-            return meilleure[2]
+            return meilleure if details else meilleure[2]
 
     def noter_annonce(self, texte):
         with self._verrou:
