@@ -68,8 +68,8 @@ L'application écrit ses erreurs dans `%APPDATA%\IngenieurCourseIA\journal.txt` 
 | `telemetrie/` | lecteur de la mémoire partagée `LMU_Data` |
 | `.github/workflows/exe-windows.yml` | fabrique et teste l'exe sur un PC Windows de GitHub |
 
-Pour publier une nouvelle version de l'exe : créer une étiquette `v0.3` (par exemple) sur GitHub,
-l'exe apparaît dans **Releases** une dizaine de minutes plus tard.
+Publier une nouvelle version : chaque modification de `main` refabrique l'installeur et le met dans
+**Releases** (une dizaine de minutes). Pour changer de numéro de version, modifie le fichier `VERSION`.
 
 Le format des structures de la mémoire partagée vient de pyLMUSharedMemory (licence MIT,
 voir `telemetrie/LICENCE_pyLMUSharedMemory.txt`).

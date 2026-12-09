@@ -2,13 +2,13 @@
 #  - IngenieurCourseIA-Setup.exe : installeur classique (le plus simple pour tout le monde) ;
 #  - IngenieurCourseIA-windows.zip : version portable, sans installation.
 # À chaque modification : onglet « Actions », section « Artifacts ».
-# Quand on crée une étiquette de version (ex : v0.2) : page « Releases » (lien de téléchargement direct).
+# À chaque modification de main : page « Releases », version lue dans le fichier VERSION
+# (lien de téléchargement direct). Pour une nouvelle version, changer VERSION (ex : 0.3).
 name: Fabriquer l'exe Windows
 
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -51,7 +51,8 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item README.md dist\IngenieurCourseIA\LISEZMOI.md
-          $version = if ("${{ github.ref }}" -like "refs/tags/v*") { "${{ github.ref_name }}".TrimStart("v") } else { "0.2" }
+          $version = (Get-Content VERSION -Raw).Trim()
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           function Trouver-ISCC { Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName }
           $iscc = Trouver-ISCC
           if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = Trouver-ISCC }
@@ -67,10 +68,13 @@ jobs:
           retention-days: 30
 
       - name: Publier la version
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          name: Ingénieur de course IA ${{ github.ref_name }}
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          name: Ingénieur de course IA v${{ env.VERSION }}
           body: |
             **Télécharge `IngenieurCourseIA-Setup.exe`**, double-clique dessus et suis l'installation (pas besoin de Python ni de droits administrateur).
             Version portable sans installation : `IngenieurCourseIA-windows.zip`.
