@@ -71,6 +71,41 @@ def etat_connexion():
     return "orange", f"Claude Code est connecté ({methode})."
 
 
+def tester_reponse(modele="claude-haiku-5-5"):
+    """Pose une toute petite question à Claude Code : « auth status » peut dire connecté alors que
+    la session a expiré. Renvoie (couleur, texte)."""
+    exe = trouver_claude()
+    dossier = config.dossier() / "claude"
+    dossier.mkdir(parents=True, exist_ok=True)
+    try:
+        r = subprocess.run([exe, "-p", "Réponds seulement : OK", "--model", MODELES.get(modele, "haiku"),
+                            "--tools", "", "--strict-mcp-config", "--no-session-persistence",
+                            "--output-format", "json"],
+                           cwd=dossier, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=60, stdin=subprocess.DEVNULL, creationflags=SANS_FENETRE)
+        resultat = json.loads(r.stdout or "{}")
+    except subprocess.TimeoutExpired:
+        return "orange", "Claude Code est connecté mais ne répond pas (Internet ?). Réessaie avec « Vérifier »."
+    except OSError as err:
+        return "rouge", f"Claude Code ne se lance pas : {err}"
+    except ValueError:
+        return "rouge", traduire((r.stderr or r.stdout or "réponse illisible").strip())
+    if resultat.get("is_error") or r.returncode != 0:
+        return "rouge", traduire(str(resultat.get("result") or r.stderr or "erreur inconnue"))
+    return "vert", "Connecté avec ton abonnement Claude, et Claude répond."
+
+
+def verifier_complet(modele="claude-haiku-5-5"):
+    """État de la connexion, puis une vraie petite question si tout semble bon."""
+    couleur, texte = etat_connexion()
+    if couleur == "rouge":
+        return couleur, texte
+    c2, t2 = tester_reponse(modele)
+    if c2 == "vert" and couleur == "orange":
+        return couleur, texte  # répond, mais avec une clé API au lieu de l'abonnement
+    return c2, t2
+
+
 def ouvrir_terminal(commande_powershell):
     """Ouvre une fenêtre PowerShell visible qui exécute la commande (installation, connexion)."""
     if sys.platform != "win32":
@@ -265,7 +300,9 @@ class IngenieurClaudeCode:
 def traduire(message):
     m = message.lower()
     if "not logged in" in m or "/login" in m:
-        return "Claude Code n'est pas connecté : clique sur « Se connecter »."
+        return "Claude Code n'est pas connecté : clique sur « Se connecter » (étape 1)."
+    if any(x in m for x in ("oauth", "expired", "authenticat", "401", "invalid api key")):
+        return "Ta connexion à Claude a expiré : clique sur « Se connecter » (étape 1) pour te reconnecter."
     if "limit" in m:
         return "Limite d'utilisation de ton abonnement atteinte pour le moment."
     if "model" in m and ("not found" in m or "not available" in m):
