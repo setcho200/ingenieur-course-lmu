@@ -149,6 +149,49 @@ class _Voiture:
         return f
 
 
+# ---------------------------------------------------------------------------------------------
+# V0.8 Coach : défauts de pilotage RÉCURRENTS du joueur, pour tester le coach par virage
+# (telemetrie/coach.py). Chaque défaut touche un virage précis (indice dans VIRAGES, 0 = premier)
+# et revient 3 ou 4 tours sur 5 (motif qui se répète tous les 5 tours, décalé au hasard : sur
+# N'IMPORTE QUELS 5 tours d'affilée, il y en a exactement 3 ou 4), sauf l'herbe qui n'arrive
+# qu'un tour sur 4 (erreur isolée, que le coach ne doit PAS annoncer).
+# Les défauts qui coûtent du temps modifient VRAIMENT la vitesse de la voiture (le chrono du tour
+# s'en ressent) ; la perte exacte de chaque défaut, tour par tour, est notée dans
+# SimulateurCourse.pertes_coach pour vérifier le coach.
+# ---------------------------------------------------------------------------------------------
+DEFAUTS_COACH = (
+    # (clé, indice du virage, phase, nombre de tours touchés sur 5 : (mini, maxi))
+    ("blocage_AVG", 1, "freinage", (3, 4)),    # chicane Dunlop : bloque l'avant gauche au freinage
+    ("roue_libre", 3, "entree", (3, 4)),        # Tertre Rouge : relâche le frein trop tôt, roue libre
+    ("freinage_tot", 6, "freinage", (4, 4)),    # Mulsanne : freine 10 m trop tôt
+    ("patinage_ar", 8, "sortie", (3, 4)),       # Arnage : patine de l'arrière en sortie (TC actif)
+    ("herbe", 9, "sortie", None),               # virages Porsche : roues dans l'herbe 1 tour sur 4
+    ("sous_virage", 10, "entree", (3, 4)),      # virage Corvette (rapide) : sous-vire à l'entrée
+    ("abs", 11, "freinage", (4, 4)),            # chicane Ford : ABS très souvent actif
+)
+FREINAGE_TOT_M = 10.0      # freinage trop tôt (m)
+ROUE_LIBRE_M = 15.0        # longueur de la roue libre avant la corde (m)
+
+
+class _ProfilPilote(list):
+    """Profil de vitesse du joueur (km/h par mètre) + les défauts du tour en cours.
+
+    C'est une liste normale (le simulateur lit v.vitesses[d]), mais la lecture d'un mètre touché
+    par un défaut du tour en cours renvoie la vitesse modifiée.
+    """
+
+    def __init__(self, base, sim):
+        super().__init__(base)
+        self._sim = sim
+
+    def __getitem__(self, i):
+        if i.__class__ is int:
+            mods = self._sim._mods_coach()
+            if i in mods:
+                return mods[i]
+        return list.__getitem__(self, i)
+
+
 class SimulateurCourse:
     simulation = True
 
@@ -177,6 +220,7 @@ class SimulateurCourse:
         self.tour_invalide = False
         self.dernier_reel = None
         self.delta = 0.0
+        self._preparer_coach(graine)  # V0.8 Coach : défauts de pilotage récurrents (voir plus bas)
 
     # ------------------------------------------------------------------ évolution
     def avance_rapide(self, rappel=None, pas=0.2):
@@ -449,6 +493,7 @@ class SimulateurCourse:
             "tour_invalide": self.tour_invalide and m.temps_dans_tour > 60,
             "limiteur_stands": m.aux_stands,
             "lift_and_coast_pct": 0,
+            "volant_pct": self._commandes_coach(m.d)["volant_pct"],
         }
         pneus = {}
         for r in ROUES:
@@ -527,6 +572,245 @@ class SimulateurCourse:
                 "aero_degats_pct": self.aero, "suspension_degats_pct": [0, 0, 0, 0],
                 "reparation_estimee_s": round(self.aero * 0.4, 1),
             },
+        }
+
+    # ------------------------------------------------------------------ V0.8 Coach (lecture rapide)
+    def _preparer_coach(self, graine):
+        """Géométrie des virages du joueur et tirage des défauts récurrents (V0.8 Coach)."""
+        # Hasard séparé : ne change pas la suite de tirages du reste de la simulation.
+        self._rng_coach = random.Random(None if graine is None else graine * 7919 + 13)
+        base = list(self.moi.vitesses)
+        self._base_coach = base
+        self._apex_coach = []
+        for pos, _ in VIRAGES:
+            zone = range(max(0, pos - 200), min(len(base), pos + 200))
+            self._apex_coach.append(min(zone, key=lambda d: base[d]))
+        self._plans_coach = {}      # clé du défaut -> positions (tour % 5) où il se produit
+        self.pertes_coach = {}      # numéro de tour -> {clé du défaut: perte en s}
+        self._tour_coach = None
+        self._mods = {}
+        self._geo_coach = []
+        self._dernier_c_coach = None
+        # Les défauts ne s'activent qu'au premier appel de lire_rapide() (le coach tourne) : une
+        # simulation qui n'utilise que lire() reste exactement la même qu'avant la V0.8.
+        self.coach_actif = False
+        self.moi.vitesses = _ProfilPilote(base, self)
+        self._mods_coach()
+
+    def _plan_coach(self, tour):
+        """Défauts actifs pendant ce tour (3 ou 4 tours sur 5, motif périodique décalé au hasard)."""
+        if not self._plans_coach:
+            rng = self._rng_coach
+            for cle, _, _, combien in DEFAUTS_COACH:
+                if combien is None:
+                    continue
+                k = rng.randint(*combien)
+                rates = {0} if k == 4 else {0, 2}          # tours « propres » dans le motif de 5
+                decalage = rng.randrange(5)
+                self._plans_coach[cle] = {(p + decalage) % 5 for p in range(5) if p not in rates}
+        actifs = {cle for cle, places in self._plans_coach.items() if tour % 5 in places}
+        if tour % 4 == 2:
+            actifs.add("herbe")
+        return actifs
+
+    def _mods_coach(self):
+        """Vitesses modifiées (mètre -> km/h) par les défauts du tour en cours, recalculées à chaque tour."""
+        tour = self.moi.tours + 1
+        if tour == self._tour_coach:
+            return self._mods
+        self._tour_coach = tour
+        actifs = self._plan_coach(tour) if self.coach_actif else set()
+        base = self._base_coach
+        n = len(base)
+        mods = {}
+        pertes = {}
+
+        def poser(d, v, cle):
+            if 0 <= d < n and v < mods.get(d, base[d]):
+                ancien = mods.get(d, base[d])
+                pertes[cle] = pertes.get(cle, 0.0) + 3.6 / max(v, 1.0) - 3.6 / max(ancien, 1.0)
+                mods[d] = v
+
+        for cle, iv, _, _ in DEFAUTS_COACH:
+            if cle not in actifs:
+                continue
+            a = self._apex_coach[iv]
+            if cle in ("freinage_tot", "roue_libre"):
+                # La courbe de freinage est avancée de S mètres : la voiture atteint la vitesse de
+                # corde trop tôt, puis reste à cette vitesse jusqu'à la corde.
+                s = int(FREINAGE_TOT_M if cle == "freinage_tot" else ROUE_LIBRE_M)
+                b = self._debut_freinage(base, a)
+                for d in range(b - s, a + 1):
+                    poser(d, base[min(d + s, a)], cle)
+            elif cle == "blocage_AVG":
+                # Roue bloquée : la voiture tire tout droit, passe la corde plus lentement.
+                for d in range(a - 50, a + 9):
+                    w = 1.0 if d >= a - 30 else 1 - (a - 30 - d) / 20
+                    poser(d, base[d] * (1 - 0.08 * w), cle)
+            elif cle == "patinage_ar":
+                # Sortie au ralenti à cause du patinage : l'écart (en v²) se résorbe sur 1200 m,
+                # donc la perte continue dans la ligne droite suivante (effet en chaîne).
+                ecart = base[a] ** 2 * (1 - 0.90 ** 2)
+                for d in range(a, a + 1201):
+                    poser(d, math.sqrt(max(1.0, base[d] ** 2 - ecart * (1 - (d - a) / 1200))), cle)
+            elif cle == "herbe":
+                for d in range(a + 20, a + 251):
+                    poser(d, base[d] * (1 - 0.04 * (1 - (d - a - 20) / 230)), cle)
+            elif cle == "sous_virage":
+                for d in range(a - 60, a + 61):
+                    poser(d, base[d] * (1 - 0.03 * (1 - abs(d - a) / 60)), cle)
+        self._mods = mods
+        self.pertes_coach[tour] = {cle: round(p, 3) for cle, p in pertes.items()}
+        self._actifs_coach = actifs
+        self._geo_coach = self._geometrie_coach(actifs)
+        return mods
+
+    @staticmethod
+    def _debut_freinage(prof, a):
+        """Premier mètre de la zone où la vitesse prévue baisse jusqu'à la corde `a`."""
+        # (on s'arrête quand la vitesse baisse de moins de 0,2 km/h par mètre : la petite pente
+        # due aux points forts / faibles du pilote n'est pas un freinage)
+        b = a
+        while b > 1 and a - b < 40 and abs(prof[b - 1] - prof[a]) < 0.3:   # palier à la vitesse de corde
+            b -= 1
+        while b > 1 and prof[b - 1] > prof[b] + 0.2:
+            b -= 1
+        return b
+
+    def _geometrie_coach(self, actifs):
+        """Pour chaque virage du tour : début de freinage, relâchement, corde, gaz à fond, fin d'accélération."""
+        prof = self.moi.vitesses
+        n = len(prof)
+        geo = []
+        for iv, a in enumerate(self._apex_coach):
+            b = self._debut_freinage(prof, a)
+            e = a
+            while e < n - 2 and prof[e + 1] > prof[e] + 0.1:
+                e += 1
+            roue_libre = iv == 3 and "roue_libre" in actifs
+            fr_tot = iv == 6 and "freinage_tot" in actifs
+            rel = a - int(ROUE_LIBRE_M) if roue_libre else a - 15 - (int(FREINAGE_TOT_M) if fr_tot else 0)
+            rel = max(b + 5, rel)
+            ft = a + 15 if (iv == 8 and "patinage_ar" in actifs) else a + int(min(120, 0.4 * (e - a)))
+            ampl = min(0.7, max(0.12, 0.9 - VIRAGES[iv][1] / 250))
+            geo.append({"iv": iv, "b": b, "rel": rel, "a": a, "ft": max(a + 5, ft), "e": max(e, a + 150),
+                        "roue_libre": roue_libre, "ampl": ampl, "sens": 1 if iv % 2 else -1})
+        for x, suivant in zip(geo, geo[1:]):     # une zone de virage s'arrête où freine le suivant
+            x["e"] = max(x["a"] + 10, min(x["e"], suivant["b"] - 2))
+            x["ft"] = min(x["ft"], x["e"])
+        return geo
+
+    def _commandes_coach(self, d):
+        """Pédales et volant du joueur à la distance d (cohérents avec son profil de vitesse)."""
+        self._mods_coach()
+        d = float(d)
+        g = None
+        for x in self._geo_coach:
+            if x["b"] - 1 <= d <= x["e"]:
+                g = x
+                break
+        gaz, frein, volant = 1.0, 0.0, 0.0
+        if g is not None:
+            b, rel, a, ft = g["b"], g["rel"], g["a"], g["ft"]
+            if d < rel:                       # freinage (en ligne droite, puis dégressif en tournant)
+                frac = (d - b) / max(1.0, rel - b)
+                frein = 0.95 if frac < 0.6 else 0.95 - (frac - 0.6) / 0.4 * 0.83
+                gaz = 0.0
+            elif d < a:                       # entre relâchement et corde : maintien (ou roue libre)
+                gaz = 0.0 if g["roue_libre"] else 0.15
+            elif d < ft:                      # remise des gaz progressive
+                gaz = 0.35 + 0.65 * (d - a) / max(1.0, ft - a)
+            ecart = abs(d - a)
+            if ecart < 120:
+                volant = g["sens"] * g["ampl"] * (1 - ecart / 120) ** 0.7
+        return {"gaz": round(gaz, 3), "frein": round(max(0.0, frein), 3), "volant": round(volant, 3),
+                "volant_pct": round(abs(volant) * 100), "virage": g}
+
+    def lire_rapide(self, avancer=True):
+        """Instantané LÉGER de ta voiture seulement (boucle à 50 Hz), même format que SourceLMU.lire_rapide().
+
+        Même horloge que lire() : n'accélère pas la simulation.
+        """
+        if not self.coach_actif:
+            self.coach_actif = True
+            self._tour_coach = None      # les défauts commencent dès le tour en cours
+        if avancer:
+            self._avancer()
+        m = self.moi
+        d = m.d
+        c = self._commandes_coach(d)
+        g = c["virage"]
+        actifs = self._actifs_coach
+        gaz, frein, volant = c["gaz"], c["frein"], c["volant"]
+        v = m.vitesse
+        if m.aux_stands:
+            gaz, frein, volant = 0.3, 0.0, 0.0
+        ms = v / 3.6
+        # accélération longitudinale d'après la pente du profil (v² = v0² + 2 a d)
+        i = int(d)
+        prof = m.vitesses
+        v2 = prof[min(len(prof) - 1, i + 1)] / 3.6
+        v1 = prof[i] / 3.6
+        accel_long = (v2 * v2 - v1 * v1) / 2 / 9.81 if not m.aux_stands else 0.0
+        accel_lat = -math.copysign(min(3.2, ms * ms * abs(volant) / 250), volant) if volant else 0.0
+        lacet = ms * volant / 8.0
+        forme = abs(volant) / g["ampl"] if g else 0.0
+        roues = {}
+        for r in ROUES:
+            avant = r.startswith("AV")
+            gl = -(0.04 if avant else 0.03) * frein + (0.0 if avant else 0.04 * gaz * (accel_long > 0.05))
+            roues[r] = {"glisse_long": round(gl, 3), "glisse_lat": round(0.05 * forme, 3),
+                        "surface": "asphalte", "terrain": "road",
+                        "charge_n": round(4200 + (300 if avant else -200) * frein
+                                          + (400 if (r.endswith("D") == (volant > 0)) else -400) * forme)}
+        abs_actif = tc_actif = False
+        if g is not None and not m.aux_stands:
+            b, rel, a = g["b"], g["rel"], g["a"]
+            iv = g["iv"]
+            if iv == 1 and "blocage_AVG" in actifs and b + 0.55 * (rel - b) <= d <= rel:
+                roues["AVG"]["glisse_long"] = -0.35
+            if iv == 8 and "patinage_ar" in actifs and a + 5 <= d <= a + 50:
+                for r in ("ARG", "ARD"):
+                    roues[r]["glisse_long"] = 0.3
+                    roues[r]["glisse_lat"] = 0.14
+                for r in ("AVG", "AVD"):
+                    roues[r]["glisse_lat"] = 0.06
+                tc_actif = True
+            if iv == 10 and "sous_virage" in actifs and a - 60 <= d <= a + 10:
+                for r in ("AVG", "AVD"):
+                    roues[r]["glisse_lat"] = 0.13
+                for r in ("ARG", "ARD"):
+                    roues[r]["glisse_lat"] = 0.05
+            if iv == 11 and "abs" in actifs and b + 0.3 * (rel - b) <= d <= b + 0.8 * (rel - b):
+                abs_actif = True
+            if iv == 9 and "herbe" in actifs:
+                if a + 20 <= d <= a + 70:
+                    for r in ("AVD", "ARD"):
+                        roues[r]["surface"], roues[r]["terrain"] = "herbe", "grass"
+                # point de limite de piste quand on passe a + 40 m (une fois par tour)
+                if self._dernier_c_coach is not None:
+                    borne = math.floor(m.c / LONGUEUR) * LONGUEUR + a + 40
+                    if self._dernier_c_coach < borne <= m.c:
+                        self.limites += 1
+        self._dernier_c_coach = m.c
+        rapport = 1 if v < 5 else min(7, 1 + int(v / 48))
+        return {
+            "t": round(self.et, 3),
+            "tour": m.tours + 1,
+            "d": round(d, 2),
+            "longueur": LONGUEUR,
+            "vitesse_kmh": round(v, 2),
+            "gaz": gaz, "frein": frein, "embrayage": 0.0,
+            "volant": volant, "volant_pct": round(abs(volant) * 100),
+            "rapport": rapport,
+            "regime": round(4000 + (v % 48) * 120) if v > 5 else 1500,
+            "abs_actif": abs_actif, "tc_actif": tc_actif,
+            "accel_lat_g": round(accel_lat, 3), "accel_long_g": round(accel_long, 3),
+            "lacet": round(lacet, 4),
+            "limites_points": self.limites,
+            "roues": roues,
+            "aux_stands": m.aux_stands,
+            "tour_invalide": bool(self.tour_invalide and m.temps_dans_tour > 60),
         }
 
     def fermer(self):

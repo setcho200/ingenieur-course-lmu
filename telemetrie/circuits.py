@@ -367,6 +367,39 @@ class CarteCircuit:
             return f"avant {_le(apres[0]['court'])}"
         return f"après {_le(avant[-1]['court'])}" if avant else None
 
+    def zone_virage(self, v):
+        """(début, fin) de la zone d'un virage, comme dans situer() : du freinage (≈ 250 m avant le
+        point le plus lent) à la sortie (≈ 150 m après)."""
+        return max(v["debut"], v["apex"] - 250), min(v["fin"], v["apex"] + 150)
+
+    def en_ligne_droite(self, distance):
+        """(True, mètres avant le prochain virage) si la distance est hors de toute zone de virage.
+
+        Seulement sur une carte RECALÉE (positions exactes) ; sinon (False, None) : les positions
+        de la table de référence sont trop approximatives (± 300 m) pour décider.
+        """
+        if distance is None or not self.recale or not self.virages:
+            return False, None
+        d = distance % self.longueur
+        zones = sorted(self.zone_virage(v) for v in self.virages)
+        for debut, fin in zones:
+            if debut <= d <= fin:
+                return False, 0.0
+        suivants = [debut for debut, _ in zones if debut > d]
+        reste = (suivants[0] - d) if suivants else (zones[0][0] + self.longueur - d)
+        return True, round(reste, 1)
+
+    def nom_ligne_droite(self, distance):
+        """Nom de la ligne droite de la table de référence qui contient cette distance, ou None."""
+        if distance is None or not self.ref:
+            return None
+        d = distance % self.longueur
+        k = self._echelle()
+        for debut, fin, nom in self.ref.get("lignes_droites", []):
+            if debut * k <= d <= fin * k:
+                return nom
+        return None
+
     def description_secteurs(self):
         """« S1 : courbe Dunlop → Tertre Rouge » pour les 3 secteurs (si les limites sont connues)."""
         b1, b2 = self.bornes_secteurs
