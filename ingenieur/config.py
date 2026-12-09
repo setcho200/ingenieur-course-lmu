@@ -31,6 +31,10 @@ DEFAUTS = {
     # mode_bouton : maintenir (parler tant qu'on appuie) ou bascule (un appui ouvre, un appui ferme)
     "radio": {"mode_bouton": "maintenir", "auto": "non"},
     "interface": {"taille": "1.0"},
+    # Mémoire longue (telemetrie/memoire_longue.py) : ce que l'ingénieur retient d'une session à l'autre.
+    # actif : oui / non. dossier_resultats : dossier des fichiers de résultats de LMU
+    # (…\Le Mans Ultimate\UserData\Log\Results) ; vide = trouvé tout seul via Steam.
+    "memoire": {"actif": "oui", "dossier_resultats": ""},
 }
 
 
