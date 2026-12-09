@@ -32,10 +32,11 @@ def creer_ingenieur(cfg):
     from ingenieur.cerveau import consignes_personnalisees
     c = cfg["cerveau"]
     consignes = consignes_personnalisees(cfg)
+    prenom = cfg.get("ingenieur", "prenom", fallback="").strip() if cfg.has_section("ingenieur") else ""
     if c.get("mode", "abonnement") == "abonnement":
         from ingenieur.claude_code import IngenieurClaudeCode
-        return IngenieurClaudeCode(c["modele"], c["effort"], consignes=consignes)
-    return IngenieurCourse(c["modele"], c["effort"], cle_api=c["cle_api"], consignes=consignes)
+        return IngenieurClaudeCode(c["modele"], c["effort"], consignes=consignes, prenom=prenom, cfg=cfg)
+    return IngenieurCourse(c["modele"], c["effort"], cle_api=c["cle_api"], consignes=consignes, prenom=prenom, cfg=cfg)
 
 
 class Radio(threading.Thread):
