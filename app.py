@@ -32,7 +32,7 @@ import customtkinter as ctk  # noqa: E402
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 # Couleurs d'état, adoucies pour un fond sombre.
 COULEURS = {"vert": "#3fb97f", "orange": "#e0a35a", "rouge": "#d9675f", "gris": "#6c7785", "bleu": "#5a9bd8"}
 
@@ -909,6 +909,8 @@ class Application(ctk.CTk):
         ctk.CTkButton(z, text="Dossier des réglages", command=self.ouvrir_reglages, height=30, width=60,
                       **SECONDAIRE).pack(side="left", padx=(0, 6))
         ctk.CTkButton(z, text="Journal technique", command=self.ouvrir_journal_technique, height=30, width=60,
+                      **SECONDAIRE).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(z, text="⚑ Signaler un problème", command=self.signaler_probleme, height=30, width=60,
                       **SECONDAIRE).pack(side="left")
 
     def changer_taille(self, libelle):
@@ -1206,9 +1208,9 @@ class Application(ctk.CTk):
         pied.grid(row=7, column=0, sticky="we", padx=16, pady=(0, 14))
         ctk.CTkButton(pied, text="Effacer", width=80, height=26, command=lambda: self.journal.delete("1.0", "end"),
                       **SECONDAIRE).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(pied, text="Dossier des réglages", height=26, command=self.ouvrir_reglages,
-                      **SECONDAIRE).pack(side="left", padx=(0, 6))
         ctk.CTkButton(pied, text="Journal technique", height=26, command=self.ouvrir_journal_technique,
+                      **SECONDAIRE).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(pied, text="⚑ Signaler un problème", height=26, command=self.signaler_probleme,
                       **SECONDAIRE).pack(side="left")
         self.ecrire("Bienvenue ! Quand le résumé en haut dit « Tout est prêt », lance la radio.", "info")
 
@@ -1244,6 +1246,32 @@ class Application(ctk.CTk):
             ouvrir(chemin)
         else:
             self.ecrire("Pas encore de journal technique (il se crée quand l'application tourne en .exe).", "info")
+
+    def signaler_probleme(self):
+        """Prépare un rapport sans clés ni identifiants, puis ouvre un rapport de bug GitHub pré-rempli."""
+        dialogue = ctk.CTkInputDialog(title="Signaler un problème",
+                                      text="Qu'est-ce qui ne va pas ? (une phrase, facultatif)\n"
+                                           "Le rapport ne contient ni tes clés ni tes identifiants.")
+        description = (dialogue.get_input() or "").strip()
+        journal_radio = self.journal.get("1.0", "end")
+
+        def preparer():
+            from ingenieur import rapport
+            return rapport.preparer(f"V{VERSION}", description, journal_radio)
+
+        def fin(r):
+            if isinstance(r, Exception):
+                self.ecrire(f"Impossible de préparer le rapport : {r}", "erreur")
+                return
+            chemin, url = r
+            self.ecrire(f"Rapport prêt : {chemin.name} (dans {chemin.parent}). Glisse-le dans la page qui "
+                        "vient de s'ouvrir, puis clique sur « Submit new issue ».", "info")
+            webbrowser.open(url)
+            if sys.platform == "win32":
+                import subprocess
+                subprocess.Popen(["explorer", "/select,", str(chemin)])  # montre le fichier à glisser
+
+        self.tache("rapport", preparer, fin)
 
     def basculer_radio(self):
         if self.radio:

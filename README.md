@@ -175,8 +175,9 @@ Oui : tout volant ou boîtier de boutons vu par Windows comme une manette foncti
 | Réponses lentes | Choisis **Haiku** (le plus rapide) dans Mes réglages, et la reconnaissance vocale `base` au lieu de `small` |
 | Le bouton Télécharger donne une ancienne version | Une nouvelle version met une dizaine de minutes à être publiée : réessaie un peu plus tard |
 
-En cas de souci, le fichier `%APPDATA%\IngenieurCourseIA\journal.txt` contient les détails techniques
-(bouton **Journal technique** dans l'application).
+**Un bug ?** Clique sur **⚑ Signaler un problème** (sous le journal de la radio, ou dans Mes réglages).
+L'application prépare un fichier zip dans tes Téléchargements (journal technique et réglages, **sans tes clés ni
+tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse le zip dedans et envoie.
 
 ---
 
