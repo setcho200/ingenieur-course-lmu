@@ -32,7 +32,7 @@ import customtkinter as ctk  # noqa: E402
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.3"
+VERSION = "0.3.1"
 COULEURS = {"vert": "#2ecc71", "orange": "#f39c12", "rouge": "#e74c3c", "gris": "#7f8c8d", "bleu": "#5dade2"}
 SECONDAIRE = {"fg_color": "gray30", "hover_color": "gray38"}
 MODELES_CLAUDE = {
@@ -397,7 +397,13 @@ class Application(ctk.CTk):
         if self.carte_claude.couleur == "vert":
             return
         from ingenieur import claude_code
-        self.tache("claude_suivi", claude_code.etat_connexion,
+        modele = self.cfg["cerveau"]["modele"]
+
+        def suivi():
+            r = claude_code.etat_connexion()
+            return claude_code.verifier_complet(modele) if r[0] != "rouge" else r
+
+        self.tache("claude_suivi", suivi,
                    lambda r: self.carte_claude.afficher(*r) if isinstance(r, tuple) and r[0] == "vert" else None)
         self.after(4000, self._suivi_claude)
 
@@ -414,7 +420,8 @@ class Application(ctk.CTk):
         self.carte_claude.afficher("gris", "Vérification...")
         if self.mode() == "abonnement":
             from ingenieur import claude_code
-            fonction = claude_code.etat_connexion
+            modele = self.cfg["cerveau"]["modele"]
+            fonction = lambda: claude_code.verifier_complet(modele)  # noqa: E731
         else:
             cle, modele = self.cfg["cerveau"]["cle_api"], self.cfg["cerveau"]["modele"]
             fonction = lambda: diagnostic.verifier_claude(cle, modele)  # noqa: E731
@@ -839,6 +846,8 @@ class Application(ctk.CTk):
         if genre == "inge":
             self.questions += 1
             self.maj_compteur()
+        if genre == "erreur" and "Se connecter" in texte:
+            self.carte_claude.afficher("rouge", texte)  # la pastille du cerveau dit la vérité
 
     def ouvrir_reglages(self):
         config.dossier().mkdir(parents=True, exist_ok=True)
