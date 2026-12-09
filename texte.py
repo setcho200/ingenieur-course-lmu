@@ -5,9 +5,9 @@ Pratique pour tester le cerveau. Lancement : lancer_texte.bat (ou : python texte
 
 import json
 
-
 from ingenieur import config
-from ingenieur.cerveau import IngenieurCourse, message_erreur
+from ingenieur.cerveau import message_erreur
+from ingenieur.moteur import creer_ingenieur
 from ingenieur.sources import ouvrir_source
 
 AIDE = """Commandes :
@@ -22,8 +22,14 @@ def main():
     cfg = config.charger()
     source_nom = cfg.get("telemetrie", "source", fallback="simulation")
     source = ouvrir_source(source_nom)
-    ingenieur = IngenieurCourse(cfg["cerveau"]["modele"], cfg["cerveau"]["effort"], cle_api=cfg["cerveau"]["cle_api"])
-    print(f"Ingénieur de course IA ({'LMU en direct' if source_nom == 'lmu' else 'données SIMULÉES'}, {ingenieur.modele})")
+    try:
+        ingenieur = creer_ingenieur(cfg)
+    except Exception as err:
+        print(message_erreur(err))
+        return
+    mode = "abonnement" if getattr(ingenieur, "abonnement", False) else "clé API"
+    print(f"Ingénieur de course IA ({'LMU en direct' if source_nom == 'lmu' else 'données SIMULÉES'}, "
+          f"{ingenieur.modele}, {mode})")
     print(AIDE)
 
     while True:
@@ -59,6 +65,8 @@ def main():
             ingenieur.repondre(question, etat)
         except Exception as err:  # erreurs de l API, clé absente...
             print("\n" + message_erreur(err))
+    if hasattr(ingenieur, "fermer"):
+        ingenieur.fermer()
 
 
 if __name__ == "__main__":
