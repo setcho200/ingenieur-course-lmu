@@ -10,7 +10,8 @@ import sys
 from pathlib import Path
 
 DEFAUTS = {
-    "volant": {"manette": "", "bouton": "-1"},
+    # appareil : vide = n'importe quel volant ou boîtier (détection automatique) ; marque : pour l'aide aux pilotes
+    "volant": {"manette": "", "bouton": "-1", "appareil": "", "marque": ""},
     "micro": {"appareil": ""},
     "ecoute": {"modele": "small", "materiel": "cpu"},
     # moteur : auto (Microsoft en ligne, sinon Piper hors ligne, sinon Windows), edge, piper ou windows

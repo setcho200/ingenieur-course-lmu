@@ -32,7 +32,7 @@ import customtkinter as ctk  # noqa: E402
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 # Couleurs d'état, adoucies pour un fond sombre.
 COULEURS = {"vert": "#3fb97f", "orange": "#e0a35a", "rouge": "#d9675f", "gris": "#6c7785", "bleu": "#5a9bd8"}
 
@@ -110,6 +110,7 @@ SONS_RADIO = {"Radio F1": "f1", "Bip": "bip"}
 NIVEAUX_VEILLE = {"Arrêt": "arret", "Éco": "eco", "Normale": "normal", "Intense": "intense"}
 VITESSES = ["-10%", "+0%", "+10%", "+20%", "+30%"]
 PAR_DEFAUT = "Par défaut de Windows"
+APPAREIL_AUTO = "Détection automatique (n'importe quel appareil)"
 URL_CLES = "https://platform.claude.com/settings/keys"
 QUESTION_TEST = "Combien de tours je peux encore faire avec mon essence ?"
 
@@ -1175,25 +1176,82 @@ class Application(ctk.CTk):
 
     # ================================================================== 6. volant
     def creer_volant(self, parent):
+        from ingenieur.manettes import MARQUES
         c = self.carte_volant = self.carte("volant", parent, "6. Bouton « ouvrir la radio » du volant",
-                                           "Garde-le appuyé pour parler, relâche pour envoyer. Appuyer pendant que "
-                                           "l'ingénieur parle lui coupe la parole.")
+                                           "Toutes les marques : Moza, Fanatec, Logitech, Thrustmaster, Simucube, "
+                                           "Simagic... Garde le bouton appuyé pour parler, relâche pour envoyer.")
         self.bouton_lier = c.bouton("Lier un bouton", self.lier_bouton)
         c.bouton("Effacer", self.effacer_bouton, secondaire=True, width=80)
         self.temoin = ctk.CTkLabel(c.zone, text="relâché", text_color=COULEURS["gris"], width=90,
                                    font=ctk.CTkFont(weight="bold"))
         self.temoin.pack(side="left", padx=8)
+        l = c.ligne()
+        ctk.CTkLabel(l, text="Appareil", text_color=TEXTE_2).pack(side="left", padx=(0, 6))
+        self.choix_appareil = c.menu([APPAREIL_AUTO], self.changer_appareil, ligne=l, largeur=380, valeur=APPAREIL_AUTO)
+        self._libelles_appareils = {APPAREIL_AUTO: ""}
+        # Si Windows ne voit aucun volant : choisir sa marque pour savoir quel logiciel installer.
+        self.ligne_marque = c.ligne()
+        ctk.CTkLabel(self.ligne_marque, text="Ta marque", text_color=TEXTE_2).pack(side="left", padx=(0, 6))
+        self.marques = {f[0]: f for f in MARQUES if f[3] != "aucun"}
+        self.choix_marque = c.menu(["Choisis ta marque..."] + list(self.marques), self.changer_marque,
+                                   ligne=self.ligne_marque, largeur=200,
+                                   valeur=self.cfg.get("volant", "marque", fallback="") or "Choisis ta marque...")
+        self.bouton_logiciel = c.bouton("Télécharger le logiciel", self.ouvrir_logiciel_volant, ligne=self.ligne_marque,
+                                        secondaire=True)
         self.afficher_bouton()
 
+    def maj_appareils(self):
+        """Remplit le menu « Appareil » avec ce qui est branché (marque reconnue automatiquement)."""
+        appareils = self.manettes.appareils()
+        libelles = {APPAREIL_AUTO: ""}
+        for a in appareils:
+            libelles[f"{a['marque']} · {a['nom']} ({a['genre']})"] = a["nom"]
+        choisi = self.cfg.get("volant", "appareil", fallback="")
+        if choisi and choisi not in libelles.values():
+            libelles[f"{choisi} (débranché)"] = choisi
+        if libelles != self._libelles_appareils:
+            self._libelles_appareils = libelles
+            self.choix_appareil.configure(values=list(libelles))
+            self.choix_appareil.set(inverse(libelles, choisi, APPAREIL_AUTO))
+        if appareils:
+            self.ligne_marque.pack_forget()
+        else:
+            self.ligne_marque.pack(fill="x", pady=2)
+        return appareils
+
+    def changer_appareil(self, libelle):
+        self.modifier("volant", "appareil", self._libelles_appareils.get(libelle, ""))
+        self.afficher_bouton()
+
+    def changer_marque(self, libelle):
+        if libelle in self.marques:
+            self.modifier("volant", "marque", libelle)
+            self.afficher_bouton()
+
+    def ouvrir_logiciel_volant(self):
+        fiche = self.marques.get(self.cfg.get("volant", "marque", fallback=""))
+        if fiche and fiche[4]:
+            webbrowser.open(fiche[4])
+
     def afficher_bouton(self):
+        appareils = self.maj_appareils()
         b = self.cfg.getint("volant", "bouton")
         nom = self.cfg["volant"]["manette"]
-        if b < 0:
-            vues = self.manettes.manettes()
-            self.carte_volant.afficher("orange", "Aucun bouton lié (la barre d'espace marche quand même). "
-                                       + (f"Manettes vues : {', '.join(vues)}" if vues else "Aucune manette vue : volant branché ?"))
-        elif nom in self.manettes.manettes():
-            self.carte_volant.afficher("vert", f"{nom}, bouton {b + 1}")
+        noms = [a["nom"] for a in appareils]
+        volants = [a for a in appareils if a["genre"] == "volant"]
+        if not appareils:
+            fiche = self.marques.get(self.cfg.get("volant", "marque", fallback=""))
+            conseil = (f"Installe {fiche[3]}, branche le volant, puis rouvre l'application." if fiche else
+                       "Choisis ta marque ci-dessous pour savoir quel logiciel installer.")
+            self.carte_volant.afficher("orange", "Aucun volant vu par Windows (la barre d'espace marche quand même). "
+                                       + conseil)
+        elif b < 0:
+            vu = volants[0] if volants else appareils[0]
+            self.carte_volant.afficher("orange", f"{vu['marque']} détecté ({vu['nom']}). Clique sur « Lier un bouton » "
+                                       "et appuie sur le bouton qui ouvrira la radio.")
+        elif nom in noms:
+            m = next(a["marque"] for a in appareils if a["nom"] == nom)
+            self.carte_volant.afficher("vert", f"{m} · {nom}, bouton {b + 1}")
         else:
             self.carte_volant.afficher("rouge", f"{nom} (bouton {b + 1}) n'est pas branché.")
 
@@ -1201,14 +1259,16 @@ class Application(ctk.CTk):
         if self.manettes.erreur:
             self.carte_volant.afficher("rouge", f"Lecture des manettes impossible : {self.manettes.erreur}")
             return
-        self.carte_volant.afficher("gris", "Appuie maintenant sur le bouton du volant... (15 s)")
+        appareil = self.cfg.get("volant", "appareil", fallback="")
+        self.carte_volant.afficher("gris", f"Appuie maintenant sur le bouton {'de ' + appareil if appareil else 'du volant'}"
+                                           "... (15 s)")
         self.bouton_lier.configure(state="disabled")
         self._capture_en_cours = time.monotonic()
 
         def recu(nom, bouton):  # appelé depuis le fil des manettes
             self.dans_ui(self._bouton_recu, nom, bouton)
 
-        self.manettes.capturer(recu)
+        self.manettes.capturer_sur(appareil or None, recu)
         self.after(15000, self._fin_capture, self._capture_en_cours)
 
     def _bouton_recu(self, nom, bouton):
@@ -1542,6 +1602,15 @@ def verifier_installation(chemin_rapport):
 
     etape("voix Microsoft + effet radio", chaine_son)
     etape("voie abonnement", lambda: __import__("ingenieur.claude_code", fromlist=["x"]).etat_connexion()[1])
+    etape("abonnement ChatGPT (Codex)", lambda: __import__("ingenieur.codex_cli", fromlist=["x"]).etat_connexion()[1])
+
+    def autres_ia():
+        from ingenieur import fournisseurs
+        import httpx
+        r = httpx.get(fournisseurs.FOURNISSEURS["openai"]["url"] + "/models", timeout=20)
+        return f"{len(fournisseurs.ORDRE)} IA ; API OpenAI joignable (réponse {r.status_code} sans clé)"
+
+    etape("autres IA (ChatGPT, Gemini...)", autres_ia)
     etape("reconnaissance vocale", lambda: repr(__import__("ingenieur.ecoute", fromlist=["x"]).Ecoute("tiny").transcrire(
         __import__("numpy").zeros(16000, dtype="float32"))))
     with open(chemin_rapport, "w", encoding="utf-8") as f:
