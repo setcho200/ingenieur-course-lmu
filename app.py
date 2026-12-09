@@ -826,7 +826,13 @@ class Application(ctk.CTk):
                     texte = f"estimation indisponible : {err}"
                 self.texte_veille.configure(text=texte)
 
-            self.menu_reglage(z, NIVEAUX_VEILLE, "veille", "niveau", "arret", largeur=130, apres=maj_veille)
+            def changer_veille():
+                maj_veille()
+                en_cours = getattr(self.radio, "veille", None) if self.radio else None
+                if en_cours is not None and hasattr(en_cours, "changer_niveau"):
+                    en_cours.changer_niveau(self.cfg.get("veille", "niveau", fallback="arret"))  # à chaud
+
+            self.menu_reglage(z, NIVEAUX_VEILLE, "veille", "niveau", "arret", largeur=130, apres=changer_veille)
             self.texte_veille.pack(side="left", padx=(6, 0))
             maj_veille()
 
