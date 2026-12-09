@@ -1,36 +1,51 @@
-"""Lecture et écriture du fichier de réglages config.ini."""
+"""Réglages de l'application, enregistrés dans un fichier config.ini propre à ton compte Windows.
+
+Emplacement : %APPDATA%\\IngenieurCourseIA\\config.ini (jamais dans le dossier du projet,
+pour que ta clé API ne finisse pas sur GitHub par erreur).
+"""
 
 import configparser
-import shutil
+import os
+import sys
 from pathlib import Path
 
-RACINE = Path(__file__).resolve().parent.parent
-FICHIER = RACINE / "config.ini"
-EXEMPLE = RACINE / "config.exemple.ini"
+DEFAUTS = {
+    "volant": {"manette": "", "bouton": "-1"},
+    "micro": {"appareil": ""},
+    "ecoute": {"modele": "small", "materiel": "cpu"},
+    "voix": {"moteur": "edge", "voix_edge": "fr-FR-HenriNeural", "vitesse": "+10%", "sortie": ""},
+    "cerveau": {"modele": "claude-haiku-5-5", "effort": "low", "cle_api": ""},
+    "telemetrie": {"source": "simulation"},
+}
+
+
+def dossier():
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA", Path.home()))
+        return base / "IngenieurCourseIA"
+    return Path.home() / ".config" / "ingenieur-course-ia"
+
+
+FICHIER = dossier() / "config.ini"
 
 
 def charger():
-    """Renvoie les réglages. Crée config.ini à partir de l'exemple s'il n'existe pas."""
-    if not FICHIER.exists():
-        shutil.copy(EXEMPLE, FICHIER)
-    config = configparser.ConfigParser(inline_comment_prefixes=(";",))
-    config.read(FICHIER, encoding="utf-8")
+    config = configparser.ConfigParser(interpolation=None)
+    config.read_dict(DEFAUTS)
+    if FICHIER.exists():
+        config.read(FICHIER, encoding="utf-8")
     return config
 
 
+def enregistrer(config):
+    FICHIER.parent.mkdir(parents=True, exist_ok=True)
+    with open(FICHIER, "w", encoding="utf-8") as f:
+        f.write("; Réglages de l'ingénieur de course IA (modifiés par l'application).\n")
+        config.write(f)
+
+
 def modifier(section, cle, valeur):
-    """Change une seule valeur dans config.ini en gardant les commentaires."""
-    charger()  # crée le fichier si besoin
-    lignes = FICHIER.read_text(encoding="utf-8").splitlines()
-    dans_section, fait = False, False
-    for i, ligne in enumerate(lignes):
-        propre = ligne.strip()
-        if propre.startswith("["):
-            dans_section = propre == f"[{section}]"
-        elif dans_section and not propre.startswith(";") and propre.split("=")[0].strip() == cle:
-            lignes[i] = f"{cle} = {valeur}"
-            fait = True
-            break
-    if not fait:
-        raise KeyError(f"Réglage [{section}] {cle} introuvable dans config.ini")
-    FICHIER.write_text("\n".join(lignes) + "\n", encoding="utf-8")
+    config = charger()
+    config.set(section, cle, str(valeur))
+    enregistrer(config)
+    return config

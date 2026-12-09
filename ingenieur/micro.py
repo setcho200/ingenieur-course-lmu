@@ -8,7 +8,10 @@ FREQUENCE = 16000  # la reconnaissance vocale travaille en 16 kHz, mono
 
 def micros():
     """Liste des micros : [(numéro, nom), ...] (sans les doublons des autres pilotes audio)."""
-    hote = sd.query_devices(kind="input")["hostapi"]
+    try:
+        hote = sd.query_devices(kind="input")["hostapi"]
+    except Exception:  # aucun micro par défaut
+        return [(i, d["name"]) for i, d in enumerate(sd.query_devices()) if d["max_input_channels"] > 0]
     return [(i, d["name"]) for i, d in enumerate(sd.query_devices())
             if d["max_input_channels"] > 0 and d["hostapi"] == hote]
 
@@ -25,14 +28,17 @@ def trouver_micro(nom):
 
 
 class Enregistreur:
-    def __init__(self, appareil=None):
+    def __init__(self, appareil=None, niveau=None):
         self.appareil = appareil
+        self.niveau = niveau  # niveau(volume entre 0 et 1), pour l'indicateur de l'application
         self.flux = None
         self.morceaux = []
         self.frequence = FREQUENCE
 
     def _recevoir(self, donnees, nb, temps, statut):
         self.morceaux.append(donnees[:, 0].copy())
+        if self.niveau:
+            self.niveau(float(abs(donnees[:, 0]).max()))
 
     def demarrer(self):
         self.morceaux = []
@@ -53,6 +59,8 @@ class Enregistreur:
             self.flux.stop()
             self.flux.close()
             self.flux = None
+        if self.niveau:
+            self.niveau(0.0)
         if not self.morceaux:
             return np.zeros(0, dtype=np.float32)
         son = np.concatenate(self.morceaux)
