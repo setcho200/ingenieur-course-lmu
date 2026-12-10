@@ -81,7 +81,7 @@ class TestCadence(unittest.TestCase):
     def setUp(self):
         self.t = [0.0]
         self.suivi = _Suivi()
-        self.c = Cadence(self.suivi, max_par_tour=2, horloge=lambda: self.t[0])
+        self.c = Cadence(self.suivi, max_par_tour=2, horloge=lambda: self.t[0], ligne_droite_seule=True)
 
     def test_attend_la_ligne_droite(self):
         self.suivi.joueur.update(accelerateur_pct=40, frein_pct=80, vitesse_kmh=120)  # au freinage

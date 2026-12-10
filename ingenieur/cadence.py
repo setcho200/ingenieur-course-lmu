@@ -1,10 +1,13 @@
-"""Quand la radio a le droit de parler d'elle-même : dans les lignes droites, sauf urgence.
+"""Quand la radio a le droit de parler d'elle-même.
 
-Idée reprise de LMU Engineer (« waits for straights ») et des vrais ingénieurs : on ne parle pas au
-pilote au freinage ni en plein virage. Règles :
+Par défaut, les annonces partent dès qu'elles arrivent (choix du pilote, déc. 2026). L'attente des
+lignes droites (idée de LMU Engineer, « waits for straights ») reste disponible mais coupée :
+[annonces] ligne_droite = oui la rallume ; elle deviendra une option visible dans les réglages.
+Règles :
 - priorité 1 (box ce tour, crevaison, gros choc, pénalité, drapeau sur ma trajectoire) : tout de suite ;
-- le reste attend une ligne droite (accélérateur à fond, pas de frein, vite, depuis 1,5 s),
-  dans la limite de [annonces] max_par_tour messages par tour (10 par défaut, comme LMU Engineer) ;
+- si ligne_droite = oui, le reste attend une ligne droite (accélérateur à fond, pas de frein, vite,
+  depuis 1,5 s) ;
+- dans tous les cas, [annonces] max_par_tour messages par tour au plus (10 par défaut) ;
 - une annonce qui a trop attendu n'a plus de sens : elle est oubliée (« voiture derrière » vieille
   de 40 s, par exemple).
 Les réponses aux questions du pilote ne passent pas par ici : il a demandé, on répond tout de suite.
@@ -28,8 +31,9 @@ def en_ligne_droite_brut(joueur):
 
 
 class Cadence:
-    def __init__(self, suivi, max_par_tour=10, horloge=time.monotonic):
+    def __init__(self, suivi, max_par_tour=10, horloge=time.monotonic, ligne_droite_seule=False):
         self.suivi = suivi
+        self.ligne_droite_seule = bool(ligne_droite_seule)  # attendre une ligne droite (coupé par défaut)
         self.max_par_tour = max(1, int(max_par_tour))
         self.horloge = horloge
         self.attente = []          # [priorité, catégorie, texte, arrivée]
@@ -43,7 +47,11 @@ class Cadence:
             n = cfg.getint("annonces", "max_par_tour", fallback=10)
         except (ValueError, AttributeError):
             n = 10
-        return cls(suivi, n)
+        try:
+            ld = cfg.get("annonces", "ligne_droite", fallback="non").strip().lower() in ("oui", "yes", "true", "1")
+        except AttributeError:
+            ld = False
+        return cls(suivi, n, ligne_droite_seule=ld)
 
     # ------------------------------------------------------------ ligne droite
     def ligne_droite(self):
@@ -104,7 +112,8 @@ class Cadence:
         self.attente.sort(key=lambda a: (a[0], a[3]))
         self._compter_tour()
         prio = self.attente[0][0]
-        if prio > 1 and (self.dits_ce_tour >= self.max_par_tour or not self.ligne_droite()):
+        if prio > 1 and (self.dits_ce_tour >= self.max_par_tour
+                         or (self.ligne_droite_seule and not self.ligne_droite())):
             return None
         a = self.attente.pop(0)
         self.dits_ce_tour += 1

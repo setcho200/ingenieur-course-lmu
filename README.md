@@ -136,8 +136,8 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
 - **Deux voix à la radio** : le **stratège** (carburant, arrêts, météo, rivaux) et l'**ingénieur**
   (pilotage, pneus, freins, voiture, réglages). Chaque question va automatiquement au bon ; pour
   choisir, commence par « Stratège, … » ou « Ingé, … », ou lie un 2e bouton au stratège.
-- Les annonces arrivent **dans les lignes droites**, jamais au freinage, sauf urgence (box ce tour,
-  crevaison, drapeau). Dis **« débrief »** pour une note sur 100, les 3 virages où tu perds et un
+- Les annonces arrivent **dès qu'il y a quelque chose à dire** (10 par tour au plus, sauf urgence :
+  box ce tour, crevaison, drapeau). Dis **« débrief »** pour une note sur 100, les 3 virages où tu perds et un
   objectif pour le relais suivant.
 
 **Exemples de questions**
