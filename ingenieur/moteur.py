@@ -162,7 +162,7 @@ class Radio(threading.Thread):
             self.journal("Analyse continue : " + estimation(niveau_veille)["texte"], "info")
         # --- fin veille
         niveau_annonces = NIVEAUX_ANNONCES.get(c.get("annonces", "niveau", fallback="importantes"), 2)
-        cadence = self.cadence = Cadence.depuis_config(c, suivi)  # lignes droites + limite par tour
+        cadence = self.cadence = Cadence.depuis_config(c, suivi)  # limite par tour (ligne droite en option)
         self.bilan = debrief.Bilan()  # pertes virage par virage, pour le débrief
         mode = "ton abonnement" if getattr(self.ingenieur, "abonnement", False) else "ta clé API"
         if deux:
@@ -276,7 +276,7 @@ class Radio(threading.Thread):
         return coupe
 
     def coaching(self, suivi, cadence):
-        """Conseils de pilotage dits par l'ingénieur, en ligne droite : la priorité du coach du suivi
+        """Conseils de pilotage dits par l'ingénieur, via la cadence des annonces : la priorité du coach du suivi
         (une seule cause à la fois, seulement si elle se répète) et les progrès (« c'est mieux au virage 10 »).
         Sans coach dans le suivi : les conseils du bilan local (ingenieur/debrief.py)."""
         coach = getattr(suivi, "coach", None)
