@@ -14,12 +14,21 @@ DEFAUTS = {
     "volant": {"manette": "", "bouton": "-1", "appareil": "", "marque": ""},
     "micro": {"appareil": ""},
     "ecoute": {"modele": "small", "materiel": "cpu"},
-    # moteur : auto (Microsoft en ligne, sinon Piper hors ligne, sinon Windows), edge, piper ou windows
+    # moteur : auto (Kyutai, puis Supertonic, Piper hors ligne, sinon Windows ; voix_kyutai vide = voix livrée avec
+    # l'appli, sinon Marius), voxtral (en ligne, au choix seulement),
+    # voxtral, kyutai, supertonic, piper, windows (edge = ancienne voix Microsoft, seulement si choisie exprès). expressivite (voix Kyutai) : calme, normal ou vivant
     "voix": {"moteur": "auto", "voix_edge": "fr-FR-RemyMultilingualNeural", "voix_piper": "fr_FR-siwis-medium",
              "voix_super": "M1", "effet_radio": "35", "son_radio": "f1", "volume": "100",
              "vitesse": "+20%", "vitesse_choisie": "non", "sortie": "",
              # voix du stratège (vide = Vivienne / Femme 1 / Tom) ; effet_strategie vide = 60 % de l'effet de l'ingénieur
-             "voix_strategie": "", "voix_super_strategie": "", "voix_piper_strategie": "", "effet_strategie": ""},
+             "voix_strategie": "", "voix_super_strategie": "", "voix_piper_strategie": "", "effet_strategie": "",
+             # voix Kyutai (la plus réaliste, hors ligne) : voix_kyutai_strategie vide = Estelle
+             "voix_kyutai": "", "voix_kyutai_strategie": "", "expressivite": "normal",
+             # voix Voxtral (Mistral, en ligne ; clé = [cerveau] cle_mistral) : Camille pour l'ingénieur, Marie pour le stratège
+             "voix_voxtral": "voice_3141", "voix_voxtral_strategie": "voice_592",
+             # « ma voix » (Kyutai, clonée d'un enregistrement) : voix_kyutai = chemin du wav calme,
+             # voix_kyutai_urgente = wav au ton urgent (drapeaux, box...) ; jeton_hf = jeton Hugging Face (gratuit)
+             "voix_kyutai_urgente": "", "jeton_hf": ""},
     # Agents IA : deux (ingénieur + stratège, chacun sa voix) ou ingenieur_seul
     "agents": {"mode": "deux"},
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)

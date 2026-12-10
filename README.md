@@ -39,7 +39,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 - Comprend le **franglais du sim racing** : « lift and coast », « box box », « push », « undercut »,
   « stint », « safety car »...
 - Voix naturelles gratuites (Rémy, Vivienne), avec un **effet radio réglable de 0 à 100 %** et des
-  bruits d'ouverture et de fermeture du micro façon F1. Fonctionne aussi **hors ligne** (Supertonic, Piper).
+  bruits d'ouverture et de fermeture du micro façon F1. Voix la plus humaine : **Voxtral** (Mistral, en ligne, gratuite avec la formule Free), avec de vraies émotions (urgent sur un drapeau, enthousiaste sur un bon tour). Fonctionne aussi **hors ligne** (Kyutai, puis Supertonic et Piper).
 
 **📊 Il connaît ta course**
 - Télémétrie lue **10 fois par seconde** : temps et secteurs (les tiens et ceux des rivaux),
@@ -118,7 +118,7 @@ L'onglet **Préparer la session** vérifie tout à chaque ouverture
 3. **Reconnaissance vocale** : clique sur **Télécharger** une seule fois (environ 480 Mo).
 4. **Micro** : choisis ton micro, clique sur **Tester** et parle. L'application affiche ce qu'elle a compris.
 5. **Voix** : choisis ton casque comme sortie, puis **Tester**. Dans **Mes réglages**, choisis la voix,
-   l'effet radio et le bruit du micro. Télécharge **Supertonic** (400 Mo) pour garder une voix naturelle sans Internet.
+   l'effet radio et le bruit du micro. Colle ta **clé Mistral** (gratuite sur console.mistral.ai) pour la voix Voxtral, la plus humaine, et télécharge **Kyutai** (≈ 500 Mo) pour garder une voix naturelle sans Internet. Réglage « Émotion » : calme, normale ou vivante.
 6. **Bouton du volant** : clique sur **Lier un bouton** puis appuie sur le bouton du volant qui ouvrira la radio.
 
 Quand le résumé en haut dit **Tout est prêt**, clique sur **▶ LANCER LA RADIO**.
@@ -196,7 +196,7 @@ Windows ne voit rien, choisis ta marque : l'application t'indique le logiciel du
 | Rien ne marche avec le jeu | Lance le jeu et l'application de la même façon (évite « en administrateur » pour un seul des deux) |
 | Micro « son trop faible » | Vérifie le micro choisi, le bouton muet du casque, et Paramètres Windows > Confidentialité > Microphone |
 | Il comprend mal | Parle après le bip, en phrases courtes. Si tu as une carte NVIDIA avec de la marge, choisis-la pour la reconnaissance vocale dans Mes réglages |
-| Voix robotique | C'est la voix Windows de secours : vérifie Internet, ou télécharge Supertonic |
+| Voix robotique | C'est la voix Windows de secours : ajoute ta clé Mistral (Voxtral), ou télécharge Kyutai |
 | Cerveau rouge « pas connecté » ou « connexion expirée » | Clique sur **Se connecter** et termine la connexion dans le navigateur |
 | Cerveau orange « connecté avec une clé API » | Claude Code utilise une variable `ANTHROPIC_API_KEY` de ton PC : supprime-la pour revenir à l'abonnement |
 | « Limite d'utilisation atteinte » | Limite de ton abonnement : attends un peu, ou passe en clé API |
@@ -234,7 +234,7 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
 
 ```
 Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétrie LMU ─► Voix + effet radio ─► Casque
- (pygame-ce) (sounddevice) (faster-whisper, sur le PC) (Claude, ChatGPT, Gemini...)  (edge-tts, Supertonic, Piper)
+ (pygame-ce) (sounddevice) (faster-whisper, sur le PC) (Claude, ChatGPT, Gemini...)  (Voxtral, Kyutai, Supertonic, Piper)
 ```
 
 | Dossier / fichier | Rôle |
@@ -258,7 +258,7 @@ La feuille de route est dans [ROADMAP.md](ROADMAP.md).
 ### Licences
 
 Le format des structures de la mémoire partagée vient de pyLMUSharedMemory (licence MIT, voir
-`telemetrie/LICENCE_pyLMUSharedMemory.txt`). Voix Supertonic : licence MIT et OpenRAIL-M.
+`telemetrie/LICENCE_pyLMUSharedMemory.txt`). Voix Supertonic : licence MIT et OpenRAIL-M. Voix Kyutai Pocket TTS : code MIT, voix sous leurs licences (CC0 / CC BY, certaines CC BY-NC, usage non commercial).
 Le Mans Ultimate est une marque de ses propriétaires ; ce projet n'y est pas affilié.
 
 </details>

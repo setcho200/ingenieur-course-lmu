@@ -19,6 +19,9 @@ from ingenieur import radio_fx, voix as V  # noqa: E402
 
 PHRASE = ("Bien reçu. Tes pneus avant sont à 92 degrés, c'est bon. Il te reste 14 tours d'essence, "
           "on rentre dans 12 tours. Attention, drapeau jaune au secteur deux.")
+# Phrase « à chaud » pour entendre l'émotion
+PHRASE_EMOTION = ("Allez, allez ! Il est à quatre dixièmes derrière, tu tiens bon ! Super relance, "
+                  "c'est exactement ce qu'il fallait faire.")
 SR = 44100
 
 
@@ -58,6 +61,19 @@ def main(sortie):
             sources[f"microsoft_{code.split('-')[2].replace('Neural', '')}"] = x
         except Exception as err:
             print("échec", code, err)
+    # Kyutai : la plus réaliste. Chaque timbre, et Marius / Estelle aux trois niveaux d'émotion.
+    try:
+        V.telecharger_kyutai(("marius", "estelle"))
+        for nom, code in V.VOIX_KYUTAI.items():
+            try:
+                sources[f"kyutai_{code}"] = vers_44k(*V.synthese_kyutai(PHRASE, code, "normal"))
+            except Exception as err:
+                print("échec kyutai", code, err)
+        for code in ("marius", "estelle"):
+            for niveau in ("calme", "vivant"):
+                sources[f"kyutai_{code}_{niveau}"] = vers_44k(*V.synthese_kyutai(PHRASE_EMOTION, code, niveau))
+    except Exception as err:
+        print("échec kyutai", err)
     if V.supertonic_present():
         for code in V.VOIX_SUPERTONIC.values():
             voix.voix_super = code
