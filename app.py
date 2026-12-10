@@ -101,14 +101,15 @@ ANNONCES = {
 }
 MOTEURS_VOIX = {
     "Auto (conseillé)": "auto",
-    "Kyutai (hors ligne, la plus réaliste)": "kyutai",
-    "Microsoft (en ligne)": "edge",
+    "Voxtral (en ligne, la plus humaine)": "voxtral",
+    "Kyutai (hors ligne, très naturelle)": "kyutai",
     "Supertonic (hors ligne)": "supertonic",
     "Piper (hors ligne)": "piper",
     "Windows (secours)": "windows",
 }
 SONS_RADIO = {"Radio F1": "f1", "Bip": "bip"}
 EXPRESSIVITES = {"Calme": "calme", "Normale (conseillé)": "normal", "Vivante (plus d'émotion)": "vivant"}
+VOIX_VOXTRAL_AUTRE = "Autre voix (identifiant)..."
 AGENTS = {"Ingénieur + stratège (conseillé)": "deux", "Ingénieur seul": "ingenieur_seul"}
 NIVEAUX_VEILLE = {"Arrêt": "arret", "Éco": "eco", "Normale": "normal", "Intense": "intense"}
 VITESSES = ["-10%", "+0%", "+10%", "+20%", "+30%"]
@@ -930,8 +931,36 @@ class Application(ctk.CTk):
         m.pack(side="left", padx=(0, 6))
         return m
 
+    def menu_voxtral(self, zone, cle, defaut):
+        """Menu des voix Voxtral, + « Autre voix » pour coller l'identifiant d'une voix (préréglée ou clonée)."""
+        from ingenieur.voix import VOIX_VOXTRAL
+        choix = dict(VOIX_VOXTRAL)
+        actuel = self.cfg.get("voix", cle, fallback="") or defaut
+        if actuel not in choix.values():
+            choix[f"Voix {actuel}"] = actuel
+
+        def changer(libelle):
+            if libelle == VOIX_VOXTRAL_AUTRE:
+                ident = ctk.CTkInputDialog(text="Identifiant de la voix Voxtral (ex : voice_592) :",
+                                           title="Autre voix").get_input()
+                if not ident or not ident.strip():
+                    m.set(inverse(choix, self.cfg.get("voix", cle, fallback="") or defaut, list(choix)[0]))
+                    return
+                choix[f"Voix {ident.strip()}"] = ident.strip()
+                m.configure(values=list(choix) + [VOIX_VOXTRAL_AUTRE])
+                m.set(f"Voix {ident.strip()}")
+                self.modifier("voix", cle, ident.strip())
+            else:
+                self.modifier("voix", cle, choix[libelle])
+
+        m = ctk.CTkOptionMenu(zone, values=list(choix) + [VOIX_VOXTRAL_AUTRE], command=changer, width=240,
+                              height=30, dynamic_resizing=False)
+        m.set(inverse(choix, actuel, list(choix)[0]))
+        m.pack(side="left", padx=(0, 6))
+        return m
+
     def creer_reglages(self, page):
-        from ingenieur.voix import VOIX_FR, VOIX_KYUTAI, VOIX_PIPER, VOIX_SUPERTONIC, effet_strategie_auto
+        from ingenieur.voix import VOIX_KYUTAI, VOIX_PIPER, VOIX_SUPERTONIC, VOIX_VOXTRAL, effet_strategie_auto
         v = self.cfg["voix"]
 
         # ---------------------------------------------------------- ingénieur
@@ -980,9 +1009,9 @@ class Application(ctk.CTk):
             maj_veille()
 
         # ---------------------------------------------------------- voix
-        s = self.section(page, "Voix de l'ingénieur", "Toutes gratuites. La plus réaliste et la plus vivante : Kyutai "
-                                                      "(hors ligne). Puis Rémy et Vivienne (en ligne).")
-        z = self.reglage(s, "Voix utilisée", "Auto : Kyutai si tu l'as téléchargée, sinon Microsoft en ligne, puis "
+        s = self.section(page, "Voix de l'ingénieur", "La plus humaine : Voxtral (Mistral, en ligne), avec de vraies "
+                                                      "émotions. Sans Internet : Kyutai, très naturelle.")
+        z = self.reglage(s, "Voix utilisée", "Auto : Voxtral si ta clé Mistral est enregistrée, sinon Kyutai, puis "
                                              "Supertonic, Piper, et Windows (robotique) en tout dernier secours.")
         self.choix_moteur = self.menu_reglage(z, MOTEURS_VOIX, "voix", "moteur", "auto", largeur=220,
                                               apres=self.verifier_voix)
@@ -992,11 +1021,22 @@ class Application(ctk.CTk):
         self.bouton_kyutai = ctk.CTkButton(z, text="Télécharger Kyutai", command=self.telecharger_kyutai, height=30,
                                            width=60, **SECONDAIRE)
         self.bouton_kyutai.pack(side="left")
-        z = self.reglage(s, "Émotion de la voix Kyutai", "Vivante : plus d'intonation et d'émotion, un peu moins "
-                                                         "régulière. Calme : posée, très stable.")
+        z = self.reglage(s, "Émotion de la voix", "Voxtral : urgent sur un drapeau, enthousiaste sur un bon tour... "
+                                                  "Vivante = le plus d'émotion. Calme = toujours posée.")
         self.menu_reglage(z, EXPRESSIVITES, "voix", "expressivite", "normal", largeur=220)
-        z = self.reglage(s, "Voix Microsoft")
-        self.choix_voix = self.menu_reglage(z, VOIX_FR, "voix", "voix_edge", "fr-FR-RemyMultilingualNeural", largeur=300)
+        z = self.reglage(s, "Voxtral : la plus humaine", "Voix Mistral en ligne, gratuite avec la formule Free "
+                                                         "(quota limité). Il faut une clé Mistral.")
+        self.choix_voxtral = self.menu_voxtral(z, "voix_voxtral", "voice_3141")
+        z = self.reglage(s, "Clé Mistral", "Gratuite sur console.mistral.ai (formule Free, sans carte bancaire). "
+                                           "La même que pour l'IA Mistral.")
+        self.champ_cle_voxtral = ctk.CTkEntry(z, width=260, show="•", placeholder_text="colle ta clé ici")
+        self.champ_cle_voxtral.insert(0, self.cfg.get("cerveau", "cle_mistral", fallback=""))
+        self.champ_cle_voxtral.pack(side="left", padx=(0, 6))
+        for evenement in ("<FocusOut>", "<Return>"):
+            self.champ_cle_voxtral.bind(evenement, lambda e: (self.modifier(
+                "cerveau", "cle_mistral", self.champ_cle_voxtral.get().strip()), self.verifier_voix()))
+        ctk.CTkButton(z, text="Créer ma clé", height=30, width=60, **SECONDAIRE,
+                      command=lambda: webbrowser.open("https://console.mistral.ai/api-keys")).pack(side="left")
         z = self.reglage(s, "Hors ligne : Supertonic", "Sans Internet. 400 Mo, la plus naturelle des voix hors ligne.")
         self.choix_super = self.menu_reglage(z, VOIX_SUPERTONIC, "voix", "voix_super", "M1", largeur=110)
         self.bouton_super = ctk.CTkButton(z, text="Télécharger Supertonic", command=self.telecharger_super, height=30,
@@ -1042,8 +1082,7 @@ class Application(ctk.CTk):
         z = self.reglage(s, "Agents")
         self.menu_reglage(z, AGENTS, "agents", "mode", "deux", largeur=300)
         z = self.reglage(s, "Voix du stratège", "Choisis un timbre bien différent de celui de l'ingénieur.")
-        self.choix_voix_strategie = self.menu_reglage(z, VOIX_FR, "voix", "voix_strategie",
-                                                      "fr-FR-VivienneMultilingualNeural", largeur=300)
+        self.choix_voix_strategie = self.menu_voxtral(z, "voix_voxtral_strategie", "voice_592")
         ctk.CTkButton(z, text="Écouter le stratège", command=lambda: self.tester_voix("strategie"), height=30,
                       width=60, **SECONDAIRE).pack(side="left")
         z = self.reglage(s, "Voix Kyutai du stratège", "La plus réaliste (si Kyutai est téléchargée).")
@@ -1156,7 +1195,13 @@ class Application(ctk.CTk):
         self.bouton_super.configure(text="Supertonic installée" if sup else "Télécharger Supertonic",
                                     state="disabled" if sup else "normal")
         moteur = v["moteur"]
-        if moteur == "kyutai" and not kyu:
+        cle_mistral = self.cfg.get("cerveau", "cle_mistral", fallback="").strip()
+        if moteur == "voxtral" and not cle_mistral:
+            self.carte_voix.afficher("orange", "Voix Voxtral choisie mais pas de clé Mistral : colle-la dans « Mes réglages » (Créer ma clé).")
+        elif moteur in ("voxtral", "auto") and cle_mistral:
+            secours = "Kyutai" if kyu else "Supertonic" if sup else "Piper" if piper else "Windows (robotique)"
+            self.carte_voix.afficher("vert", f"Voix Voxtral en ligne (la plus humaine), {secours} en secours. Clique sur « Tester ».")
+        elif moteur == "kyutai" and not kyu:
             self.carte_voix.afficher("orange", "Voix Kyutai choisie mais pas téléchargée : va dans « Mes réglages » et clique sur « Télécharger Kyutai ».")
         elif moteur == "kyutai" or (moteur == "auto" and kyu):
             self.carte_voix.afficher("vert", "Voix Kyutai hors ligne prête (la plus réaliste). Clique sur « Tester ».")
@@ -1170,9 +1215,13 @@ class Application(ctk.CTk):
             self.carte_voix.afficher("vert", f"Voix {moteur.capitalize()} hors ligne prête. Clique sur « Tester ».")
         else:
             secours = ("Supertonic" if sup else "Piper" if piper else None)
-            texte = (f"voix {secours} hors ligne prête en secours" if secours else
-                     "voix Windows (robotique) en secours : télécharge Kyutai dans « Mes réglages »")
-            self.carte_voix.afficher("vert", f"Voix Microsoft en ligne, {texte}. Clique sur « Tester ».")
+            if moteur == "edge":
+                self.carte_voix.afficher("orange", "Voix Microsoft (ancienne) : passe en Auto avec une clé Mistral pour Voxtral.")
+            elif secours:
+                self.carte_voix.afficher("vert", f"Voix {secours} hors ligne. Pour la plus humaine, ajoute ta clé Mistral (Voxtral).")
+            else:
+                self.carte_voix.afficher("orange", "Seule la voix Windows (robotique) est prête : ajoute ta clé Mistral (Voxtral) "
+                                                   "ou télécharge Kyutai dans « Mes réglages ».")
 
     def _telecharger_voix(self, nom_tache, bouton, libelle, fonction):
         bouton.configure(state="disabled")
@@ -1218,6 +1267,7 @@ class Application(ctk.CTk):
         self.bouton_test_voix.configure(state="disabled")
         self.carte_voix.afficher("gris", "Test en cours...")
         v = dict(self.cfg["voix"])
+        v["cle_voxtral"] = self.cfg.get("cerveau", "cle_mistral", fallback="")
         v["effet_radio"] = str(int(self.curseur_effet.get()))
         if hasattr(self, "curseur_effet_strategie"):
             v["effet_strategie"] = str(int(self.curseur_effet_strategie.get()))
@@ -1235,14 +1285,14 @@ class Application(ctk.CTk):
 
         def fin(r):
             self.bouton_test_voix.configure(state="normal")
-            noms = {"kyutai": "voix Kyutai hors ligne", "edge": "voix Microsoft en ligne",
+            noms = {"voxtral": "voix Voxtral en ligne", "kyutai": "voix Kyutai hors ligne", "edge": "voix Microsoft en ligne",
                     "supertonic": "voix Supertonic hors ligne",
                     "piper": "voix Piper hors ligne", "windows": "voix Windows"}
             if isinstance(r, Exception):
                 self.carte_voix.afficher("rouge", f"Pas de voix : {r}")
             elif r == "windows" and v["moteur"] != "windows":
                 self.carte_voix.afficher("orange", "Les autres voix n'ont pas répondu : c'est la voix Windows (robotique) "
-                                                   "que tu as entendue. Vérifie Internet, ou télécharge Kyutai.")
+                                                   "que tu as entendue. Ajoute ta clé Mistral, ou télécharge Kyutai.")
             else:
                 self.carte_voix.afficher("vert", f"Tu dois avoir entendu « Radio check » ({noms.get(r, r)}).")
 
@@ -1706,6 +1756,18 @@ def verifier_installation(chemin_rapport):
         return ", ".join(resultats)
 
     etape("voix hors ligne (Kyutai)", voix_kyutai)
+
+    def voix_voxtral():
+        from ingenieur.voix import synthese_voxtral
+        try:
+            synthese_voxtral("Radio check.", "voice_592", "cle-de-test-invalide")
+        except RuntimeError as err:
+            if "refusée" in str(err):
+                return "serveur Mistral joignable (clé de test refusée, normal)"
+            raise
+        return "réponse inattendue avec une clé invalide"
+
+    etape("voix en ligne (Voxtral)", voix_voxtral)
 
     def chaine_son():
         import asyncio

@@ -14,15 +14,17 @@ DEFAUTS = {
     "volant": {"manette": "", "bouton": "-1", "appareil": "", "marque": ""},
     "micro": {"appareil": ""},
     "ecoute": {"modele": "small", "materiel": "cpu"},
-    # moteur : auto (Kyutai si téléchargée, sinon Microsoft en ligne, sinon Supertonic/Piper hors ligne, sinon Windows),
-    # kyutai, edge, supertonic, piper ou windows. expressivite (voix Kyutai) : calme, normal ou vivant
+    # moteur : auto (Voxtral si clé Mistral, sinon Kyutai, Supertonic, Piper hors ligne, sinon Windows),
+    # voxtral, kyutai, supertonic, piper, windows (edge = ancienne voix Microsoft, seulement si choisie exprès). expressivite (voix Kyutai) : calme, normal ou vivant
     "voix": {"moteur": "auto", "voix_edge": "fr-FR-RemyMultilingualNeural", "voix_piper": "fr_FR-siwis-medium",
              "voix_super": "M1", "effet_radio": "35", "son_radio": "f1", "volume": "100",
              "vitesse": "+20%", "vitesse_choisie": "non", "sortie": "",
              # voix du stratège (vide = Vivienne / Femme 1 / Tom) ; effet_strategie vide = 60 % de l'effet de l'ingénieur
              "voix_strategie": "", "voix_super_strategie": "", "voix_piper_strategie": "", "effet_strategie": "",
              # voix Kyutai (la plus réaliste, hors ligne) : voix_kyutai_strategie vide = Estelle
-             "voix_kyutai": "marius", "voix_kyutai_strategie": "", "expressivite": "normal"},
+             "voix_kyutai": "marius", "voix_kyutai_strategie": "", "expressivite": "normal",
+             # voix Voxtral (Mistral, en ligne ; clé = [cerveau] cle_mistral) : Camille pour l'ingénieur, Marie pour le stratège
+             "voix_voxtral": "voice_3141", "voix_voxtral_strategie": "voice_592"},
     # Agents IA : deux (ingénieur + stratège, chacun sa voix) ou ingenieur_seul
     "agents": {"mode": "deux"},
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)

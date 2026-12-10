@@ -2,6 +2,9 @@
 
 - "edge" : voix Microsoft Edge en ligne (edge-tts). Gratuite, très naturelle, besoin d'Internet.
   Ce n'est pas un service officiel : il peut ne pas répondre.
+- "voxtral" : voix Mistral Voxtral 3, en ligne (clé Mistral, formule gratuite possible). La plus humaine :
+  voix françaises natives et ÉMOTION commandée phrase par phrase (urgent sur un drapeau, enthousiaste
+  sur un bon tour, calme sur un plan de course). Réglage « expressivité » : calme, normal ou vivant.
 - "kyutai" : voix Kyutai Pocket TTS, sur ton PC, hors ligne (laboratoire français, environ 500 Mo une fois).
   La plus réaliste et la plus vivante : intonation humaine, respirations, vraie voix française
   (Estelle). Réglage « expressivité » : calme, normal ou vivant.
@@ -9,8 +12,9 @@
   naturelle des voix hors ligne (10 voix, 5 hommes et 5 femmes).
 - "piper" : voix Piper, sur ton PC, hors ligne (environ 60 Mo à télécharger une fois). Correcte.
 - "windows" : voix intégrée à Windows (SAPI), hors ligne, plus robotique. Toujours là.
-- "auto" (conseillé) : Kyutai si elle est téléchargée, sinon Microsoft si Internet répond, sinon Supertonic,
-  Piper ou Windows.
+- "auto" (conseillé) : Voxtral si une clé Mistral est enregistrée, sinon Kyutai si elle est téléchargée,
+  sinon Supertonic, Piper, et Windows en tout dernier secours. Microsoft (edge) n'est plus utilisée
+  qu'en la choisissant exprès.
 
 Toutes les voix passent ensuite par l'effet « radio d'équipe » réglable (ingenieur/radio_fx.py).
 
@@ -55,6 +59,78 @@ VOIX_FR = {
 VOIX_SUPERTONIC = {**{f"Homme {i}": f"M{i}" for i in range(1, 6)}, **{f"Femme {i}": f"F{i}" for i in range(1, 6)}}
 ETAPES_SUPERTONIC = 6       # qualité / vitesse (5 = rapide, 12 = meilleur)
 FREQUENCE_SORTIE = 44100
+
+# Voix Mistral Voxtral 3 (en ligne). Les voix françaises préréglées de Voxtral 3 sont féminines ; on peut
+# coller l'identifiant de n'importe quelle autre voix (préréglée ou clonée) dans les réglages.
+URL_VOXTRAL = "https://api.mistral.ai/v1/audio/speech"
+MODELE_VOXTRAL = "voxtral-mini-tts-3-0"
+VOIX_VOXTRAL = {
+    "Marie (femme, française)": "voice_592",
+    "Manon (femme, française)": "voice_3137",
+    "Léa (femme, française)": "voice_589",
+    "Camille (femme, française)": "voice_3141",
+}
+DELAI_VOXTRAL_S = 8
+PAUSE_VOXTRAL_S = 60  # après deux échecs de suite (quota, Internet), on la laisse de côté 1 min
+
+# Mots qui déclenchent l'émotion de la voix Voxtral (balises [emotion=...] de Mistral, non prononcées)
+_URGENT = re.compile(r"\b(attention|drapeau|box|danger|accident|crash|crevaison|d[ée]g[âa]ts?|carambolage|"
+                     r"safety|voiture de s[ée]curit[ée]|full course|fcy|code 60|ralentis|freine|immobilis[ée]e?|"
+                     r"pluie arrive|il pleut|aquaplaning|p[ée]nalit[ée]|stop and go|drive.through|urgent)\b", re.I)
+_JOIE = re.compile(r"\b(bravo|super|excellent|g[ée]nial|parfait|magnifique|record|meilleur tour|chapeau|"
+                   r"top|incroyable|victoire|podium|tu gagnes|en t[êe]te|p1)\b", re.I)
+_ATTAQUE = re.compile(r"\b(push|attaque|pousse|donne tout|vas.y|allez|il faut y aller|d[ée]passe|go go)\b", re.I)
+
+
+def balises_voxtral(texte, niveau="normal", vitesse="+0%"):
+    """Balises d'émotion et de rythme à mettre devant la phrase (elles ne sont pas prononcées)."""
+    if niveau == "calme":
+        emotion = "calm"
+    elif _URGENT.search(texte):
+        emotion = "urgent"
+    elif niveau == "vivant" and _JOIE.search(texte):
+        emotion = "excited"
+    elif niveau == "vivant" and _ATTAQUE.search(texte):
+        emotion = "determined"
+    elif niveau == "vivant":
+        emotion = "confident"
+    else:
+        emotion = ""  # normal : Voxtral devine lui-même le ton à partir du texte
+    facteur = vitesse_en_facteur(vitesse)
+    rythme = "fast" if facteur >= 1.15 else "slow" if facteur <= 0.95 else ""
+    return (f"[emotion={emotion}]" if emotion else "") + (f"[pace={rythme}]" if rythme else "")
+
+
+def synthese_voxtral(texte, voix, cle, niveau="normal", vitesse="+0%", transport=None):
+    """Phrase -> (échantillons float mono, fréquence) avec Mistral Voxtral 3."""
+    import httpx
+    if not cle:
+        raise RuntimeError("pas de clé Mistral")
+    corps = {"model": MODELE_VOXTRAL, "input": balises_voxtral(texte, niveau, vitesse) + texte,
+             "voice_id": voix, "response_format": "wav"}
+    with httpx.Client(timeout=DELAI_VOXTRAL_S, transport=transport) as client:
+        r = client.post(URL_VOXTRAL, headers={"Authorization": f"Bearer {cle}"}, json=corps)
+    if r.status_code == 429:
+        raise RuntimeError("quota Mistral atteint (formule gratuite ?)")
+    if r.status_code in (401, 403):
+        raise RuntimeError("clé Mistral refusée")
+    r.raise_for_status()
+    return lire_wav(io.BytesIO(base64.b64decode(r.json()["audio_data"])))
+
+
+def lister_voix_voxtral(cle, langue="fr", transport=None):
+    """Voix préréglées Voxtral pour une langue : {libellé: identifiant} (pour compléter le menu)."""
+    import httpx
+    r = httpx.get("https://api.mistral.ai/v2/audio/voices", params={"type": "preset", "language": langue,
+                                                                   "page_size": 100},
+                  headers={"Authorization": f"Bearer {cle}"}, timeout=15, transport=transport)
+    r.raise_for_status()
+    voix = {}
+    for v in r.json().get("items", []):
+        genre = {"female": "femme", "male": "homme"}.get(v.get("gender") or "", "")
+        voix[f"{v['name']} ({genre})" if genre else v["name"]] = v["id"]
+    return voix
+
 
 # Voix Kyutai Pocket TTS (gratuite, sur le PC). Estelle est une vraie voix française ; les autres timbres
 # parlent français avec le modèle français (leur voix d'origine est anglophone : léger accent possible).
@@ -292,8 +368,12 @@ async def synthese_edge(texte, voix, vitesse):
 class Voix:
     def __init__(self, moteur="auto", voix_edge="fr-FR-HenriNeural", vitesse="+10%", sortie="",
                  voix_piper="fr_FR-siwis-medium", voix_super="M1", effet_radio=0, son_radio="f1", volume=100,
-                 voix_kyutai="marius", expressivite="normal"):
+                 voix_kyutai="marius", expressivite="normal", voix_voxtral="voice_592", cle_voxtral=""):
         self.moteur = moteur
+        self.voix_voxtral = voix_voxtral
+        self.cle_voxtral = cle_voxtral
+        self.echecs_voxtral = 0
+        self.voxtral_en_pause_jusqua = 0.0
         self.voix_kyutai = voix_kyutai
         self.expressivite = expressivite
         self.voix_edge = voix_edge
@@ -331,7 +411,12 @@ class Voix:
         voix_super = v.get("voix_super", "M1")
         effet = v.get("effet_radio", "0")
         voix_kyutai = v.get("voix_kyutai", "marius") or "marius"
+        voix_voxtral = v.get("voix_voxtral", "") or "voice_3141"
+        cle = v.get("cle_voxtral", "")
+        if not cle and hasattr(v, "parser"):  # section de config.ini : la clé Mistral est rangée avec les IA
+            cle = v.parser.get("cerveau", "cle_mistral", fallback="")
         if agent == "strategie":
+            voix_voxtral = v.get("voix_voxtral_strategie", "") or "voice_592"
             voix_kyutai = v.get("voix_kyutai_strategie", "") or "estelle"
             voix_edge = v.get("voix_strategie", "") or "fr-FR-VivienneMultilingualNeural"
             voix_piper = v.get("voix_piper_strategie", "") or "fr_FR-tom-medium"
@@ -339,23 +424,19 @@ class Voix:
             effet = v.get("effet_strategie", "") or str(effet_strategie_auto(effet))
         return cls(v.get("moteur", "auto"), voix_edge, v.get("vitesse", "+20%"), v.get("sortie", ""), voix_piper,
                    voix_super, effet, v.get("son_radio", "f1"), v.get("volume", "100"), voix_kyutai,
-                   v.get("expressivite", "normal"))
+                   v.get("expressivite", "normal"), voix_voxtral, cle.strip())
 
     def moteurs(self):
         """Ordre des voix à essayer, de la meilleure à la plus sûre."""
-        hors_ligne = ["supertonic", "piper", "windows"]
+        hors_ligne = ["kyutai", "supertonic", "piper", "windows"]
         if self.moteur == "windows":
             return ["windows"]
-        if self.moteur in ("piper", "supertonic"):
+        if self.moteur in hors_ligne:
             return [self.moteur] + [m for m in hors_ligne if m != self.moteur]
-        if self.moteur == "kyutai":
-            return ["kyutai", "edge"] + hors_ligne
-        if self.moteur == "edge":
+        if self.moteur == "edge":  # Microsoft seulement si on la choisit exprès
             return ["edge"] + hors_ligne
-        debut = ["kyutai"] if kyutai_presente() else []  # auto : la plus réaliste d'abord, si elle est là
-        if time.monotonic() < self.edge_en_pause_jusqua:
-            return debut + hors_ligne
-        return debut + ["edge"] + hors_ligne
+        voxtral = (getattr(self, "cle_voxtral", "") and time.monotonic() >= getattr(self, "voxtral_en_pause_jusqua", 0))
+        return (["voxtral"] if voxtral or self.moteur == "voxtral" else []) + hors_ligne
 
     # ------------------------------------------------------------------ fabrication du son
     def synthetiser(self, texte):
@@ -372,6 +453,10 @@ class Voix:
                     mp3 = asyncio.run(asyncio.wait_for(self._edge(texte), DELAI_EDGE_S))
                     son = self._decoder(mp3)
                     self.echecs_edge = 0
+                elif moteur == "voxtral":
+                    son = synthese_voxtral(texte, self.voix_voxtral, self.cle_voxtral, self.expressivite,
+                                           self.vitesse)
+                    self.echecs_voxtral = 0
                 elif moteur == "kyutai":
                     if not kyutai_presente():
                         continue
@@ -390,6 +475,10 @@ class Voix:
                 return son
             except Exception as err:
                 derniere_erreur = err
+                if moteur == "voxtral":
+                    self.echecs_voxtral += 1
+                    if self.echecs_voxtral >= 2:
+                        self.voxtral_en_pause_jusqua = time.monotonic() + PAUSE_VOXTRAL_S
                 if moteur == "edge":
                     self.echecs_edge += 1
                     if self.echecs_edge >= 2:
