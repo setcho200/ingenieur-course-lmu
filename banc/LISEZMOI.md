@@ -42,8 +42,10 @@ mauvais agent répond.
 |---|---|---|
 | `banc.bat --sec` | sans IA : annonces, réponses locales, débrief, routage, couverture de la télémétrie | 0 |
 | `banc.bat --rapide` | 2 questions par situation, notées par le juge | environ 15 |
-| `banc.bat` | les 53 questions, notées par le juge | environ 50 |
-| `banc.bat --boucle 3` | + 3 essais d'amélioration des consignes | environ 50 par essai |
+| `banc.bat` | les 100 questions, notées par le juge | environ 100 |
+| `banc.bat --boucle 3` | + 3 essais d'amélioration des consignes | environ 100 par essai |
+| `banc.bat --pretraitement` | essaie le pré-traitement (chiffres préparés en tête du tableau) | comme sans |
+| `banc.bat --mes-notes DOSSIER` | tu notes toi-même des réponses : le juge s'aligne sur tes goûts | 0 |
 | `banc.bat --appliquer FICHIER` | met les meilleures consignes trouvées dans `ingenieur/agents.py` | 0 |
 
 Le nombre d'appels est affiché avant de commencer, tu confirmes avec Entrée. Avec ton abonnement Claude, ça
@@ -54,6 +56,19 @@ Opus (`--optimiseur sonnet`).
 Les rapports vont dans le dossier des réglages (`%APPDATA%\IngenieurCourseIA\banc`), avec la comparaison avec
 le passage précédent. Sur GitHub, la partie gratuite (`--sec`) tourne à chaque modification : rapport dans
 l'onglet Actions > Artifacts > « Rapport-banc-essai ».
+
+## Comparer deux versions (duel)
+
+`python -m banc.duel exporter A.json B.json DOSSIER` puis `python -m banc.duel noter DOSSIER` : le juge voit les
+deux réponses à la même question, dans un ordre tiré au hasard, et choisit la meilleure. Plus fiable qu'une
+note sur 100 (le bruit d'une note est d'environ 5 points par question).
+
+## Le pré-traitement (essai, coupé par défaut)
+
+`ingenieur/pretraitement.py` classe la question (précise, générale, hors course), met en tête les chiffres
+utiles déjà dits à l'oral et un index « question → rubrique ». Pour une question précise sans la donnée :
+« Je n'ai pas ça. » et rien d'autre. Activable dans `config.ini` : `[cerveau] pretraitement = oui`. Coupé par
+défaut tant que le banc ne montre pas de gain.
 
 ## Pourquoi c'est solide
 

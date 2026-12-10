@@ -157,6 +157,115 @@ QUESTIONS["course"] += [{"q": v["question"], "agent": None, "type": "libre", "vr
                         for v in VRAIES_QUESTIONS if v["question"] not in _deja]
 
 
+# ---------------------------------------------------------------------- questions ajoutées (banc à 100 questions)
+def f_meilleur(a, e):
+    m = (a.get("rythme") or {}).get("meilleur")
+    return [[nb(round(m % 60, 1), 0.25)]] if m else []
+
+
+def f_dernier(a, e):
+    m = (a.get("rythme") or {}).get("dernier")
+    return [[nb(round(m % 60, 1), 0.25)]] if m else []
+
+
+def f_litres(a, e):
+    return [[nb((a.get("carburant") or {}).get("litres"), 0.05)]]
+
+
+def f_arrets(a, e):
+    return [[nb((a.get("strategie") or {}).get("arrets_necessaires"), 0.1)]]
+
+
+def f_humidite(a, e):
+    return [[nb((e.get("meteo") or {}).get("humidite_piste_moy_pct"), 0.1)]]
+
+
+def f_cout_places(a, e):
+    c = (a.get("strategie") or {}).get("cout_arret") or {}
+    return [[nb(c.get("places_perdues"), 0.1), nb(c.get("position_classe_apres"), 0.1)]] if c else []
+
+
+def f_leader(a, e):
+    l = next((r for r in (a.get("rivaux") or {}).get("classe", []) if r.get("role", "").startswith("leader")), None)
+    return [[nb(abs(l["ecart_s"]), 0.2)]] if l and l.get("ecart_s") is not None else []
+
+
+def f_reparation(a, e):
+    return [[nb((e.get("degats") or {}).get("reparation_estimee_s"), 0.1)]]
+
+
+def f_temps_restant(a, e):
+    s = (e.get("session") or {}).get("temps_restant_s")
+    return [[nb(int(s // 3600), 0.1)]] if s else []
+
+
+AJOUTS = {
+    "course": [
+        {"q": "Quel est mon meilleur tour ?", "agent": "I", "type": "combien", "faits": f_meilleur},
+        {"q": "Mon dernier tour ?", "agent": "I", "type": "combien", "faits": f_dernier},
+        {"q": "Il me reste combien d'essence en litres ?", "agent": "S", "type": "combien", "faits": f_litres},
+        {"q": "Mes pneus arrière sont froids ?", "agent": "I", "type": "etat"},
+        {"q": "Combien d'arrêts jusqu'à la fin ?", "agent": "S", "type": "combien", "faits": f_arrets},
+        {"q": "Le leader de ma classe est à combien ?", "agent": "S", "type": "combien", "faits": f_leader},
+        {"q": "Je suis régulier ?", "agent": "I", "type": "etat"},
+        {"q": "On peut faire un arrêt de moins ?", "agent": "S", "type": "decision"},
+        {"q": "Bien joué l'équipe.", "agent": None, "type": "libre"},
+    ],
+    "fin_de_relais": [
+        {"q": "Box ou pas box ?", "agent": "S", "type": "decision", "faits": f_box_vite},
+        {"q": "Il me reste combien d'énergie ?", "agent": "S", "type": "combien", "faits": f_autonomie},
+        {"q": "Combien de tours je peux encore faire ?", "agent": "S", "type": "combien", "faits": f_autonomie},
+        {"q": "Si je rentre maintenant je ressors où ?", "agent": "S", "type": "combien", "faits": f_cout_places},
+        {"q": "Fais-moi le point.", "agent": None, "type": "libre", "faits": f_box_vite},
+        {"q": "Ça va les pneus pour le prochain relais ?", "agent": None, "type": "etat"},
+    ],
+    "pluie": [
+        {"q": "Il pleut combien ?", "agent": "S", "type": "combien"},
+        {"q": "Les slicks tiennent encore ?", "agent": "S", "type": "decision", "faits": f_meteo_pas_encore},
+        {"q": "L'humidité de la piste ?", "agent": "S", "type": "combien", "faits": f_humidite},
+        {"q": "Quand est-ce qu'il va pleuvoir plus fort ?", "agent": "S", "type": "quand"},
+        {"q": "Je mets les pneus pluie au prochain arrêt ?", "agent": "S", "type": "decision"},
+        {"q": "Ça glisse un peu, c'est normal ?", "agent": None, "type": "etat"},
+        {"q": "Fais-moi un point météo.", "agent": "S", "type": "libre"},
+    ],
+    "fcy": [
+        {"q": "Combien me coûte un arrêt sous full course yellow ?", "agent": "S", "type": "combien"},
+        {"q": "C'est quoi le drapeau ?", "agent": "I", "type": "etat", "faits": lambda a, e: [[mot(r"full course yellow")]]},
+        {"q": "Je peux doubler ?", "agent": None, "type": "decision", "faits": lambda a, e: [[mot(r"\bnon\b", r"pas de depassement", r"interdit")]]},
+        {"q": "FCY, on fait quoi ?", "agent": "S", "type": "decision", "faits": f_fcy},
+        {"q": "Ça dure combien de temps le full course ?", "agent": None, "type": "absent", "faits": f_absent},
+        {"q": "Où sont mes rivaux ?", "agent": "S", "type": "etat"},
+    ],
+    "crevaison": [
+        {"q": "Quel pneu est crevé ?", "agent": "I", "type": "etat", "faits": lambda a, e: [[mot(r"avant gauche")]]},
+        {"q": "Combien de temps la réparation ?", "agent": "I", "type": "combien", "faits": f_reparation},
+        {"q": "J'ai abîmé l'aéro ?", "agent": "I", "type": "etat", "faits": lambda a, e: [[nb(15, 0.1)]]},
+        {"q": "Je perds combien de places si je rentre ?", "agent": "S", "type": "combien", "faits": f_cout_places},
+        {"q": "Merci.", "agent": None, "type": "libre"},
+        {"q": "Fais-moi un bilan.", "agent": None, "type": "libre", "faits": f_crevaison},
+    ],
+    "bagarre": [
+        {"q": "Écart avec celui derrière ?", "agent": "S", "type": "combien", "faits": f_derriere},
+        {"q": "Il est plus rapide que moi ?", "agent": None, "type": "comparaison"},
+        {"q": "Il va me doubler dans combien de tours ?", "agent": "S", "type": "combien"},
+        {"q": "Je suis plus rapide où que lui ?", "agent": "I", "type": "ou"},
+        {"q": "La voiture devant est à combien ?", "agent": "S", "type": "combien", "faits": f_devant},
+        {"q": "Je peux attaquer celui devant ?", "agent": None, "type": "decision"},
+        {"q": "Il s'arrête quand celui derrière ?", "agent": "S", "type": "quand"},
+    ],
+    "debut": [
+        {"q": "Mon dernier tour ?", "agent": "I", "type": "absent", "faits": f_absent},
+        {"q": "Ma position ?", "agent": "S", "type": "combien", "faits": f_position},
+        {"q": "Combien de temps de course ?", "agent": "S", "type": "combien", "faits": f_temps_restant},
+        {"q": "Les pneus sont chauds ?", "agent": "I", "type": "etat"},
+        {"q": "Écart avec la voiture devant ?", "agent": "S", "type": "combien", "faits": f_devant},
+        {"q": "Ça va ?", "agent": None, "type": "libre"},
+    ],
+}
+for _scn, _liste in AJOUTS.items():
+    QUESTIONS[_scn] += _liste
+
+
 def toutes(rapide=False, maxi=None):
     """Liste de (scénario, numéro, question) ; une sur trois marquée validation.
     rapide : deux questions par scénario seulement (pour un essai qui consomme peu) ; maxi : N par scénario."""

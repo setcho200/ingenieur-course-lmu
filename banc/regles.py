@@ -146,5 +146,55 @@ def verifier_forme(reponse, question=None, agent=None, prenom=""):
     return fautes
 
 
+# ---------------------------------------------------------------------- chiffres inventés
+def _chiffres_reponse(texte):
+    """Les nombres d'une réponse tels qu'un auditeur les comprend (« 31 et 3 » = 31,3 ; « 6 dixièmes » = 0,6)."""
+    t = sans_accents(texte)
+    res = []
+    for motif, f in ((r"(\d+) minutes? (\d+) et (\d)\b", lambda m: [float(f"{m[1]}.{m[2]}")]),
+                     (r"(\d+) (?:et|secondes?|litres?|degres?) (\d)\b(?! ?(?:pour|%|tours?|places?|virages?|secteurs?))",
+                      lambda m: [float(f"{m[0]}.{m[1]}")]),
+                     (r"(\d+) dixiemes?", lambda m: [int(m) / 10]),
+                     (r"(\d+) centiemes?", lambda m: [int(m) / 100])):
+        for m in re.findall(motif, t):
+            res += f(m)
+        t = re.sub(motif, " ", t)
+    res += [float(x.replace(",", ".")) for x in re.findall(r"\d+(?:[.,]\d+)?", t)]
+    return res
+
+
+def _chiffres_tableau(tableau):
+    vus = set()
+    for x in re.findall(r"\d+(?:[.,]\d+)?", tableau or ""):
+        vus.add(float(x.replace(",", ".")))
+    for m, sec in re.findall(r"(\d+):(\d+(?:\.\d+)?)", tableau or ""):
+        vus.add(float(sec))
+        vus.add(int(m) * 60 + float(sec))
+    return vus
+
+
+def chiffres_inventes(reponse, tableau):
+    """Les nombres cités dans la réponse qu'on ne retrouve nulle part dans ce que l'IA a reçu (arrondis permis)."""
+    connus = _chiffres_tableau(tableau)
+    if not connus:
+        return []
+    absents = []
+    for x in _chiffres_reponse(reponse):
+        if x.is_integer() and x <= 3:
+            continue  # « un », « deux tours », « trois places » : trop courants pour conclure
+        if any(abs(x - c) <= max(0.051, 0.02 * abs(c)) or (x.is_integer() and abs(x - c) < 0.5) for c in connus):
+            continue
+        absents.append(x)
+    return absents
+
+
+def faute_inventes(reponse, tableau):
+    inv = chiffres_inventes(reponse, tableau)
+    if not inv:
+        return []
+    return [("chiffre_invente", min(30, 15 * len(inv)), "Chiffre introuvable dans la télémétrie reçue : "
+             + ", ".join(f"{x:g}".replace(".", ",") for x in inv) + " (inventé ou recalculé).")]
+
+
 def note_forme(fautes):
     return max(0, 100 - sum(p for _, p, _ in fautes))

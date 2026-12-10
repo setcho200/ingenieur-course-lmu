@@ -131,7 +131,8 @@ MOTS_STRATEGIE = (r"undercut", r"overcut", r"fenetre", r"arret", r"box", r"stand
                   r"carbu", r"conso", r"ressor", r"classement", r"position", r"pleu", r"meteo", r"defend",
                   r"laisse.{0,4}passer", r"rattrap", r"ecart", r"rentre", r"places?\b", r"\bpoint\b", r"bilan",
                   r"situation", r"leader", r"s.arret", r"autonomie", r"temps restant", r"reste combien",
-                  r"combientieme", r"quel(le)? position", r"temp(erature)? de (la )?piste")
+                  r"combientieme", r"quel(le)? position", r"temp(erature)? de (la )?piste", r"combien de tours",
+                  r"rivaux", r"temps de course")
 MOTS_INGENIEUR = (r"freine", r"freinage", r"virage", r"secteur", r"bloqu", r"blocage", r"patin", r"glisse",
                   r"sous.?vir", r"sur.?vir", r"reglage", r"setup", r"trajectoire", r"corde", r"remise des gaz",
                   r"sortie de piste", r"limite", r"degat", r"crev", r"temperature", r"pression", r"abs",

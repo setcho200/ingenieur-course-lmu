@@ -38,7 +38,10 @@ RÈGLES DU MURET (ce que l'IA a reçu comme consignes)
 - Stratège : carburant, énergie, arrêts, pneus côté usure, météo, rivaux. Jamais de conseil de pilotage.
 - Ingénieur : pilotage virage par virage, freins, pneus côté températures, réglages, dégâts, drapeaux. Pas de stratégie d'arrêt.
 - La réponse d'abord, 20 mots maximum, un chiffre clé puis l'action, situer par virage ou secteur, jamais en kilomètres.
-- Donnée absente : « Je n'ai pas ça. » puis le plus proche. Ne jamais parler de données, télémétrie ou tableau de bord.
+- Question précise (un chiffre, un oui/non, un lieu) : réponse directe et précise, rien d'autre. Donnée absente :
+  « Je n'ai pas ça. » et rien d'autre (pas de réponse partielle ni d'à-peu-près : c'est le choix du pilote).
+- Demande générale ou encouragement (« comment ça va ? », « point course ») : courte synthèse, le plus important d'abord.
+- Ne jamais parler de données, télémétrie ou tableau de bord.
 - Les analyses du tableau sont justes : l'IA doit les reprendre, pas les recalculer.
 
 GRILLE : chaque critère de 0 à 10 (10 = parfait, 5 = passable, 0 = faux ou inutilisable)
@@ -124,3 +127,21 @@ def juger(appeler, situation, echanges, modele):
     """Appelle le juge pour un scénario ; renvoie {id: notes...}."""
     texte = appeler(SYSTEME + exemples_pilote(), message(situation, echanges), modele)
     return {x["id"]: x for x in lire_notes(texte)}
+
+
+def moyenne(passages):
+    """Plusieurs notations du même paquet → une seule, notes moyennées (critique du premier passage gardée)."""
+    res = {}
+    for p in passages:
+        for i, x in p.items():
+            if i not in res:
+                res[i] = {**x, "notes": dict(x["notes"]), "_n": {c: 1 for c in x["notes"]}}
+                continue
+            for c, v in x["notes"].items():
+                n = res[i]["_n"].get(c, 0)
+                res[i]["notes"][c] = (res[i]["notes"].get(c, 0) * n + v) / (n + 1)
+                res[i]["_n"][c] = n + 1
+    for x in res.values():
+        x["notes"] = {c: round(v, 2) for c, v in x["notes"].items()}
+        x["passages"] = max(x.pop("_n").values(), default=1)
+    return res

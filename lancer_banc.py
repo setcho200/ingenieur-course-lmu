@@ -31,6 +31,32 @@ def appels_estimes(rapide, boucle, juge):
     return par_passage * (1 + boucle) + boucle
 
 
+def noter_moi_meme(fichier, combien=12):
+    """Te montre des réponses une par une ; ta note et ton avis vont dans banc/avis_pilote.jsonl,
+    que le juge lit ensuite pour noter avec ton goût."""
+    from banc.juge import AVIS_PILOTE
+    res = json.loads(fichier.read_text(encoding="utf-8"))
+    reponses = [r for r in res["resultats"] if r.get("reponse") and r.get("source") == "ia"]
+    reponses.sort(key=lambda r: r.get("note") or 0)  # les plus discutables d'abord
+    print("Note chaque réponse de 0 à 10, puis dis en quelques mots ce qui va ou ne va pas. Entrée vide = passer, q = finir.\n")
+    n = 0
+    for r in reponses[:combien]:
+        print(f"Pilote : {r['question']}\n{'Stratège' if r['agent'] == 'S' else 'Ingé'} : {r['reponse']}")
+        note = input("Ta note /10 : ").strip()
+        if note.lower() == "q":
+            break
+        if not note:
+            continue
+        avis = input("Ton avis : ").strip()
+        with AVIS_PILOTE.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"question": r["question"], "reponse": r["reponse"], "note": note, "avis": avis},
+                               ensure_ascii=False) + "\n")
+        n += 1
+        print()
+    print(f"{n} avis enregistrés dans {AVIS_PILOTE}. Le juge s'en servira au prochain passage.")
+    return 0
+
+
 def main():
     p = argparse.ArgumentParser(description="Banc d'essai de l'ingénieur IA")
     p.add_argument("--sec", action="store_true", help="sans IA (gratuit)")
@@ -42,9 +68,14 @@ def main():
     p.add_argument("--sortie", default=None, help="dossier des rapports")
     p.add_argument("--oui", action="store_true", help="ne pas demander de confirmation")
     p.add_argument("--appliquer", metavar="FICHIER", help="écrire ces consignes dans ingenieur/agents.py")
+    p.add_argument("--pretraitement", action="store_true", help="essai : chiffres préparés + index en tête")
+    p.add_argument("--mes-notes", metavar="RESULTATS", help="noter toi-même des réponses (calibre le juge)")
     p.add_argument("--strict", type=float, default=None,
                    help="(CI) échoue si la note globale est sous ce seuil")
     a = p.parse_args()
+
+    if a.mes_notes:
+        return noter_moi_meme(Path(a.mes_notes))
 
     if a.appliquer:
         candidat = json.loads(Path(a.appliquer).read_text(encoding="utf-8"))
@@ -75,7 +106,7 @@ def main():
 
     def passer(candidat=None):
         return banc.passer(cfg, rapide=a.rapide, sec=a.sec, avec_juge=avec_juge, modele_juge=a.juge,
-                           candidat=candidat, appeler=appeler)
+                           candidat=candidat, appeler=appeler, pretraitement_actif=True if a.pretraitement else None)
 
     res = passer()
     optimisation = None

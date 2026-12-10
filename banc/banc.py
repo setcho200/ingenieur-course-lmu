@@ -28,7 +28,7 @@ def note_finale(r):
 
 
 def passer(cfg, rapide=False, sec=False, avec_juge=True, modele_juge="sonnet", candidat=None, appeler=None,
-           journal=print, cerveaux=None, seulement=None, maxi=None):
+           journal=print, cerveaux=None, seulement=None, maxi=None, pretraitement_actif=None, repetitions_juge=1):
     """Fait passer le banc. sec = sans aucune IA (réponses rapides locales, annonces, débrief, routage).
     Renvoie un dict de résultats (voir rapport.py)."""
     from banc.ia import creer_agents, fermer_agents
@@ -36,6 +36,9 @@ def passer(cfg, rapide=False, sec=False, avec_juge=True, modele_juge="sonnet", c
     cov = couverture.Couverture()
     resultats, annonces, debriefs = [], [], []
     liste = questions.toutes(rapide, maxi)
+    if pretraitement_actif is None:  # comme l'appli : [cerveau] pretraitement
+        from ingenieur import pretraitement
+        pretraitement_actif = pretraitement.actif(cfg)
     a_moi = cerveaux is None and not sec
     if a_moi:
         cerveaux = creer_agents(cfg, candidat)
@@ -62,7 +65,7 @@ def passer(cfg, rapide=False, sec=False, avec_juge=True, modele_juge="sonnet", c
                 agent = agents.choisir_agent(q["q"])
                 lettre = AGENT_LETTRE[agent]
                 question = agents.sans_appel(q["q"])
-                envoye = tableau(suivi, question, agent)
+                envoye = tableau(suivi, question, agent, pretraitement_actif)
                 r = {"id": q["id"], "scenario": nom, "question": q["q"], "type": q.get("type"),
                      "validation": q["validation"], "agent_attendu": q.get("agent"), "agent": lettre,
                      "jetons": round(len(envoye) / 3.2)}
@@ -81,6 +84,7 @@ def passer(cfg, rapide=False, sec=False, avec_juge=True, modele_juge="sonnet", c
                 cov.question(textes, envoye, r.get("reponse"))
                 if r.get("reponse") is not None:
                     fautes = regles.verifier_forme(r["reponse"], q, lettre, prenom)
+                    fautes += regles.faute_inventes(r["reponse"], envoye)
                     faits = q.get("faits")(analyse, etat) if q.get("faits") else []
                     trouves, total_faits, manques = regles.verifier_faits(faits, r["reponse"])
                     r.update(fautes=fautes, forme_auto=regles.note_forme(fautes), faits_trouves=trouves,
@@ -99,13 +103,15 @@ def passer(cfg, rapide=False, sec=False, avec_juge=True, modele_juge="sonnet", c
                     situation += "\n\n" + bloc
                 for i in range(0, len(a_juger), PAQUET_JUGE):
                     paquet = a_juger[i:i + PAQUET_JUGE]
-                    try:
-                        notes = juge.juger(appeler, situation, [
-                            {"id": r["id"], "agent": r["agent"], "question": r["question"], "reponse": r["reponse"]}
-                            for r in paquet], modele_juge)
-                    except Exception as err:
-                        journal(f"  ! juge : {err}")
-                        notes = {}
+                    echanges = [{"id": r["id"], "agent": r["agent"], "question": r["question"], "reponse": r["reponse"]}
+                                for r in paquet]
+                    passages = []
+                    for _ in range(max(1, repetitions_juge)):  # plusieurs notes, moyennées : moins de hasard
+                        try:
+                            passages.append(juge.juger(appeler, situation, echanges, modele_juge))
+                        except Exception as err:
+                            journal(f"  ! juge : {err}")
+                    notes = juge.moyenne(passages)
                     for r in paquet:
                         n = notes.get(r["id"])
                         if n:

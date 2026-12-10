@@ -24,13 +24,16 @@ class ErreurBanc(Exception):
     pass
 
 
-def tableau(suivi, question, agent=None):
+def tableau(suivi, question, agent=None, pretraitement_actif=False):
     """Le tableau de bord envoyé à l'agent, construit comme dans la radio (ingenieur/moteur.py, Radio.tableau)."""
     from ingenieur import scenarios
     try:
         texte = construire_contexte(suivi, question, agent=agent) if agent else construire_contexte(suivi, question)
     except TypeError:
         texte = construire_contexte(suivi, question)
+    if pretraitement_actif:
+        from ingenieur import pretraitement
+        texte = pretraitement.enrichir(texte, question, suivi)
     if agent:
         texte += f"\nAGENT : {'stratège' if agent == agents.STRATEGIE else 'ingénieur'}"
     if agent == agents.STRATEGIE:

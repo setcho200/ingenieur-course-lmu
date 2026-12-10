@@ -52,11 +52,19 @@ class CerveauFichier:
 
 
 def appeleur_fichier(notes=None, vus=None):
+    """notes[cle] : le texte du juge, ou une liste de textes (une notation par répétition)."""
+    compteur = {}
+
     def appeler(systeme, message, modele):
         k = cle(message)
-        if vus is not None:
+        i = compteur.get(k, 0)
+        compteur[k] = i + 1
+        if vus is not None and i == 0:
             vus.append({"cle": k, "message": message})
-        return (notes or {}).get(k, "[]")
+        n = (notes or {}).get(k, "[]")
+        if isinstance(n, list):
+            return n[i] if i < len(n) else "[]"
+        return n if i == 0 else "[]"
     return appeler
 
 
@@ -66,12 +74,16 @@ def main():
     p.add_argument("dossier")
     p.add_argument("--maxi", type=int, default=None)
     p.add_argument("--candidat", default=None)
+    p.add_argument("--pretraitement", action="store_true", help="essai : chiffres préparés + index en tête")
+    p.add_argument("--sans-pretraitement", action="store_true", help="comme la v0.8.0 (défaut)")
+    p.add_argument("--repetitions", type=int, default=1, help="nombre de notations du juge, moyennées")
     a = p.parse_args()
     d = Path(a.dossier)
     d.mkdir(parents=True, exist_ok=True)
     reglages = d / "reglages.json"
     if a.etape == "exporter":
-        reglages.write_text(json.dumps({"maxi": a.maxi, "candidat": a.candidat}), encoding="utf-8")
+        reglages.write_text(json.dumps({"maxi": a.maxi, "candidat": a.candidat,
+                                         "pretraitement": a.pretraitement and not a.sans_pretraitement, "repetitions": a.repetitions}), encoding="utf-8")
     r = json.loads(reglages.read_text(encoding="utf-8"))
     candidat = json.loads(Path(r["candidat"]).read_text(encoding="utf-8")) if r.get("candidat") else None
     cfg = config.charger()
@@ -80,6 +92,7 @@ def main():
     notes = json.loads((d / "juge.json").read_text(encoding="utf-8")) if a.etape == "noter" else None
     vus_juge = []
     res = banc.passer(cfg, cerveaux=cerveaux, maxi=r.get("maxi"), journal=lambda *x: None,
+                      pretraitement_actif=r.get("pretraitement", False), repetitions_juge=r.get("repetitions", 1),
                       appeler=appeleur_fichier(notes, vus_juge) if a.etape != "exporter" else None,
                       avec_juge=a.etape != "exporter")
     if a.etape == "exporter":
