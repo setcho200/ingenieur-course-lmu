@@ -28,14 +28,14 @@ def note_finale(r):
 
 
 def passer(cfg, rapide=False, sec=False, avec_juge=True, modele_juge="sonnet", candidat=None, appeler=None,
-           journal=print, cerveaux=None, seulement=None):
+           journal=print, cerveaux=None, seulement=None, maxi=None):
     """Fait passer le banc. sec = sans aucune IA (réponses rapides locales, annonces, débrief, routage).
     Renvoie un dict de résultats (voir rapport.py)."""
     from banc.ia import creer_agents, fermer_agents
     prenom = cfg.get("ingenieur", "prenom", fallback="").strip() if cfg.has_section("ingenieur") else ""
     cov = couverture.Couverture()
     resultats, annonces, debriefs = [], [], []
-    liste = questions.toutes(rapide)
+    liste = questions.toutes(rapide, maxi)
     a_moi = cerveaux is None and not sec
     if a_moi:
         cerveaux = creer_agents(cfg, candidat)
@@ -92,7 +92,11 @@ def passer(cfg, rapide=False, sec=False, avec_juge=True, modele_juge="sonnet", c
             # --- le juge : toute la situation + les réponses IA de ce scénario, par paquets
             a_juger = [r for r in resultats if r["scenario"] == nom and r.get("source") in ("ia", "locale")]
             if avec_juge and appeler and a_juger:
-                situation = tableau(suivi, None)
+                situation = tableau(suivi, None)  # tout le tableau, plus les scénarios chiffrés du stratège
+                from ingenieur import scenarios as scenarios_strategie
+                bloc = scenarios_strategie.bloc(suivi)
+                if bloc:
+                    situation += "\n\n" + bloc
                 for i in range(0, len(a_juger), PAQUET_JUGE):
                     paquet = a_juger[i:i + PAQUET_JUGE]
                     try:

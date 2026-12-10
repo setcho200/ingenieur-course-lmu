@@ -157,13 +157,14 @@ QUESTIONS["course"] += [{"q": v["question"], "agent": None, "type": "libre", "vr
                         for v in VRAIES_QUESTIONS if v["question"] not in _deja]
 
 
-def toutes(rapide=False):
+def toutes(rapide=False, maxi=None):
     """Liste de (scénario, numéro, question) ; une sur trois marquée validation.
-    rapide : deux questions par scénario seulement (pour un essai qui consomme peu)."""
+    rapide : deux questions par scénario seulement (pour un essai qui consomme peu) ; maxi : N par scénario."""
     res, n = [], 0
+    maxi = 2 if rapide else maxi
     for scn, liste in QUESTIONS.items():
         for i, q in enumerate(liste):
-            if rapide and i >= 2:
+            if maxi and i >= maxi:
                 break
             q = dict(q)
             q["validation"] = n % 3 == 2
