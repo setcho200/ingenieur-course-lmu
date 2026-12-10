@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fichier FABRIQUÉ pour les tests (pas un vrai fichier du jeu) : structure reprise de la
+     documentation publique du format des résultats LMU / rFactor 2 (projet LMULapTime,
+     docs/XML_FORMAT.md) : <RaceResults>, <Driver>, <Lap num p et s1 s2 s3 fuel twfl...>, <Stream>. -->
+<rFactorXML version="1.0">
+<RaceResults>
+<Setting>Race Weekend</Setting>
+<GameVersion>1.4200</GameVersion>
+<DateTime>1765281600</DateTime>
+<TimeString>2025/12/09 12:00:00</TimeString>
+<TrackVenue>Circuit de la Sarthe</TrackVenue>
+<TrackCourse>Circuit de la Sarthe</TrackCourse>
+<TrackEvent>24 Heures du Mans</TrackEvent>
+<TrackLength>13626.0</TrackLength>
+<FuelMult>1</FuelMult>
+<TireMult>1</TireMult>
+<Race>
+<DateTime>1765281620</DateTime><TimeString>2025/12/09 12:00:20</TimeString><Minutes>60</Minutes>
+<Driver>
+<Name>Pilote Joueur</Name><isPlayer>1</isPlayer><CarType>Ferrari 499P</CarType><CarClass>Hypercar</CarClass>
+<CarNumber>50</CarNumber><TeamName>Equipe 50</TeamName><Position>1</Position><ClassPosition>1</ClassPosition>
+<FinishStatus>Finished</FinishStatus><Pitstops>1</Pitstops>
+<Lap num="1" p="1" et="100.000" s1="67.27" s2="91.141" s3="58.59" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.990" twfr="0.986" twrl="0.992" twrr="0.989" fuel="0.862" fuelUsed="7.91" ve="0.890" veUsed="0.1100" pit="0">217.0014</Lap>
+<Lap num="2" p="1" et="317.001" s1="64.828" s2="87.831" s3="56.462" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.979" twfr="0.975" twrl="0.981" twrr="0.978" fuel="0.774" fuelUsed="7.92" ve="0.780" veUsed="0.1100" pit="0">209.1210</Lap>
+<Lap num="3" p="1" et="526.122" s1="64.876" s2="87.897" s3="56.505" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.969" twfr="0.965" twrl="0.971" twrr="0.968" fuel="0.687" fuelUsed="7.81" ve="0.670" veUsed="0.1100" pit="0">209.2777</Lap>
+<Lap num="4" p="1" et="735.400" s1="64.844" s2="87.853" s3="56.477" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.958" twfr="0.954" twrl="0.960" twrr="0.957" fuel="0.599" fuelUsed="7.97" ve="0.560" veUsed="0.1100" pit="0">209.1740</Lap>
+<Lap num="5" p="1" et="944.574" s1="64.892" s2="87.918" s3="56.518" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.948" twfr="0.944" twrl="0.950" twrr="0.947" fuel="0.511" fuelUsed="7.85" ve="0.450" veUsed="0.1100" pit="0">209.3278</Lap>
+<Lap num="6" p="1" et="1153.902" s1="64.985" s2="88.044" s3="56.6" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.937" twfr="0.933" twrl="0.939" twrr="0.936" fuel="0.423" fuelUsed="7.89" ve="0.340" veUsed="0.1100" pit="0">209.6287</Lap>
+<Lap num="7" p="1" et="1363.531" s1="64.995" s2="88.058" s3="56.608" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.927" twfr="0.923" twrl="0.929" twrr="0.926" fuel="0.336" fuelUsed="7.90" ve="0.230" veUsed="0.1100" pit="0">209.6609</Lap>
+<Lap num="8" p="1" et="1573.191" s1="72.751" s2="98.566" s3="63.365" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.916" twfr="0.912" twrl="0.918" twrr="0.915" fuel="0.248" fuelUsed="7.83" ve="0.120" veUsed="0.1100" pit="1">234.6817</Lap>
+<Lap num="9" p="1" et="1807.873" s1="75.677" s2="102.531" s3="65.912" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.990" twfr="0.986" twrl="0.992" twrr="0.989" fuel="0.950" fuelUsed="7.97" ve="0.890" veUsed="0.1100" pit="0">244.1205</Lap>
+<Lap num="10" p="1" et="2051.994" s1="64.842" s2="87.85" s3="56.475" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.979" twfr="0.975" twrl="0.981" twrr="0.978" fuel="0.862" fuelUsed="7.95" ve="0.780" veUsed="0.1100" pit="0">209.1670</Lap>
+<Lap num="11" p="1" et="2261.161" s1="64.88" s2="87.902" s3="56.509" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.969" twfr="0.965" twrl="0.971" twrr="0.968" fuel="0.774" fuelUsed="7.81" ve="0.670" veUsed="0.1100" pit="0">209.2914</Lap>
+<Lap num="12" p="1" et="2470.452" s1="64.913" s2="87.947" s3="56.537" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.958" twfr="0.954" twrl="0.960" twrr="0.957" fuel="0.687" fuelUsed="7.92" ve="0.560" veUsed="0.1100" pit="0">209.3975</Lap>
+<Lap num="13" p="1" et="2679.850" s1="64.896" s2="87.923" s3="56.521" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.948" twfr="0.944" twrl="0.950" twrr="0.947" fuel="0.599" fuelUsed="7.81" ve="0.450" veUsed="0.1100" pit="0">209.3404</Lap>
+<Lap num="14" p="1" et="2889.190" s1="64.973" s2="88.028" s3="56.589" topspeed="325" fcompound="0,Medium" rcompound="0,Medium" twfl="0.937" twfr="0.933" twrl="0.939" twrr="0.936" fuel="0.511" fuelUsed="7.89" ve="0.340" veUsed="0.1100" pit="0">209.5897</Lap>
+<Lap num="15" p="1" et="--.---" fcompound="0,Medium" pit="0">--.----</Lap>
+</Driver>
+<Driver>
+<Name>Marco Rival</Name><isPlayer>0</isPlayer><CarType>Porsche 963</CarType><CarClass>Hypercar</CarClass>
+<CarNumber>6</CarNumber><TeamName>Equipe 6</TeamName><Position>2</Position><ClassPosition>1</ClassPosition>
+<FinishStatus>Finished</FinishStatus><Pitstops>1</Pitstops>
+<Lap num="1" p="2" et="100.000" s1="67.501" s2="91.453" s3="58.792" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.990" twfr="0.986" twrl="0.992" twrr="0.989" fuel="0.858" fuelUsed="8.38" ve="0.886" veUsed="0.1140" pit="0">217.7456</Lap>
+<Lap num="2" p="2" et="317.746" s1="65.046" s2="88.126" s3="56.652" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.980" twfr="0.976" twrl="0.982" twrr="0.979" fuel="0.766" fuelUsed="8.38" ve="0.772" veUsed="0.1140" pit="0">209.8242</Lap>
+<Lap num="3" p="2" et="527.570" s1="65.041" s2="88.12" s3="56.647" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.970" twfr="0.966" twrl="0.972" twrr="0.969" fuel="0.673" fuelUsed="8.36" ve="0.658" veUsed="0.1140" pit="0">209.8085</Lap>
+<Lap num="4" p="2" et="737.378" s1="65.07" s2="88.159" s3="56.674" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.960" twfr="0.956" twrl="0.962" twrr="0.959" fuel="0.581" fuelUsed="8.39" ve="0.544" veUsed="0.1140" pit="0">209.9034</Lap>
+<Lap num="5" p="2" et="947.282" s1="65.135" s2="88.248" s3="56.731" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.950" twfr="0.946" twrl="0.952" twrr="0.949" fuel="0.489" fuelUsed="8.22" ve="0.430" veUsed="0.1140" pit="0">210.1137</Lap>
+<Lap num="6" p="2" et="1157.395" s1="65.091" s2="88.188" s3="56.692" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.940" twfr="0.936" twrl="0.942" twrr="0.939" fuel="0.397" fuelUsed="8.24" ve="0.316" veUsed="0.1140" pit="0">209.9708</Lap>
+<Lap num="7" p="2" et="1367.366" s1="65.193" s2="88.326" s3="56.781" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.930" twfr="0.926" twrl="0.932" twrr="0.929" fuel="0.304" fuelUsed="8.29" ve="0.202" veUsed="0.1140" pit="0">210.2996</Lap>
+<Lap num="8" p="2" et="1577.666" s1="72.936" s2="98.817" s3="63.525" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.920" twfr="0.916" twrl="0.922" twrr="0.919" fuel="0.212" fuelUsed="8.26" ve="0.088" veUsed="0.1140" pit="1">235.2780</Lap>
+<Lap num="9" p="2" et="1812.944" s1="75.851" s2="102.767" s3="66.064" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.990" twfr="0.986" twrl="0.992" twrr="0.989" fuel="0.950" fuelUsed="8.28" ve="0.886" veUsed="0.1140" pit="0">244.6822</Lap>
+<Lap num="10" p="2" et="2057.626" s1="65.012" s2="88.08" s3="56.623" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.980" twfr="0.976" twrl="0.982" twrr="0.979" fuel="0.858" fuelUsed="8.32" ve="0.772" veUsed="0.1140" pit="0">209.7153</Lap>
+<Lap num="11" p="2" et="2267.341" s1="65.058" s2="88.143" s3="56.664" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.970" twfr="0.966" twrl="0.972" twrr="0.969" fuel="0.766" fuelUsed="8.38" ve="0.658" veUsed="0.1140" pit="0">209.8653</Lap>
+<Lap num="12" p="2" et="2477.207" s1="65.092" s2="88.189" s3="56.694" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.960" twfr="0.956" twrl="0.962" twrr="0.959" fuel="0.673" fuelUsed="8.39" ve="0.544" veUsed="0.1140" pit="0">209.9746</Lap>
+<Lap num="13" p="2" et="2687.181" s1="65.133" s2="88.245" s3="56.729" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.950" twfr="0.946" twrl="0.952" twrr="0.949" fuel="0.581" fuelUsed="8.40" ve="0.430" veUsed="0.1140" pit="0">210.1069</Lap>
+<Lap num="14" p="2" et="2897.288" s1="65.141" s2="88.255" s3="56.735" topspeed="320" fcompound="0,Medium" rcompound="0,Medium" twfl="0.940" twfr="0.936" twrl="0.942" twrr="0.939" fuel="0.489" fuelUsed="8.23" ve="0.316" veUsed="0.1140" pit="0">210.1314</Lap>
+<Lap num="15" p="2" et="--.---" fcompound="0,Medium" pit="0">--.----</Lap>
+</Driver>
+<Driver>
+<Name>Jean D'Arc &amp; Co</Name><isPlayer>0</isPlayer><CarType>Porsche 911 GT3 R LMGT3</CarType><CarClass>LMGT3</CarClass>
+<CarNumber>92</CarNumber><TeamName>Equipe 92</TeamName><Position>3</Position><ClassPosition>1</ClassPosition>
+<FinishStatus>Finished</FinishStatus><Pitstops>1</Pitstops>
+<Lap num="1" p="3" et="100.000" s1="75.698" s2="102.559" s3="65.931" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.992" twfr="0.988" twrl="0.994" twrr="0.991" fuel="0.893" fuelUsed="5.19" pit="0">244.1882</Lap>
+<Lap num="2" p="3" et="344.188" s1="73.247" s2="99.238" s3="63.796" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.984" twfr="0.980" twrl="0.986" twrr="0.983" fuel="0.837" fuelUsed="5.11" pit="0">236.2814</Lap>
+<Lap num="3" p="3" et="580.470" s1="73.254" s2="99.248" s3="63.802" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.976" twfr="0.972" twrl="0.978" twrr="0.975" fuel="0.780" fuelUsed="5.04" pit="0">236.3041</Lap>
+<Lap num="4" p="3" et="816.774" s1="73.29" s2="99.296" s3="63.833" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.968" twfr="0.964" twrl="0.970" twrr="0.967" fuel="0.723" fuelUsed="5.11" pit="0">236.4195</Lap>
+<Lap num="5" p="3" et="1053.193" s1="73.264" s2="99.261" s3="63.81" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.960" twfr="0.956" twrl="0.962" twrr="0.959" fuel="0.667" fuelUsed="5.01" pit="0">236.3355</Lap>
+<Lap num="6" p="3" et="1289.529" s1="73.342" s2="99.366" s3="63.878" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.952" twfr="0.948" twrl="0.954" twrr="0.951" fuel="0.610" fuelUsed="5.20" pit="0">236.5862</Lap>
+<Lap num="7" p="3" et="1526.115" s1="73.295" s2="99.303" s3="63.839" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.944" twfr="0.940" twrl="0.946" twrr="0.943" fuel="0.553" fuelUsed="5.16" pit="0">236.4366</Lap>
+<Lap num="8" p="3" et="1762.551" s1="81.1" s2="109.878" s3="70.635" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.936" twfr="0.932" twrl="0.938" twrr="0.935" fuel="0.497" fuelUsed="5.03" pit="1">261.6131</Lap>
+<Lap num="9" p="3" et="2024.165" s1="84.016" s2="113.828" s3="73.174" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.992" twfr="0.988" twrl="0.994" twrr="0.991" fuel="0.950" fuelUsed="5.15" pit="0">271.0182</Lap>
+<Lap num="10" p="3" et="2295.183" s1="73.244" s2="99.234" s3="63.794" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.984" twfr="0.980" twrl="0.986" twrr="0.983" fuel="0.893" fuelUsed="5.01" pit="0">236.2718</Lap>
+<Lap num="11" p="3" et="2531.455" s1="73.245" s2="99.235" s3="63.794" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.976" twfr="0.972" twrl="0.978" twrr="0.975" fuel="0.837" fuelUsed="5.01" pit="0">236.2744</Lap>
+<Lap num="12" p="3" et="2767.729" s1="73.28" s2="99.282" s3="63.824" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.968" twfr="0.964" twrl="0.970" twrr="0.967" fuel="0.780" fuelUsed="5.07" pit="0">236.3855</Lap>
+<Lap num="13" p="3" et="3004.114" s1="73.319" s2="99.336" s3="63.859" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.960" twfr="0.956" twrl="0.962" twrr="0.959" fuel="0.723" fuelUsed="5.20" pit="0">236.5143</Lap>
+<Lap num="14" p="3" et="3240.629" s1="73.309" s2="99.322" s3="63.851" topspeed="315" fcompound="0,Medium" rcompound="0,Medium" twfl="0.952" twfr="0.948" twrl="0.954" twrr="0.951" fuel="0.667" fuelUsed="5.20" pit="0">236.4816</Lap>
+<Lap num="15" p="3" et="--.---" fcompound="0,Medium" pit="0">--.----</Lap>
+</Driver>
+<Stream>
+<Incident et="215.4">Pilote Joueur(0) reported contact (1250.40) with another vehicle Marco Rival(1)</Incident>
+<Incident et="560.2">Marco Rival(1) reported contact (4820.10) with Immovable</Incident>
+<TrackLimits et="742.8" Driver="Pilote Joueur" ID="0" Lap="3" WarningPoints="0.25" CurrentPoints="0.50" Resolution="1">
+Warning
+</TrackLimits>
+<TrackLimits et="901.0" Driver="Marco Rival" ID="1" Lap="4" WarningPoints="0" CurrentPoints="0" Resolution="0">No Further Action</TrackLimits>
+<Sector et="1010.6">Marco Rival(1) reports new front wing damage</Sector>
+<Penalty et="1200.0" Driver="Jean D&apos;Arc &amp; Co" ID="2" Penalty="Drive Thru" Time="0" Laps="3" Reason="Speeding In Pitlane">Jean D'Arc &amp; Co received Drive Thru penalty</Penalty>
+<Penalty et="1500.5">Jean D'Arc &amp; Co served Drive Thru penalty</Penalty>
+<Score et="1600.1">Marco Rival(1) lap=7 point=1 t=65.000 et=1600.100</Score>
+<ChatMessage et="1700.8">Race Director: Full Course Yellow</ChatMessage>
+</Stream>
+</Race>
+</RaceResults>
+</rFactorXML>

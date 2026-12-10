@@ -29,6 +29,11 @@ class TestRoutage(unittest.TestCase):
             "où je perds du temps ?": agents.INGENIEUR,
             "je bloque l'avant au freinage": agents.INGENIEUR,
             "mes pneus sont trop chauds ?": agents.INGENIEUR,
+            # trouvés par le banc d'essai (banc/) : mal routés en v0.8.0
+            "je suis combientième dans ma classe ?": agents.STRATEGIE,
+            "pneus plus, c'est le moment ?": agents.STRATEGIE,
+            "comment évolue la température de la piste ?": agents.STRATEGIE,
+            "les pneus plus chauds à l'avant ?": agents.INGENIEUR,
         }
         for q, agent in attendus.items():
             with self.subTest(question=q):
@@ -81,7 +86,7 @@ class TestCadence(unittest.TestCase):
     def setUp(self):
         self.t = [0.0]
         self.suivi = _Suivi()
-        self.c = Cadence(self.suivi, max_par_tour=2, horloge=lambda: self.t[0])
+        self.c = Cadence(self.suivi, max_par_tour=2, horloge=lambda: self.t[0], ligne_droite_seule=True)
 
     def test_attend_la_ligne_droite(self):
         self.suivi.joueur.update(accelerateur_pct=40, frein_pct=80, vitesse_kmh=120)  # au freinage

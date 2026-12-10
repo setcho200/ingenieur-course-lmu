@@ -67,7 +67,7 @@ class TestSuivi(unittest.TestCase):
         texte = construire_contexte(self.suivi)
         for mot in ("CARBURANT", "STRATÉGIE", "PNEUS", "RIVAUX", "SECTEURS", "VIRAGES"):
             self.assertIn(mot, texte)
-        self.assertLess(len(texte.split()), 1600)  # reste compact (latence)
+        self.assertLess(len(texte.split()), 2800)  # tableau COMPLET (sans agent) ; chaque agent reçoit moins (test_muret_stratege)
         message = construire_message("Combien de tours ?", texte, [("q", "r")])
         self.assertIn("<tableau_de_bord>", message)
 

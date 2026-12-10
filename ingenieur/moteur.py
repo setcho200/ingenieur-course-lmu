@@ -9,7 +9,7 @@ import time
 
 from ingenieur.cerveau import message_erreur
 from ingenieur.contexte import construire_contexte, estimer_jetons
-from ingenieur import agents, debrief, reponses_rapides, scenarios
+from ingenieur import agents, debrief, pretraitement, reponses_rapides, scenarios
 from ingenieur.cadence import Cadence
 from ingenieur.micro import FREQUENCE, Enregistreur, trouver_micro
 from ingenieur.sources import ouvrir_suivi
@@ -171,9 +171,10 @@ class Radio(threading.Thread):
         else:
             self.journal(f"Radio prête (réponses avec {mode}). Garde le bouton appuyé pour parler.", "info")
         voix.dire("Radio OK, je t'écoute.")
-        if voix.dernier_moteur and voix.dernier_moteur != "edge":
-            nom = {"supertonic": "Supertonic (hors ligne)", "piper": "Piper (hors ligne)",
-                   "windows": "Windows (robotique : Internet ? sinon télécharge Supertonic)"}.get(voix.dernier_moteur,
+        if voix.dernier_moteur and voix.dernier_moteur != "voxtral":
+            nom = {"edge": "Microsoft (en ligne)", "kyutai": "Kyutai (hors ligne, très naturelle)", "supertonic": "Supertonic (hors ligne)",
+                   "piper": "Piper (hors ligne)",
+                   "windows": "Windows (robotique : ajoute ta clé Mistral ou télécharge Kyutai)"}.get(voix.dernier_moteur,
                                                                                                 voix.dernier_moteur)
             self.journal(f"Voix utilisée : {nom}.", "info")
 
@@ -299,6 +300,8 @@ class Radio(threading.Thread):
                 texte = construire_contexte(suivi, question)
         else:
             texte = construire_contexte(suivi, question)
+        if pretraitement.actif(self.cfg):  # chiffres préparés + index, en tête (essai, coupé par défaut)
+            texte = pretraitement.enrichir(texte, question, suivi)
         if agent:  # dit au cerveau (et au tri des fiches de savoir) quel agent répond
             texte += f"\nAGENT : {'stratège' if agent == agents.STRATEGIE else 'ingénieur'}"
         if agent == agents.STRATEGIE:

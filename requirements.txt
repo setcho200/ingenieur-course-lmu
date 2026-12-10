@@ -13,5 +13,7 @@ edge-tts>=7.0
 piper-tts>=1.3
 # Voix hors ligne la plus naturelle (Supertonic 3, modèle téléchargé depuis l application)
 supertonic>=1.3
+# Voix hors ligne la plus réaliste (Kyutai Pocket TTS, modèle français téléchargé depuis l application)
+pocket-tts>=4.0
 # Fenêtre de l application
 customtkinter>=5.2
