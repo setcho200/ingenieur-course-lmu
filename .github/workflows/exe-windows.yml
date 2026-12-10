@@ -34,6 +34,17 @@ jobs:
       - name: Tester le suivi de course et l'ingénieur (fausse course)
         run: python -m unittest discover tests -v
 
+      - name: Banc d'essai de l'IA, partie gratuite (annonces, réponses locales, routage, couverture)
+        continue-on-error: true
+        run: python lancer_banc.py --sec --oui --sortie rapport_banc
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: Rapport-banc-essai
+          path: rapport_banc
+          retention-days: 30
+
       - name: Fabriquer l'exe
         run: >
           pyinstaller --noconfirm --windowed --name IngenieurCourseIA

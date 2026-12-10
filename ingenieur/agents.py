@@ -130,7 +130,8 @@ MOTS_STRATEGIE = (r"undercut", r"overcut", r"fenetre", r"arret", r"box", r"stand
                   r"projection", r"a l.arrivee", r"finir", r"tour de plus", r"lift", r"energie", r"essence",
                   r"carbu", r"conso", r"ressor", r"classement", r"position", r"pleu", r"meteo", r"defend",
                   r"laisse.{0,4}passer", r"rattrap", r"ecart", r"rentre", r"places?\b", r"\bpoint\b", r"bilan",
-                  r"situation", r"leader", r"s.arret", r"autonomie", r"temps restant", r"reste combien")
+                  r"situation", r"leader", r"s.arret", r"autonomie", r"temps restant", r"reste combien",
+                  r"combientieme", r"quel(le)? position", r"temp(erature)? de (la )?piste")
 MOTS_INGENIEUR = (r"freine", r"freinage", r"virage", r"secteur", r"bloqu", r"blocage", r"patin", r"glisse",
                   r"sous.?vir", r"sur.?vir", r"reglage", r"setup", r"trajectoire", r"corde", r"remise des gaz",
                   r"sortie de piste", r"limite", r"degat", r"crev", r"temperature", r"pression", r"abs",
@@ -138,7 +139,7 @@ MOTS_INGENIEUR = (r"freine", r"freinage", r"virage", r"secteur", r"bloqu", r"blo
                   r"vitesse de pointe", r"vitesse mini", r"drapeau", r"incident", r"penalit")
 # Pneus : l'usure et les changements sont stratégiques, le reste est pour l'ingénieur.
 PNEUS_STRATEGIE = (r"usure", r"tenir", r"tiennent", r"tiendr", r"doubl", r"chang", r"train", r"compose", r"gomme",
-                   r"pluie", r"slick", r"fin du relais")
+                   r"pluie", r"pneus? plus(\s*[,?!.]|\s*$|\s+(c.est|maintenant|quand|ou|on|je))", r"slick", r"fin du relais")
 # Une relance courte (« et lui ? », « pourquoi ? ») reste chez l'agent qui vient de parler.
 RELANCE = (r"^et\b", r"^pourquoi", r"^comment", r"^combien ca", r"^c.est sur", r"^t.es sur", r"^tu es sur",
            r"^ok\b", r"^d.accord", r"^detaille", r"^explique", r"^repete", r"^redis", r"^encore")
