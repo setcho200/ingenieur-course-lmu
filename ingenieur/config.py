@@ -24,7 +24,10 @@ DEFAUTS = {
              # voix Kyutai (la plus réaliste, hors ligne) : voix_kyutai_strategie vide = Estelle
              "voix_kyutai": "marius", "voix_kyutai_strategie": "", "expressivite": "normal",
              # voix Voxtral (Mistral, en ligne ; clé = [cerveau] cle_mistral) : Camille pour l'ingénieur, Marie pour le stratège
-             "voix_voxtral": "voice_3141", "voix_voxtral_strategie": "voice_592"},
+             "voix_voxtral": "voice_3141", "voix_voxtral_strategie": "voice_592",
+             # « ma voix » (Kyutai, clonée d'un enregistrement) : voix_kyutai = chemin du wav calme,
+             # voix_kyutai_urgente = wav au ton urgent (drapeaux, box...) ; jeton_hf = jeton Hugging Face (gratuit)
+             "voix_kyutai_urgente": "", "jeton_hf": ""},
     # Agents IA : deux (ingénieur + stratège, chacun sa voix) ou ingenieur_seul
     "agents": {"mode": "deux"},
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)

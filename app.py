@@ -1017,10 +1017,32 @@ class Application(ctk.CTk):
                                               apres=self.verifier_voix)
         z = self.reglage(s, "Kyutai : la plus réaliste", "Sans Internet, sur ton PC (≈ 500 Mo une fois). Intonation "
                                                          "humaine. Estelle est la voix française native.")
-        self.choix_kyutai = self.menu_reglage(z, VOIX_KYUTAI, "voix", "voix_kyutai", "marius", largeur=200)
+        from ingenieur.voix import fichier_ma_voix
+        catalogue_kyutai = {"Ma voix (enregistrée)": str(fichier_ma_voix("calme")), **VOIX_KYUTAI}
+        self.choix_kyutai = self.menu_reglage(z, catalogue_kyutai, "voix", "voix_kyutai", "marius", largeur=200)
         self.bouton_kyutai = ctk.CTkButton(z, text="Télécharger Kyutai", command=self.telecharger_kyutai, height=30,
                                            width=60, **SECONDAIRE)
         self.bouton_kyutai.pack(side="left")
+        z = self.reglage(s, "Ma propre voix (Kyutai)", f"Enregistre {15} s de ta voix (ou d'un pote d'accord) : "
+                                                        "lis un texte d'ingénieur, d'abord calmement, puis d'un ton urgent.")
+        self.bouton_ma_voix = ctk.CTkButton(z, text="Enregistrer (calme)", height=30, width=60,
+                                            command=lambda: self.enregistrer_ma_voix("calme"))
+        self.bouton_ma_voix.pack(side="left", padx=(0, 6))
+        self.bouton_ma_voix_urgente = ctk.CTkButton(z, text="Enregistrer (urgent)", height=30, width=60, **SECONDAIRE,
+                                                    command=lambda: self.enregistrer_ma_voix("urgent"))
+        self.bouton_ma_voix_urgente.pack(side="left")
+        z = self.reglage(s, "Jeton Hugging Face", "Gratuit, une seule fois : crée un compte, accepte les conditions de "
+                                                  "Kyutai, puis crée un jeton « Read » et colle-le ici.")
+        self.champ_jeton_hf = ctk.CTkEntry(z, width=200, show="•", placeholder_text="hf_...")
+        self.champ_jeton_hf.insert(0, self.cfg.get("voix", "jeton_hf", fallback=""))
+        self.champ_jeton_hf.pack(side="left", padx=(0, 6))
+        for evenement in ("<FocusOut>", "<Return>"):
+            self.champ_jeton_hf.bind(evenement, lambda e: self.modifier("voix", "jeton_hf", self.champ_jeton_hf.get().strip()))
+        from ingenieur.voix import PAGE_CONDITIONS_KYUTAI, PAGE_JETON_HF
+        ctk.CTkButton(z, text="1. Conditions", height=30, width=60, **SECONDAIRE,
+                      command=lambda: webbrowser.open(PAGE_CONDITIONS_KYUTAI)).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(z, text="2. Jeton", height=30, width=60, **SECONDAIRE,
+                      command=lambda: webbrowser.open(PAGE_JETON_HF)).pack(side="left")
         z = self.reglage(s, "Émotion de la voix", "Voxtral : urgent sur un drapeau, enthousiaste sur un bon tour... "
                                                   "Vivante = le plus d'émotion. Calme = toujours posée.")
         self.menu_reglage(z, EXPRESSIVITES, "voix", "expressivite", "normal", largeur=220)
@@ -1248,6 +1270,37 @@ class Application(ctk.CTk):
                 telecharger_piper(nom, progression)
 
         self._telecharger_voix("piper", self.bouton_piper, "les voix Piper", tout)
+
+    def enregistrer_ma_voix(self, humeur):
+        """Enregistre 15 s au micro, puis la voix Kyutai de l'ingénieur devient « ma voix »."""
+        from ingenieur import micro as M
+        from ingenieur.voix import DUREE_ENREGISTREMENT_S, enregistrer_ma_voix
+        if self.radio:
+            return
+        for b in (self.bouton_ma_voix, self.bouton_ma_voix_urgente):
+            b.configure(state="disabled")
+        consigne = ("calmement, comme un plan de course" if humeur == "calme" else
+                    "d'un ton urgent, comme un drapeau jaune ou un box immédiat")
+        self.carte_voix.afficher("gris", f"Prépare-toi : parle {consigne} pendant {DUREE_ENREGISTREMENT_S} s...")
+        appareil = M.trouver_micro(self.cfg.get("micro", "appareil", fallback=""))
+
+        def compte(restant):
+            self.dans_ui(self.carte_voix.afficher, "rouge", f"● Enregistrement ({humeur}) : parle {consigne}... {restant} s")
+
+        def fin(r):
+            for b in (self.bouton_ma_voix, self.bouton_ma_voix_urgente):
+                b.configure(state="normal")
+            if isinstance(r, Exception):
+                self.carte_voix.afficher("rouge", f"Enregistrement raté : {r}")
+                return
+            cle = "voix_kyutai" if humeur == "calme" else "voix_kyutai_urgente"
+            self.modifier("voix", cle, str(r))
+            if humeur == "calme":
+                self.choix_kyutai.set("Ma voix (enregistrée)")
+            manque = "" if self.cfg.get("voix", "jeton_hf", fallback="") else " Colle ton jeton Hugging Face pour l'activer."
+            self.carte_voix.afficher("vert", f"Voix « {humeur} » enregistrée. Choisis Kyutai et clique sur « Tester ».{manque}")
+
+        self.tache("ma_voix", lambda: enregistrer_ma_voix(humeur, DUREE_ENREGISTREMENT_S, appareil, compte), fin)
 
     def telecharger_kyutai(self):
         from ingenieur.voix import telecharger_kyutai

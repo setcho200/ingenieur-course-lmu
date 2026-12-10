@@ -96,15 +96,31 @@ class TestVoxtral(unittest.TestCase):
             V.synthese_voxtral("Salut.", "voice_592", "abc", transport=transport)
 
 
+class TestMaVoix(unittest.TestCase):
+    def test_reconnaitre_un_enregistrement(self):
+        self.assertTrue(V.est_enregistrement("C:/x/ma_voix_calme.wav"))
+        self.assertFalse(V.est_enregistrement("marius"))
+
+    def test_voix_urgente_sur_drapeau(self):
+        vu = []  # voix demandées au modèle (simulé : pas de téléchargement)
+        with mock.patch.object(V, "etat_voix_kyutai", side_effect=lambda nom, jeton="": vu.append(nom) or {}), \
+                mock.patch.dict(V._kyutai, {"modele": mock.Mock(sample_rate=24000, generate_audio=mock.Mock(
+                    return_value=mock.Mock(detach=lambda: mock.Mock(cpu=lambda: mock.Mock(
+                        numpy=lambda: np.zeros(10, np.float32))))))}):
+            V.synthese_kyutai("Attention, drapeau jaune.", "calme.wav", voix_urgente="urgent.wav")
+            V.synthese_kyutai("Tes pneus sont bons.", "calme.wav", voix_urgente="urgent.wav")
+        self.assertEqual(vu, ["urgent.wav", "calme.wav"])
+
+
 class TestReglages(unittest.TestCase):
     def test_voix_des_deux_agents(self):
         reglages = {"moteur": "auto", "voix_kyutai": "jean", "voix_kyutai_strategie": "", "expressivite": "vivant",
                     "voix_voxtral": "voice_589", "voix_voxtral_strategie": "", "cle_voxtral": "abc"}
         with mock.patch.object(V.Voix, "__init__", return_value=None) as init:
             V.Voix.depuis_config(reglages, "ingenieur")
-            self.assertEqual(init.call_args.args[-4:], ("jean", "vivant", "voice_589", "abc"))
+            self.assertEqual(init.call_args.args[-6:], ("jean", "vivant", "voice_589", "abc", "", ""))
             V.Voix.depuis_config(reglages, "strategie")
-            self.assertEqual(init.call_args.args[-4:], ("estelle", "vivant", "voice_592", "abc"))
+            self.assertEqual(init.call_args.args[-6:-2], ("estelle", "vivant", "voice_592", "abc"))
 
     def test_catalogues(self):
         self.assertIn("estelle", V.VOIX_KYUTAI.values())

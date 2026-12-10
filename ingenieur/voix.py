@@ -35,6 +35,7 @@ import threading
 import time
 import urllib.request
 import wave
+from pathlib import Path
 
 import numpy as np
 
@@ -281,36 +282,92 @@ _kyutai = {}
 _verrou_kyutai = threading.Lock()  # le modèle ne parle qu'une phrase à la fois (ingénieur et stratège le partagent)
 
 
-def charger_kyutai():
-    if "modele" not in _kyutai:
+# « Ma voix » : la voix est clonée à partir d'un court enregistrement (10 à 30 s). Le modèle qui sait cloner
+# est réservé aux comptes Hugging Face (gratuits) qui ont accepté les conditions de Kyutai : on lui passe le jeton.
+PAGE_CONDITIONS_KYUTAI = "https://huggingface.co/kyutai/pocket-tts"
+PAGE_JETON_HF = "https://huggingface.co/settings/tokens"
+DUREE_ENREGISTREMENT_S = 15
+
+
+def est_enregistrement(voix):
+    """Vrai si la voix Kyutai est un fichier audio (ma voix) plutôt qu'un nom du catalogue."""
+    return bool(voix) and str(voix).lower().endswith((".wav", ".mp3", ".flac"))
+
+
+def fichier_ma_voix(humeur="calme"):
+    return dossier_kyutai() / f"ma_voix_{humeur}.wav"
+
+
+def charger_kyutai(jeton=""):
+    if jeton:
+        os.environ["HF_TOKEN"] = jeton  # lu par le téléchargement du modèle qui sait cloner
+    modele = _kyutai.get("modele")
+    if modele is None or (jeton and not getattr(modele, "has_voice_cloning", True)):
         from pocket_tts import TTSModel
         _kyutai["modele"] = TTSModel.load_model(language=LANGUE_KYUTAI)
         _kyutai["voix"] = {}
     return _kyutai["modele"]
 
 
-def etat_voix_kyutai(nom):
+def etat_voix_kyutai(nom, jeton=""):
     """Empreinte de la voix (calculée une fois, gardée en mémoire)."""
-    modele = charger_kyutai()
+    modele = charger_kyutai(jeton if est_enregistrement(nom) else "")
     if nom not in _kyutai["voix"]:
-        _kyutai["voix"][nom] = modele.get_state_for_audio_prompt(nom)
+        if est_enregistrement(nom):
+            if not os.path.exists(nom):
+                raise RuntimeError(f"enregistrement introuvable : {nom}")
+            if not getattr(modele, "has_voice_cloning", True):
+                raise RuntimeError("pour utiliser ta propre voix, accepte les conditions de Kyutai sur Hugging Face "
+                                   "et colle ton jeton dans les réglages")
+            _kyutai["voix"][nom] = modele.get_state_for_audio_prompt(Path(nom), truncate=True)
+        else:
+            _kyutai["voix"][nom] = modele.get_state_for_audio_prompt(nom)
     return _kyutai["voix"][nom]
 
 
-def synthese_kyutai(texte, voix="estelle", expressivite="normal"):
-    """Phrase -> (échantillons float mono, fréquence) avec Kyutai Pocket TTS."""
+def synthese_kyutai(texte, voix="estelle", expressivite="normal", voix_urgente="", jeton=""):
+    """Phrase -> (échantillons float mono, fréquence) avec Kyutai Pocket TTS.
+    voix_urgente : 2e enregistrement (ton urgent), pris pour les drapeaux, les box, les dégâts..."""
+    if voix_urgente and _URGENT.search(texte):
+        voix = voix_urgente
     with _verrou_kyutai:
-        modele = charger_kyutai()
-        etat = etat_voix_kyutai(voix)
+        etat = etat_voix_kyutai(voix, jeton)
+        modele = _kyutai["modele"]
         modele.temp = EXPRESSIVITES.get(expressivite, EXPRESSIVITES["normal"])
         audio = modele.generate_audio(etat, texte)
     return audio.detach().cpu().numpy().astype(np.float32).reshape(-1), modele.sample_rate
 
 
-def prechauffer_kyutai(voix):
+def enregistrer_ma_voix(humeur="calme", duree=DUREE_ENREGISTREMENT_S, micro=None, progression=None):
+    """Enregistre ta voix au micro (wav) pour que Kyutai parle avec ce timbre. Renvoie le chemin."""
+    import sounddevice as sd
+    sr = int(sd.query_devices(micro, "input")["default_samplerate"])  # le modèle rééchantillonne lui-même
+    dossier_kyutai().mkdir(parents=True, exist_ok=True)
+    son = sd.rec(int(duree * sr), samplerate=sr, channels=1, dtype="float32", device=micro or None)
+    for restant in range(int(duree), 0, -1):
+        if progression:
+            progression(restant)
+        time.sleep(1)
+    sd.wait()
+    x = son.reshape(-1)
+    m = float(np.max(np.abs(x))) if len(x) else 0.0
+    if m < 0.02:
+        raise RuntimeError("le micro n'a presque rien capté : vérifie qu'il est bien choisi et parle plus fort")
+    x = x / m * 0.9
+    chemin = fichier_ma_voix(humeur)
+    with wave.open(str(chemin), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes((x * 32767).astype(np.int16).tobytes())
+    _kyutai.get("voix", {}).pop(str(chemin), None)  # nouvel enregistrement : on recalcule l'empreinte
+    return chemin
+
+
+def prechauffer_kyutai(voix, jeton=""):
     try:
         with _verrou_kyutai:
-            etat_voix_kyutai(voix)
+            etat_voix_kyutai(voix, jeton)
     except Exception:
         pass  # la vraie erreur sera signalée à la première phrase (et une autre voix prendra le relais)
 
@@ -368,8 +425,11 @@ async def synthese_edge(texte, voix, vitesse):
 class Voix:
     def __init__(self, moteur="auto", voix_edge="fr-FR-HenriNeural", vitesse="+10%", sortie="",
                  voix_piper="fr_FR-siwis-medium", voix_super="M1", effet_radio=0, son_radio="f1", volume=100,
-                 voix_kyutai="marius", expressivite="normal", voix_voxtral="voice_592", cle_voxtral=""):
+                 voix_kyutai="marius", expressivite="normal", voix_voxtral="voice_592", cle_voxtral="",
+                 voix_kyutai_urgente="", jeton_hf=""):
         self.moteur = moteur
+        self.voix_kyutai_urgente = voix_kyutai_urgente
+        self.jeton_hf = jeton_hf
         self.voix_voxtral = voix_voxtral
         self.cle_voxtral = cle_voxtral
         self.echecs_voxtral = 0
@@ -397,7 +457,7 @@ class Voix:
         if "kyutai" in self.moteurs() and kyutai_presente():
             # Le modèle met quelques secondes à se charger : on le prépare tout de suite, en arrière-plan,
             # pour que la première radio parte sans attendre.
-            threading.Thread(target=prechauffer_kyutai, args=(self.voix_kyutai,), daemon=True).start()
+            threading.Thread(target=prechauffer_kyutai, args=(self.voix_kyutai, self.jeton_hf), daemon=True).start()
         self.canal = None
         self._bruits = {}
 
@@ -415,8 +475,10 @@ class Voix:
         cle = v.get("cle_voxtral", "")
         if not cle and hasattr(v, "parser"):  # section de config.ini : la clé Mistral est rangée avec les IA
             cle = v.parser.get("cerveau", "cle_mistral", fallback="")
+        voix_urgente = v.get("voix_kyutai_urgente", "")
         if agent == "strategie":
             voix_voxtral = v.get("voix_voxtral_strategie", "") or "voice_592"
+            voix_urgente = ""
             voix_kyutai = v.get("voix_kyutai_strategie", "") or "estelle"
             voix_edge = v.get("voix_strategie", "") or "fr-FR-VivienneMultilingualNeural"
             voix_piper = v.get("voix_piper_strategie", "") or "fr_FR-tom-medium"
@@ -424,7 +486,8 @@ class Voix:
             effet = v.get("effet_strategie", "") or str(effet_strategie_auto(effet))
         return cls(v.get("moteur", "auto"), voix_edge, v.get("vitesse", "+20%"), v.get("sortie", ""), voix_piper,
                    voix_super, effet, v.get("son_radio", "f1"), v.get("volume", "100"), voix_kyutai,
-                   v.get("expressivite", "normal"), voix_voxtral, cle.strip())
+                   v.get("expressivite", "normal"), voix_voxtral, cle.strip(), voix_urgente,
+                   v.get("jeton_hf", "").strip())
 
     def moteurs(self):
         """Ordre des voix à essayer, de la meilleure à la plus sûre."""
@@ -460,7 +523,8 @@ class Voix:
                 elif moteur == "kyutai":
                     if not kyutai_presente():
                         continue
-                    son = synthese_kyutai(texte, self.voix_kyutai, self.expressivite)
+                    son = synthese_kyutai(texte, self.voix_kyutai, self.expressivite,
+                                          getattr(self, "voix_kyutai_urgente", ""), getattr(self, "jeton_hf", ""))
                 elif moteur == "supertonic":
                     if not supertonic_present():
                         continue
