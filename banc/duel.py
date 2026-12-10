@@ -25,7 +25,10 @@ d'un pilote, deux versions d'une IA radio ont répondu. Les réponses sont lues 
 Dis laquelle le pilote préférerait entendre : d'abord la JUSTESSE (chiffres conformes à la situation, rien
 d'inventé, bonne décision), puis la PERTINENCE (répond exactement à la question, rien d'inutile), puis la FORME
 (courte, humaine, facile à comprendre à 300 km/h). Pour une question précise, une réponse directe et précise
-bat une réponse qui part sur autre chose. « 0 » seulement si elles se valent vraiment.
+bat une réponse qui part sur autre chose. RÈGLE DU PILOTE : si la donnée demandée n'est pas dans la situation,
+« Je n'ai pas ça. » seul est la bonne réponse ; une réponse partielle, approchée ou qui donne « le plus proche »
+perd. Pour une demande générale ou un encouragement, une courte synthèse (le plus important d'abord) est attendue.
+« 0 » seulement si elles se valent vraiment.
 
 Réponds UNIQUEMENT par un tableau JSON : [{"id": "...", "meilleure": 1 | 2 | 0, "raison": "une phrase courte"}]"""
 
