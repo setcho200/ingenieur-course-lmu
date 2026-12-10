@@ -1018,8 +1018,10 @@ class Application(ctk.CTk):
         z = self.reglage(s, "Kyutai : la plus réaliste", "Sans Internet, sur ton PC (≈ 500 Mo une fois). Intonation "
                                                          "humaine. Estelle est la voix française native.")
         from ingenieur.voix import fichier_ma_voix
-        catalogue_kyutai = {"Ma voix (enregistrée)": str(fichier_ma_voix("calme")), **VOIX_KYUTAI}
-        self.choix_kyutai = self.menu_reglage(z, catalogue_kyutai, "voix", "voix_kyutai", "marius", largeur=200)
+        from ingenieur.voix import voix_livrees
+        catalogue_kyutai = {"Par défaut (voix de l'appli)": "", "Ma voix (enregistrée)": str(fichier_ma_voix("calme")),
+                            **voix_livrees(), **VOIX_KYUTAI}
+        self.choix_kyutai = self.menu_reglage(z, catalogue_kyutai, "voix", "voix_kyutai", "", largeur=200)
         self.bouton_kyutai = ctk.CTkButton(z, text="Télécharger Kyutai", command=self.telecharger_kyutai, height=30,
                                            width=60, **SECONDAIRE)
         self.bouton_kyutai.pack(side="left")
@@ -1030,7 +1032,10 @@ class Application(ctk.CTk):
         self.bouton_ma_voix.pack(side="left", padx=(0, 6))
         self.bouton_ma_voix_urgente = ctk.CTkButton(z, text="Enregistrer (urgent)", height=30, width=60, **SECONDAIRE,
                                                     command=lambda: self.enregistrer_ma_voix("urgent"))
-        self.bouton_ma_voix_urgente.pack(side="left")
+        self.bouton_ma_voix_urgente.pack(side="left", padx=(0, 6))
+        self.bouton_exporter = ctk.CTkButton(z, text="Exporter pour l'appli", height=30, width=60, **SECONDAIRE,
+                                             command=self.exporter_ma_voix)
+        self.bouton_exporter.pack(side="left")
         z = self.reglage(s, "Jeton Hugging Face", "Gratuit, une seule fois : crée un compte, accepte les conditions de "
                                                   "Kyutai, puis crée un jeton « Read » et colle-le ici.")
         self.champ_jeton_hf = ctk.CTkEntry(z, width=200, show="•", placeholder_text="hf_...")
@@ -1108,7 +1113,8 @@ class Application(ctk.CTk):
         ctk.CTkButton(z, text="Écouter le stratège", command=lambda: self.tester_voix("strategie"), height=30,
                       width=60, **SECONDAIRE).pack(side="left")
         z = self.reglage(s, "Voix Kyutai du stratège", "La plus réaliste (si Kyutai est téléchargée).")
-        self.menu_reglage(z, VOIX_KYUTAI, "voix", "voix_kyutai_strategie", "estelle", largeur=200)
+        self.menu_reglage(z, {"Par défaut (voix de l'appli)": "", **voix_livrees(), **VOIX_KYUTAI}, "voix",
+                          "voix_kyutai_strategie", "", largeur=200)
         z = self.reglage(s, "Hors ligne", "Voix du stratège quand Internet lâche (Supertonic, puis Piper).")
         self.menu_reglage(z, VOIX_SUPERTONIC, "voix", "voix_super_strategie", "F1", largeur=110)
         self.menu_reglage(z, VOIX_PIPER, "voix", "voix_piper_strategie", "fr_FR-tom-medium", largeur=130)
@@ -1301,6 +1307,35 @@ class Application(ctk.CTk):
             self.carte_voix.afficher("vert", f"Voix « {humeur} » enregistrée. Choisis Kyutai et clique sur « Tester ».{manque}")
 
         self.tache("ma_voix", lambda: enregistrer_ma_voix(humeur, DUREE_ENREGISTREMENT_S, appareil, compte), fin)
+
+    def exporter_ma_voix(self):
+        """Transforme tes enregistrements en voix livrables avec l'appli (sans jeton pour les autres)."""
+        from ingenieur.voix import dossier_kyutai, exporter_voix_kyutai, fichier_ma_voix
+        jeton = self.cfg.get("voix", "jeton_hf", fallback="").strip()
+        humeurs = [h for h in ("calme", "urgent") if fichier_ma_voix(h).exists()]
+        if not humeurs:
+            self.carte_voix.afficher("orange", "Enregistre d'abord ta voix (calme, et urgent si tu veux).")
+            return
+        if not jeton:
+            self.carte_voix.afficher("orange", "Colle d'abord ton jeton Hugging Face (boutons « Conditions » puis « Jeton »).")
+            return
+        dossier = dossier_kyutai() / "a_livrer"
+        self.bouton_exporter.configure(state="disabled")
+        self.carte_voix.afficher("gris", "Export de ta voix... (quelques secondes, plus le 1er téléchargement du modèle)")
+
+        def exporter():
+            return [exporter_voix_kyutai(fichier_ma_voix(h), dossier / f"ingenieur_{h}.safetensors", jeton) for h in humeurs]
+
+        def fin(r):
+            self.bouton_exporter.configure(state="normal")
+            if isinstance(r, Exception):
+                self.carte_voix.afficher("rouge", f"Export raté : {r}")
+                return
+            self.carte_voix.afficher("vert", f"{len(r)} voix exportée(s) dans {dossier}. Envoie ces fichiers pour les "
+                                             "intégrer à l'appli (avec l'accord de la personne enregistrée).")
+            webbrowser.open(str(dossier))
+
+        self.tache("exporter_voix", exporter, fin)
 
     def telecharger_kyutai(self):
         from ingenieur.voix import telecharger_kyutai

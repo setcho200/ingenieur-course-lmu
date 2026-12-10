@@ -1,0 +1,10 @@
+Voix livrées avec l'application (voix Kyutai déjà clonées, format .safetensors, 6 à 8 Mo chacune).
+Tout le monde peut les utiliser sans compte Hugging Face ni enregistrement.
+
+Noms attendus :
+  ingenieur_calme.safetensors   ingenieur_urgent.safetensors
+  strategie_calme.safetensors   strategie_urgent.safetensors
+
+Pour en fabriquer : Réglages > Ma propre voix > Enregistrer (calme / urgent), puis « Exporter pour l'appli ».
+Uniquement avec l'accord écrit de la personne enregistrée (règles d'utilisation de Kyutai).
+Modèle Kyutai Pocket TTS : licence CC BY 4.0, (c) Kyutai.

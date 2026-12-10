@@ -12,9 +12,8 @@
   naturelle des voix hors ligne (10 voix, 5 hommes et 5 femmes).
 - "piper" : voix Piper, sur ton PC, hors ligne (environ 60 Mo à télécharger une fois). Correcte.
 - "windows" : voix intégrée à Windows (SAPI), hors ligne, plus robotique. Toujours là.
-- "auto" (conseillé) : Voxtral si une clé Mistral est enregistrée, sinon Kyutai si elle est téléchargée,
-  sinon Supertonic, Piper, et Windows en tout dernier secours. Microsoft (edge) n'est plus utilisée
-  qu'en la choisissant exprès.
+- "auto" (conseillé) : Kyutai (ta propre voix, ou la voix livrée avec l'appli), sinon Supertonic, Piper, et
+  Windows en tout dernier secours. Voxtral et Microsoft (edge) ne servent que si on les choisit exprès.
 
 Toutes les voix passent ensuite par l'effet « radio d'équipe » réglable (ingenieur/radio_fx.py).
 
@@ -289,6 +288,39 @@ PAGE_JETON_HF = "https://huggingface.co/settings/tokens"
 DUREE_ENREGISTREMENT_S = 15
 
 
+def dossier_voix_livrees():
+    """Voix déjà clonées et livrées avec l'appli (fichiers .safetensors, aucun jeton nécessaire)."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    return base / "voix_livrees"
+
+
+def voix_livree(agent, humeur="calme"):
+    """Chemin de la voix livrée pour cet agent (« ingenieur » ou « strategie ») et cette humeur, ou ""."""
+    f = dossier_voix_livrees() / f"{agent}_{humeur}.safetensors"
+    return str(f) if f.exists() else ""
+
+
+def voix_livrees():
+    """{libellé: chemin} des voix livrées avec l'appli, pour les menus."""
+    noms = {"ingenieur": "ingénieur", "strategie": "stratège"}
+    voix = {}
+    for f in sorted(dossier_voix_livrees().glob("*.safetensors")):
+        agent, _, humeur = f.stem.partition("_")
+        voix[f"Voix de l'appli : {noms.get(agent, agent)} ({humeur or 'calme'})"] = str(f)
+    return voix
+
+
+def exporter_voix_kyutai(source, destination, jeton=""):
+    """Clone la voix d'un enregistrement et l'enregistre en empreinte .safetensors (≈ 6 à 8 Mo), que tout
+    le monde peut utiliser ensuite sans jeton Hugging Face. Renvoie le chemin."""
+    from pocket_tts import export_model_state
+    with _verrou_kyutai:
+        etat = etat_voix_kyutai(str(source), jeton)
+        Path(destination).parent.mkdir(parents=True, exist_ok=True)
+        export_model_state(etat, str(destination))
+    return Path(destination)
+
+
 def est_enregistrement(voix):
     """Vrai si la voix Kyutai est un fichier audio (ma voix) plutôt qu'un nom du catalogue."""
     return bool(voix) and str(voix).lower().endswith((".wav", ".mp3", ".flac"))
@@ -470,16 +502,16 @@ class Voix:
         voix_piper = v.get("voix_piper", "fr_FR-siwis-medium")
         voix_super = v.get("voix_super", "M1")
         effet = v.get("effet_radio", "0")
-        voix_kyutai = v.get("voix_kyutai", "marius") or "marius"
+        voix_kyutai = v.get("voix_kyutai", "") or voix_livree("ingenieur", "calme") or "marius"
         voix_voxtral = v.get("voix_voxtral", "") or "voice_3141"
         cle = v.get("cle_voxtral", "")
         if not cle and hasattr(v, "parser"):  # section de config.ini : la clé Mistral est rangée avec les IA
             cle = v.parser.get("cerveau", "cle_mistral", fallback="")
-        voix_urgente = v.get("voix_kyutai_urgente", "")
+        voix_urgente = v.get("voix_kyutai_urgente", "") or voix_livree("ingenieur", "urgent")
         if agent == "strategie":
             voix_voxtral = v.get("voix_voxtral_strategie", "") or "voice_592"
-            voix_urgente = ""
-            voix_kyutai = v.get("voix_kyutai_strategie", "") or "estelle"
+            voix_urgente = voix_livree("strategie", "urgent")
+            voix_kyutai = v.get("voix_kyutai_strategie", "") or voix_livree("strategie", "calme") or "estelle"
             voix_edge = v.get("voix_strategie", "") or "fr-FR-VivienneMultilingualNeural"
             voix_piper = v.get("voix_piper_strategie", "") or "fr_FR-tom-medium"
             voix_super = v.get("voix_super_strategie", "") or "F1"
@@ -498,8 +530,10 @@ class Voix:
             return [self.moteur] + [m for m in hors_ligne if m != self.moteur]
         if self.moteur == "edge":  # Microsoft seulement si on la choisit exprès
             return ["edge"] + hors_ligne
-        voxtral = (getattr(self, "cle_voxtral", "") and time.monotonic() >= getattr(self, "voxtral_en_pause_jusqua", 0))
-        return (["voxtral"] if voxtral or self.moteur == "voxtral" else []) + hors_ligne
+        if self.moteur == "voxtral":  # en ligne, seulement si on la choisit exprès
+            en_pause = time.monotonic() < getattr(self, "voxtral_en_pause_jusqua", 0)
+            return ([] if en_pause else ["voxtral"]) + hors_ligne
+        return hors_ligne
 
     # ------------------------------------------------------------------ fabrication du son
     def synthetiser(self, texte):

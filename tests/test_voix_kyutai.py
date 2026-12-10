@@ -36,10 +36,14 @@ def wav_base64(secondes=0.2, sr=24000):
 
 
 class TestOrdreDesVoix(unittest.TestCase):
-    def test_auto_voxtral_avec_cle_et_plus_de_microsoft(self):
+    def test_auto_kyutai_d_abord_sans_microsoft_ni_voxtral(self):
         ordre = voix_sans_son("auto", cle="abc").moteurs()
-        self.assertEqual(ordre[:2], ["voxtral", "kyutai"])
+        self.assertEqual(ordre[0], "kyutai")
         self.assertNotIn("edge", ordre)
+        self.assertNotIn("voxtral", ordre)
+
+    def test_voxtral_seulement_si_choisie(self):
+        self.assertEqual(voix_sans_son("voxtral", cle="abc").moteurs()[:2], ["voxtral", "kyutai"])
 
     def test_auto_sans_cle(self):
         self.assertEqual(voix_sans_son("auto").moteurs(), ["kyutai", "supertonic", "piper", "windows"])
@@ -51,7 +55,7 @@ class TestOrdreDesVoix(unittest.TestCase):
         self.assertEqual(voix_sans_son("edge").moteurs()[0], "edge")
 
     def test_voxtral_en_pause_apres_echecs(self):
-        v = voix_sans_son("auto", cle="abc")
+        v = voix_sans_son("voxtral", cle="abc")
         v.voxtral_en_pause_jusqua = 10 ** 12
         self.assertNotIn("voxtral", v.moteurs())
 
@@ -112,13 +116,32 @@ class TestMaVoix(unittest.TestCase):
         self.assertEqual(vu, ["urgent.wav", "calme.wav"])
 
 
+class TestVoixLivrees(unittest.TestCase):
+    def test_voix_livree_par_defaut(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "ingenieur_calme.safetensors").write_bytes(b"x")
+            with mock.patch.object(V, "dossier_voix_livrees", return_value=Path(d)), \
+                    mock.patch.object(V.Voix, "__init__", return_value=None) as init:
+                self.assertTrue(V.voix_livree("ingenieur").endswith("ingenieur_calme.safetensors"))
+                self.assertEqual(V.voix_livree("strategie"), "")
+                self.assertEqual(len(V.voix_livrees()), 1)
+                V.Voix.depuis_config({"voix_kyutai": ""}, "ingenieur")
+                self.assertTrue(init.call_args.args[9].endswith("ingenieur_calme.safetensors"))
+                V.Voix.depuis_config({"voix_kyutai_strategie": ""}, "strategie")
+                self.assertEqual(init.call_args.args[9], "estelle")
+
+    def test_dossier_livre_dans_le_depot(self):
+        self.assertTrue((V.dossier_voix_livrees() / "LISEZMOI.txt").exists())
+
+
 class TestReglages(unittest.TestCase):
     def test_voix_des_deux_agents(self):
         reglages = {"moteur": "auto", "voix_kyutai": "jean", "voix_kyutai_strategie": "", "expressivite": "vivant",
                     "voix_voxtral": "voice_589", "voix_voxtral_strategie": "", "cle_voxtral": "abc"}
         with mock.patch.object(V.Voix, "__init__", return_value=None) as init:
             V.Voix.depuis_config(reglages, "ingenieur")
-            self.assertEqual(init.call_args.args[-6:], ("jean", "vivant", "voice_589", "abc", "", ""))
+            self.assertEqual(init.call_args.args[-6:-2], ("jean", "vivant", "voice_589", "abc"))
             V.Voix.depuis_config(reglages, "strategie")
             self.assertEqual(init.call_args.args[-6:-2], ("estelle", "vivant", "voice_592", "abc"))
 
