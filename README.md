@@ -245,6 +245,7 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 | `texte.py` / `lancer_texte.bat` | discuter au clavier, sans micro ni voix |
 | `telemetrie_lmu.py` / `lmu_*.bat` | afficher la télémétrie, imiter le jeu, serveur local |
 | `tests/` | tests unitaires |
+| `banc/` / `banc.bat` | banc d'essai de l'IA : fausses courses, notation, amélioration des consignes (voir [banc/LISEZMOI.md](banc/LISEZMOI.md)) |
 | `.github/workflows/exe-windows.yml` | fabrique, teste et publie l'installeur sur un PC Windows de GitHub |
 
 ### Publier une version
