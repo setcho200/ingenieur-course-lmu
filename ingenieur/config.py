@@ -14,21 +14,12 @@ DEFAUTS = {
     "volant": {"manette": "", "bouton": "-1", "appareil": "", "marque": ""},
     "micro": {"appareil": ""},
     "ecoute": {"modele": "small", "materiel": "cpu"},
-    # moteur : auto (Kyutai, puis Supertonic, Piper hors ligne, sinon Windows ; voix_kyutai vide = voix livrée avec
-    # l'appli, sinon Marius), voxtral (en ligne, au choix seulement),
-    # voxtral, kyutai, supertonic, piper, windows (edge = ancienne voix Microsoft, seulement si choisie exprès). expressivite (voix Kyutai) : calme, normal ou vivant
-    "voix": {"moteur": "auto", "voix_edge": "fr-FR-RemyMultilingualNeural", "voix_piper": "fr_FR-siwis-medium",
-             "voix_super": "M1", "effet_radio": "35", "son_radio": "f1", "volume": "100",
-             "vitesse": "+20%", "vitesse_choisie": "non", "sortie": "",
-             # voix du stratège (vide = Vivienne / Femme 1 / Tom) ; effet_strategie vide = 60 % de l'effet de l'ingénieur
-             "voix_strategie": "", "voix_super_strategie": "", "voix_piper_strategie": "", "effet_strategie": "",
-             # voix Kyutai (la plus réaliste, hors ligne) : voix_kyutai_strategie vide = Estelle
-             "voix_kyutai": "", "voix_kyutai_strategie": "", "expressivite": "normal",
-             # voix Voxtral (Mistral, en ligne ; clé = [cerveau] cle_mistral) : Camille pour l'ingénieur, Marie pour le stratège
-             "voix_voxtral": "voice_3141", "voix_voxtral_strategie": "voice_592",
-             # « ma voix » (Kyutai, clonée d'un enregistrement) : voix_kyutai = chemin du wav calme,
-             # voix_kyutai_urgente = wav au ton urgent (drapeaux, box...) ; jeton_hf = jeton Hugging Face (gratuit)
-             "voix_kyutai_urgente": "", "jeton_hf": ""},
+    # choix_ingenieur / choix_strategie : la voix de chaque agent, choisie dans le menu unique des réglages
+    # ("" = par défaut, "appli:<nom>" = voix préparée avec l'atelier, "kyutai:<nom>", "en_ligne:<voix>", "windows").
+    # effet_strategie vide = 60 % de l'effet de l'ingénieur ; expressivite (Kyutai) : calme, normal ou vivant.
+    "voix": {"choix_ingenieur": "", "choix_strategie": "", "effet_radio": "35", "son_radio": "f1", "volume": "100",
+             "vitesse": "+20%", "vitesse_choisie": "non", "sortie": "", "effet_strategie": "",
+             "expressivite": "normal"},
     # Agents IA : deux (ingénieur + stratège, chacun sa voix) ou ingenieur_seul
     "agents": {"mode": "deux"},
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)
@@ -78,9 +69,35 @@ def charger():
         # V0.6.1 : voix plus rapide par défaut (+20 %), sauf si le pilote a choisi lui-même sa vitesse.
         if lu.get("voix", "vitesse", fallback="") == "+10%" and lu.get("voix", "vitesse_choisie", fallback="non") != "oui":
             config.set("voix", "vitesse", "+20%")
-        if lu.get("voix", "moteur", fallback="") == "edge":
-            config.set("voix", "moteur", "auto")
+        migrer_voix(lu, config)
     return config
+
+
+VOIX_CATALOGUE_KYUTAI = {"marius", "jean", "paul", "charles", "javert", "michael", "estelle", "fantine", "alba"}
+
+
+def migrer_voix(lu, config):
+    """V0.9.1 : un seul choix de voix par agent. On reprend ce qui avait été choisi avec l'ancien écran."""
+    if not lu.has_section("voix"):
+        return
+    for agent, ancienne in (("ingenieur", "voix_kyutai"), ("strategie", "voix_kyutai_strategie")):
+        cle = f"choix_{agent}"
+        if lu.has_option("voix", cle):
+            continue
+        valeur = lu.get("voix", ancienne, fallback="").strip()
+        if lu.get("voix", "moteur", fallback="") == "windows":
+            code = "windows"
+        elif valeur.endswith(".safetensors"):
+            code = "appli:" + Path(valeur.replace("\\", "/")).stem
+        elif valeur in VOIX_CATALOGUE_KYUTAI:
+            code = "kyutai:" + valeur
+        else:
+            code = ""  # ancienne « ma voix » enregistrée dans l'appli, Voxtral, Supertonic, Piper : voix par défaut
+        config.set("voix", cle, code)
+    for vieille in ("moteur", "voix_edge", "voix_piper", "voix_super", "voix_strategie", "voix_super_strategie",
+                    "voix_piper_strategie", "voix_kyutai", "voix_kyutai_strategie", "voix_voxtral",
+                    "voix_voxtral_strategie", "voix_kyutai_urgente", "jeton_hf"):
+        config.remove_option("voix", vieille)
 
 
 def enregistrer(config):

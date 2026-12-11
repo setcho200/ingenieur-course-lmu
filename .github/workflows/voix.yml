@@ -1,0 +1,41 @@
+# Atelier des voix : à chaque enregistrement déposé dans voix_sources/ (sur main), fabrique la voix Kyutai
+# correspondante et l'ajoute dans voix_livrees/ (elle sera dans les menus de l'appli à la prochaine version).
+# Une seule fois avant : secret HF_TOKEN (Settings > Secrets and variables > Actions), jeton « Read » d'un compte
+# Hugging Face qui a accepté les conditions de https://huggingface.co/kyutai/pocket-tts
+name: Préparer les voix
+
+on:
+  push:
+    branches: [main]
+    paths: ["voix_sources/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  voix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Installer Kyutai
+        run: pip install --extra-index-url https://download.pytorch.org/whl/cpu pocket-tts
+
+      - name: Fabriquer les voix
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python outils/preparer_voix.py voix_sources voix_livrees
+
+      - name: Ranger les voix dans le dépôt
+        run: |
+          git add voix_livrees
+          if git diff --cached --quiet; then echo "Aucune nouvelle voix."; exit 0; fi
+          git config user.name "Atelier des voix"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git commit -m "Nouvelles voix préparées par l'atelier"
+          git push

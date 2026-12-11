@@ -49,7 +49,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --windowed --name IngenieurCourseIA
           --collect-all customtkinter --collect-all faster_whisper --collect-all ctranslate2
-          --collect-binaries onnxruntime --collect-all piper_tts --collect-all supertonic --collect-all pocket_tts --collect-all soundfile --hidden-import pygame._sdl2.audio
+          --collect-binaries onnxruntime --collect-all pocket_tts --collect-all soundfile --hidden-import pygame._sdl2.audio
           --collect-submodules telemetrie --collect-submodules ingenieur --add-data "voix_livrees;voix_livrees"
           app.py
 

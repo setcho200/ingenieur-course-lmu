@@ -1,4 +1,4 @@
-"""Fabrique des exemples à écouter (wav) : chaque voix gratuite, avec et sans effet radio.
+"""Fabrique des exemples à écouter (wav) : chaque voix du menu, avec et sans effet radio.
 
 Lancé par GitHub Actions ; les fichiers sont dans l'artifact « Exemples-voix ».
 Usage : python outils/exemples_voix.py dossier_de_sortie
@@ -51,19 +51,22 @@ def main(sortie):
     sortie.mkdir(parents=True, exist_ok=True)
     import pygame
     pygame.mixer.init(SR, -16, 2)
-    voix = V.Voix.__new__(V.Voix)
-    voix.vitesse, voix.frequence = "+10%", SR
     sources = {}
-    for nom, code in V.VOIX_FR.items():
+    for nom, code in V.VOIX_EN_LIGNE.items():
         try:
-            mp3 = asyncio.run(V.synthese_edge(PHRASE, code, "+10%"))
+            mp3 = asyncio.run(V.synthese_edge(PHRASE, code, "+20%"))
             x = pygame.sndarray.array(pygame.mixer.Sound(file=mp3)).astype(np.float32).mean(axis=1) / 32768
-            sources[f"microsoft_{code.split('-')[2].replace('Neural', '')}"] = x
+            sources[f"en_ligne_{code.split('-')[2].replace('MultilingualNeural', '')}"] = x
         except Exception as err:
             print("échec", code, err)
-    # Kyutai : la plus réaliste. Chaque timbre, et Marius / Estelle aux trois niveaux d'émotion.
+    # Kyutai : voix de l'appli (atelier), puis chaque timbre du catalogue, et Marius / Estelle en calme / vivant.
     try:
         V.telecharger_kyutai(("marius", "estelle"))
+        for nom in V.voix_livrees().values():
+            try:
+                sources[f"appli_{nom}"] = vers_44k(*V.synthese_kyutai(PHRASE, V.fichier_voix_livree(nom), "normal"))
+            except Exception as err:
+                print("échec voix de l'appli", nom, err)
         for nom, code in V.VOIX_KYUTAI.items():
             try:
                 sources[f"kyutai_{code}"] = vers_44k(*V.synthese_kyutai(PHRASE, code, "normal"))
@@ -74,14 +77,10 @@ def main(sortie):
                 sources[f"kyutai_{code}_{niveau}"] = vers_44k(*V.synthese_kyutai(PHRASE_EMOTION, code, niveau))
     except Exception as err:
         print("échec kyutai", err)
-    if V.supertonic_present():
-        for code in V.VOIX_SUPERTONIC.values():
-            voix.voix_super = code
-            sources[f"supertonic_{code}"] = vers_44k(*voix._supertonic(PHRASE))
-    for nom in V.VOIX_PIPER.values():
-        if V.piper_presente(nom):
-            voix.voix_piper = nom
-            sources[f"piper_{nom.split('-')[1]}"] = vers_44k(*V.lire_wav(voix._piper(PHRASE)))
+    try:
+        sources["windows"] = vers_44k(*V.lire_wav(V.synthese_windows(PHRASE)))
+    except Exception as err:
+        print("échec windows", err)
     for nom, x in sources.items():
         ecrire(sortie / f"{nom}_propre.wav", x / (np.max(np.abs(x)) or 1) * 0.9)
         ecrire(sortie / f"{nom}_radio35.wav", avec_radio(x, 35))
