@@ -99,20 +99,9 @@ ANNONCES = {
     "Annonces : critiques seulement": "critiques",
     "Annonces : aucune": "aucune",
 }
-MOTEURS_VOIX = {
-    "Auto (conseillé)": "auto",
-    "Voxtral (en ligne, la plus humaine)": "voxtral",
-    "Kyutai (hors ligne, très naturelle)": "kyutai",
-    "Supertonic (hors ligne)": "supertonic",
-    "Piper (hors ligne)": "piper",
-    "Windows (secours)": "windows",
-}
 SONS_RADIO = {"Radio F1": "f1", "Bip": "bip"}
-EXPRESSIVITES = {"Calme": "calme", "Normale (conseillé)": "normal", "Vivante (plus d'émotion)": "vivant"}
-VOIX_VOXTRAL_AUTRE = "Autre voix (identifiant)..."
 AGENTS = {"Ingénieur + stratège (conseillé)": "deux", "Ingénieur seul": "ingenieur_seul"}
 NIVEAUX_VEILLE = {"Arrêt": "arret", "Éco": "eco", "Normale": "normal", "Intense": "intense"}
-VITESSES = ["-10%", "+0%", "+10%", "+20%", "+30%"]
 PAR_DEFAUT = "Par défaut de Windows"
 APPAREIL_AUTO = "Détection automatique (n'importe quel appareil)"
 URL_CLES = "https://platform.claude.com/settings/keys"
@@ -931,36 +920,7 @@ class Application(ctk.CTk):
         m.pack(side="left", padx=(0, 6))
         return m
 
-    def menu_voxtral(self, zone, cle, defaut):
-        """Menu des voix Voxtral, + « Autre voix » pour coller l'identifiant d'une voix (préréglée ou clonée)."""
-        from ingenieur.voix import VOIX_VOXTRAL
-        choix = dict(VOIX_VOXTRAL)
-        actuel = self.cfg.get("voix", cle, fallback="") or defaut
-        if actuel not in choix.values():
-            choix[f"Voix {actuel}"] = actuel
-
-        def changer(libelle):
-            if libelle == VOIX_VOXTRAL_AUTRE:
-                ident = ctk.CTkInputDialog(text="Identifiant de la voix Voxtral (ex : voice_592) :",
-                                           title="Autre voix").get_input()
-                if not ident or not ident.strip():
-                    m.set(inverse(choix, self.cfg.get("voix", cle, fallback="") or defaut, list(choix)[0]))
-                    return
-                choix[f"Voix {ident.strip()}"] = ident.strip()
-                m.configure(values=list(choix) + [VOIX_VOXTRAL_AUTRE])
-                m.set(f"Voix {ident.strip()}")
-                self.modifier("voix", cle, ident.strip())
-            else:
-                self.modifier("voix", cle, choix[libelle])
-
-        m = ctk.CTkOptionMenu(zone, values=list(choix) + [VOIX_VOXTRAL_AUTRE], command=changer, width=240,
-                              height=30, dynamic_resizing=False)
-        m.set(inverse(choix, actuel, list(choix)[0]))
-        m.pack(side="left", padx=(0, 6))
-        return m
-
     def creer_reglages(self, page):
-        from ingenieur.voix import VOIX_KYUTAI, VOIX_PIPER, VOIX_SUPERTONIC, VOIX_VOXTRAL, effet_strategie_auto
         v = self.cfg["voix"]
 
         # ---------------------------------------------------------- ingénieur
@@ -1008,85 +968,24 @@ class Application(ctk.CTk):
             self.texte_veille.pack(side="left", padx=(6, 0))
             maj_veille()
 
-        # ---------------------------------------------------------- voix
-        s = self.section(page, "Voix de l'ingénieur", "La plus humaine : Voxtral (Mistral, en ligne), avec de vraies "
-                                                      "émotions. Sans Internet : Kyutai, très naturelle.")
-        z = self.reglage(s, "Voix utilisée", "Auto : Voxtral si ta clé Mistral est enregistrée, sinon Kyutai, puis "
-                                             "Supertonic, Piper, et Windows (robotique) en tout dernier secours.")
-        self.choix_moteur = self.menu_reglage(z, MOTEURS_VOIX, "voix", "moteur", "auto", largeur=220,
-                                              apres=self.verifier_voix)
-        z = self.reglage(s, "Kyutai : la plus réaliste", "Sans Internet, sur ton PC (≈ 500 Mo une fois). Intonation "
-                                                         "humaine. Estelle est la voix française native.")
-        from ingenieur.voix import fichier_ma_voix
-        from ingenieur.voix import voix_livrees
-        catalogue_kyutai = {"Par défaut (voix de l'appli)": "", "Ma voix (enregistrée)": str(fichier_ma_voix("calme")),
-                            **voix_livrees(), **VOIX_KYUTAI}
-        self.choix_kyutai = self.menu_reglage(z, catalogue_kyutai, "voix", "voix_kyutai", "", largeur=200)
-        self.bouton_kyutai = ctk.CTkButton(z, text="Télécharger Kyutai", command=self.telecharger_kyutai, height=30,
-                                           width=60, **SECONDAIRE)
-        self.bouton_kyutai.pack(side="left")
-        z = self.reglage(s, "Ma propre voix (Kyutai)", f"Enregistre {15} s de ta voix (ou d'un pote d'accord) : "
-                                                        "lis un texte d'ingénieur, d'abord calmement, puis d'un ton urgent.")
-        self.bouton_ma_voix = ctk.CTkButton(z, text="Enregistrer (calme)", height=30, width=60,
-                                            command=lambda: self.enregistrer_ma_voix("calme"))
-        self.bouton_ma_voix.pack(side="left", padx=(0, 6))
-        self.bouton_ma_voix_urgente = ctk.CTkButton(z, text="Enregistrer (urgent)", height=30, width=60, **SECONDAIRE,
-                                                    command=lambda: self.enregistrer_ma_voix("urgent"))
-        self.bouton_ma_voix_urgente.pack(side="left", padx=(0, 6))
-        self.bouton_exporter = ctk.CTkButton(z, text="Exporter pour l'appli", height=30, width=60, **SECONDAIRE,
-                                             command=self.exporter_ma_voix)
-        self.bouton_exporter.pack(side="left")
-        z = self.reglage(s, "Jeton Hugging Face", "Gratuit, une seule fois : crée un compte, accepte les conditions de "
-                                                  "Kyutai, puis crée un jeton « Read » et colle-le ici.")
-        self.champ_jeton_hf = ctk.CTkEntry(z, width=200, show="•", placeholder_text="hf_...")
-        self.champ_jeton_hf.insert(0, self.cfg.get("voix", "jeton_hf", fallback=""))
-        self.champ_jeton_hf.pack(side="left", padx=(0, 6))
-        for evenement in ("<FocusOut>", "<Return>"):
-            self.champ_jeton_hf.bind(evenement, lambda e: self.modifier("voix", "jeton_hf", self.champ_jeton_hf.get().strip()))
-        from ingenieur.voix import PAGE_CONDITIONS_KYUTAI, PAGE_JETON_HF
-        ctk.CTkButton(z, text="1. Conditions", height=30, width=60, **SECONDAIRE,
-                      command=lambda: webbrowser.open(PAGE_CONDITIONS_KYUTAI)).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(z, text="2. Jeton", height=30, width=60, **SECONDAIRE,
-                      command=lambda: webbrowser.open(PAGE_JETON_HF)).pack(side="left")
-        z = self.reglage(s, "Émotion de la voix", "Voxtral : urgent sur un drapeau, enthousiaste sur un bon tour... "
-                                                  "Vivante = le plus d'émotion. Calme = toujours posée.")
-        self.menu_reglage(z, EXPRESSIVITES, "voix", "expressivite", "normal", largeur=220)
-        z = self.reglage(s, "Voxtral : la plus humaine", "Voix Mistral en ligne, gratuite avec la formule Free "
-                                                         "(quota limité). Il faut une clé Mistral.")
-        self.choix_voxtral = self.menu_voxtral(z, "voix_voxtral", "voice_3141")
-        z = self.reglage(s, "Clé Mistral", "Gratuite sur console.mistral.ai (formule Free, sans carte bancaire). "
-                                           "La même que pour l'IA Mistral.")
-        self.champ_cle_voxtral = ctk.CTkEntry(z, width=260, show="•", placeholder_text="colle ta clé ici")
-        self.champ_cle_voxtral.insert(0, self.cfg.get("cerveau", "cle_mistral", fallback=""))
-        self.champ_cle_voxtral.pack(side="left", padx=(0, 6))
-        for evenement in ("<FocusOut>", "<Return>"):
-            self.champ_cle_voxtral.bind(evenement, lambda e: (self.modifier(
-                "cerveau", "cle_mistral", self.champ_cle_voxtral.get().strip()), self.verifier_voix()))
-        ctk.CTkButton(z, text="Créer ma clé", height=30, width=60, **SECONDAIRE,
-                      command=lambda: webbrowser.open("https://console.mistral.ai/api-keys")).pack(side="left")
-        z = self.reglage(s, "Hors ligne : Supertonic", "Sans Internet. 400 Mo, la plus naturelle des voix hors ligne.")
-        self.choix_super = self.menu_reglage(z, VOIX_SUPERTONIC, "voix", "voix_super", "M1", largeur=110)
-        self.bouton_super = ctk.CTkButton(z, text="Télécharger Supertonic", command=self.telecharger_super, height=30,
-                                          width=60, **SECONDAIRE)
-        self.bouton_super.pack(side="left")
-        z = self.reglage(s, "Hors ligne : Piper", "60 Mo, plus légère mais moins naturelle.")
-        self.choix_piper = self.menu_reglage(z, VOIX_PIPER, "voix", "voix_piper", "fr_FR-siwis-medium", largeur=130,
-                                             apres=self.verifier_voix)
-        self.bouton_piper = ctk.CTkButton(z, text="Piper", command=self.telecharger_piper, height=30, width=60,
-                                          **SECONDAIRE)
-        self.bouton_piper.pack(side="left")
-        z = self.reglage(s, "Vitesse et volume")
-        self.choix_vitesse = ctk.CTkOptionMenu(z, values=VITESSES, width=90, height=30,
-                                               command=lambda x: self.modifier("voix", "vitesse", x))
-        self.choix_vitesse.set(v["vitesse"])
-        self.choix_vitesse.pack(side="left", padx=(0, 12))
-        ctk.CTkLabel(z, text="volume", text_color=TEXTE_2).pack(side="left", padx=(0, 4))
+        # ---------------------------------------------------------- voix (un seul endroit)
+        s = self.section(page, "Voix", "Choisis la voix de chaque agent dans la liste, c'est tout. Les voix « de "
+                                       "l'appli » et Marius, Estelle... sont des voix Kyutai : réalistes, gratuites, sur "
+                                       "ton PC (téléchargées toutes seules la première fois, ≈ 500 Mo). Rémy et Vivienne "
+                                       "sont en ligne (besoin d'Internet). Windows : robotique, mais marche partout.")
+        self.menus_voix = {}
+        for agent, titre in (("ingenieur", "Voix de l'ingénieur"), ("strategie", "Voix du stratège")):
+            z = self.reglage(s, titre)
+            self.menus_voix[agent] = self.menu_voix(z, agent)
+            ctk.CTkButton(z, text="Écouter", command=lambda a=agent: self.tester_voix(a), height=30, width=80,
+                          **SECONDAIRE).pack(side="left")
+        z = self.reglage(s, "Volume")
         self.choix_volume = ctk.CTkOptionMenu(z, values=VOLUMES, width=90, height=30,
                                               command=lambda x: self.modifier("voix", "volume", x.split()[0]))
         self.choix_volume.set(f"{v['volume']} %" if f"{v['volume']} %" in VOLUMES else "100 %")
         self.choix_volume.pack(side="left")
-        z = self.reglage(s, "Effet radio", "0 % : voix propre. 100 % : vraie radio de stand (bande étroite, "
-                                           "saturation, souffle).")
+        z = self.reglage(s, "Effet radio", "0 % : voix propre. 100 % : vraie radio de stand. Le stratège a "
+                                           "toujours une radio un peu plus propre.")
         self.curseur_effet = ctk.CTkSlider(z, from_=0, to=100, number_of_steps=20, width=240,
                                            command=self.changer_effet)
         self.curseur_effet.set(float(v["effet_radio"]))
@@ -1094,13 +993,11 @@ class Application(ctk.CTk):
         self.texte_effet = ctk.CTkLabel(z, text="", width=150, anchor="w")
         self.texte_effet.pack(side="left")
         self.changer_effet(float(v["effet_radio"]), enregistrer=False)
-        z = self.reglage(s, "Bruit d'ouverture du micro", "« Radio F1 » : clic et grésillement quand tu appuies "
-                                                          "et quand tu relâches.")
+        z = self.reglage(s, "Bruit d'ouverture du micro")
         self.choix_son_radio = ctk.CTkSegmentedButton(z, values=list(SONS_RADIO),
                                                       command=lambda x: self.modifier("voix", "son_radio", SONS_RADIO[x]))
         self.choix_son_radio.set(inverse(SONS_RADIO, v["son_radio"], "Radio F1"))
-        self.choix_son_radio.pack(side="left", padx=(0, 12))
-        ctk.CTkButton(z, text="Écouter un essai", command=self.tester_voix, height=30, width=60).pack(side="left")
+        self.choix_son_radio.pack(side="left")
 
         # ---------------------------------------------------------- équipe : ingénieur + stratège
         s = self.section(page, "Ton équipe à la radio", "Deux agents IA, chacun avec sa voix : l'INGÉNIEUR (pilotage, "
@@ -1108,26 +1005,6 @@ class Application(ctk.CTk):
                                                         "météo, rivaux). Ta question va automatiquement au bon.")
         z = self.reglage(s, "Agents")
         self.menu_reglage(z, AGENTS, "agents", "mode", "deux", largeur=300)
-        z = self.reglage(s, "Voix du stratège", "Choisis un timbre bien différent de celui de l'ingénieur.")
-        self.choix_voix_strategie = self.menu_voxtral(z, "voix_voxtral_strategie", "voice_592")
-        ctk.CTkButton(z, text="Écouter le stratège", command=lambda: self.tester_voix("strategie"), height=30,
-                      width=60, **SECONDAIRE).pack(side="left")
-        z = self.reglage(s, "Voix Kyutai du stratège", "La plus réaliste (si Kyutai est téléchargée).")
-        self.menu_reglage(z, {"Par défaut (voix de l'appli)": "", **voix_livrees(), **VOIX_KYUTAI}, "voix",
-                          "voix_kyutai_strategie", "", largeur=200)
-        z = self.reglage(s, "Hors ligne", "Voix du stratège quand Internet lâche (Supertonic, puis Piper).")
-        self.menu_reglage(z, VOIX_SUPERTONIC, "voix", "voix_super_strategie", "F1", largeur=110)
-        self.menu_reglage(z, VOIX_PIPER, "voix", "voix_piper_strategie", "fr_FR-tom-medium", largeur=130)
-        z = self.reglage(s, "Effet radio du stratège", "Un peu plus propre que l'ingénieur par défaut : il parle "
-                                                       "depuis le muret des stands.")
-        self.curseur_effet_strategie = ctk.CTkSlider(z, from_=0, to=100, number_of_steps=20, width=240,
-                                                     command=self.changer_effet_strategie)
-        self.texte_effet_strategie = ctk.CTkLabel(z, text="", width=150, anchor="w")
-        valeur = v.get("effet_strategie", "") or str(effet_strategie_auto(v["effet_radio"]))
-        self.curseur_effet_strategie.set(float(valeur))
-        self.curseur_effet_strategie.pack(side="left", padx=(0, 8))
-        self.texte_effet_strategie.pack(side="left")
-        self.changer_effet_strategie(float(valeur), enregistrer=False)
 
         # ---------------------------------------------------------- radio
         s = self.section(page, "Radio et volant")
@@ -1156,17 +1033,6 @@ class Application(ctk.CTk):
                       **SECONDAIRE).pack(side="left", padx=(0, 6))
         ctk.CTkButton(z, text="Journal technique", command=self.ouvrir_journal_technique, height=30, width=60,
                       **SECONDAIRE).pack(side="left")
-
-    def changer_effet_strategie(self, valeur, enregistrer=True):
-        valeur = int(round(float(valeur)))
-        self.texte_effet_strategie.configure(text=f"{valeur} %")
-        voix = getattr(self.radio, "voix_strategie", None) if self.radio else None
-        if voix is not None:
-            voix.effet_radio = float(valeur)
-        if enregistrer:
-            if getattr(self, "_effet_strat_attente", None):
-                self.after_cancel(self._effet_strat_attente)
-            self._effet_strat_attente = self.after(400, lambda: self.modifier("voix", "effet_strategie", valeur))
 
     def changer_taille(self, libelle):
         ctk.set_widget_scaling(TAILLES[libelle])
@@ -1209,145 +1075,55 @@ class Application(ctk.CTk):
         from ingenieur.voix import sorties_audio
         self.tache("sorties", sorties_audio, fin)
 
+    def menu_voix(self, zone, agent):
+        """Le menu unique des voix d'un agent (voix de l'appli, Kyutai, en ligne, Windows)."""
+        from ingenieur.voix import catalogue, cle_choix, libelle
+        choix = catalogue()
+
+        def changer(lib):
+            self.modifier("voix", cle_choix(agent), choix[lib])
+            self.verifier_voix()
+
+        m = ctk.CTkOptionMenu(zone, values=list(choix), command=changer, width=260, height=30, dynamic_resizing=False)
+        m.set(libelle(self.cfg.get("voix", cle_choix(agent), fallback="")))
+        m.pack(side="left", padx=(0, 6))
+        return m
+
+    def voix_choisies(self):
+        """(moteur, voix) de chaque agent, d'après les réglages."""
+        from ingenieur.voix import cle_choix, resoudre
+        return {a: resoudre(self.cfg.get("voix", cle_choix(a), fallback=""), a) for a in ("ingenieur", "strategie")}
+
     def verifier_voix(self):
-        from ingenieur.voix import kyutai_presente, piper_presente, supertonic_present
-        v = self.cfg["voix"]
-        piper = piper_presente(v["voix_piper"])
-        sup = supertonic_present()
-        kyu = kyutai_presente()
-        if hasattr(self, "bouton_kyutai"):
-            self.bouton_kyutai.configure(text="Kyutai installée" if kyu else "Télécharger Kyutai",
-                                         state="disabled" if kyu else "normal")
-        self.bouton_piper.configure(text="Piper installée" if piper else "Télécharger Piper",
-                                    state="disabled" if piper else "normal")
-        self.bouton_super.configure(text="Supertonic installée" if sup else "Télécharger Supertonic",
-                                    state="disabled" if sup else "normal")
-        moteur = v["moteur"]
-        cle_mistral = self.cfg.get("cerveau", "cle_mistral", fallback="").strip()
-        if moteur == "voxtral" and not cle_mistral:
-            self.carte_voix.afficher("orange", "Voix Voxtral choisie mais pas de clé Mistral : colle-la dans « Mes réglages » (Créer ma clé).")
-        elif moteur in ("voxtral", "auto") and cle_mistral:
-            secours = "Kyutai" if kyu else "Supertonic" if sup else "Piper" if piper else "Windows (robotique)"
-            self.carte_voix.afficher("vert", f"Voix Voxtral en ligne (la plus humaine), {secours} en secours. Clique sur « Tester ».")
-        elif moteur == "kyutai" and not kyu:
-            self.carte_voix.afficher("orange", "Voix Kyutai choisie mais pas téléchargée : va dans « Mes réglages » et clique sur « Télécharger Kyutai ».")
-        elif moteur == "kyutai" or (moteur == "auto" and kyu):
-            self.carte_voix.afficher("vert", "Voix Kyutai hors ligne prête (la plus réaliste). Clique sur « Tester ».")
-        elif moteur == "piper" and not piper:
-            self.carte_voix.afficher("orange", "Voix Piper choisie mais pas téléchargée : va dans « Mes réglages » et clique sur « Télécharger Piper ».")
-        elif moteur == "supertonic" and not sup:
-            self.carte_voix.afficher("orange", "Voix Supertonic choisie mais pas téléchargée : va dans « Mes réglages » et clique sur « Télécharger Supertonic ».")
-        elif moteur == "windows":
+        from ingenieur.voix import cle_choix, kyutai_presente, libelle
+        choisies = self.voix_choisies()
+        nom = libelle(self.cfg.get("voix", cle_choix("ingenieur"), fallback=""))
+        if "telecharger_kyutai" in self.occupe:
+            return  # le téléchargement affiche lui-même où il en est
+        if all(m == "windows" for m, _ in choisies.values()):
             self.carte_voix.afficher("orange", "Voix Windows : elle marche partout mais elle est robotique.")
-        elif moteur in ("piper", "supertonic"):
-            self.carte_voix.afficher("vert", f"Voix {moteur.capitalize()} hors ligne prête. Clique sur « Tester ».")
+        elif kyutai_presente() or choisies["ingenieur"][0] != "kyutai":
+            self.carte_voix.afficher("vert", f"Voix prête : {nom}. Clique sur « Tester ».")
         else:
-            secours = ("Supertonic" if sup else "Piper" if piper else None)
-            if moteur == "edge":
-                self.carte_voix.afficher("orange", "Voix Microsoft (ancienne) : passe en Auto avec une clé Mistral pour Voxtral.")
-            elif secours:
-                self.carte_voix.afficher("vert", f"Voix {secours} hors ligne. Pour la plus humaine, ajoute ta clé Mistral (Voxtral).")
-            else:
-                self.carte_voix.afficher("orange", "Seule la voix Windows (robotique) est prête : ajoute ta clé Mistral (Voxtral) "
-                                                   "ou télécharge Kyutai dans « Mes réglages ».")
+            self.preparer_kyutai()
 
-    def _telecharger_voix(self, nom_tache, bouton, libelle, fonction):
-        bouton.configure(state="disabled")
-        self.carte_voix.afficher("gris", f"Téléchargement de {libelle}... (garde l'appli ouverte)")
+    def preparer_kyutai(self):
+        """Premier lancement : télécharge Kyutai tout seul, en arrière-plan (≈ 500 Mo, une seule fois)."""
+        from ingenieur.voix import kyutai_par_defaut, telecharger_kyutai
+        if getattr(self, "_kyutai_rate", False):
+            self.carte_voix.afficher("orange", "La voix Kyutai n'a pas pu se télécharger : en attendant, voix en "
+                                               "ligne (Rémy). Vérifie Internet puis relance l'appli.")
+            return
+        voix = [v if m == "kyutai" else kyutai_par_defaut(a) for a, (m, v) in self.voix_choisies().items()]
+        self.carte_voix.afficher("gris", "Préparation de la voix (≈ 500 Mo, une seule fois, quelques minutes). "
+                                         "Tu peux déjà rouler : voix en ligne en attendant.")
 
         def fin(r):
             if isinstance(r, Exception):
-                bouton.configure(state="normal")
-                self.carte_voix.afficher("rouge", f"Échec du téléchargement : {r}. Vérifie Internet et réessaie.")
-            else:
-                self.verifier_voix()
+                self._kyutai_rate = True
+            self.verifier_voix()
 
-        self.tache(nom_tache, fonction, fin)
-
-    def telecharger_piper(self):
-        from ingenieur.voix import telecharger_piper
-        noms = {self.cfg["voix"]["voix_piper"], self.cfg["voix"].get("voix_piper_strategie", "") or "fr_FR-tom-medium"}
-
-        def progression(fraction):
-            self.dans_ui(self.carte_voix.afficher, "gris", f"Téléchargement des voix Piper... {fraction:.0%}")
-
-        def tout():
-            for nom in sorted(noms):  # la voix de l'ingénieur et celle du stratège
-                telecharger_piper(nom, progression)
-
-        self._telecharger_voix("piper", self.bouton_piper, "les voix Piper", tout)
-
-    def enregistrer_ma_voix(self, humeur):
-        """Enregistre 15 s au micro, puis la voix Kyutai de l'ingénieur devient « ma voix »."""
-        from ingenieur import micro as M
-        from ingenieur.voix import DUREE_ENREGISTREMENT_S, enregistrer_ma_voix
-        if self.radio:
-            return
-        for b in (self.bouton_ma_voix, self.bouton_ma_voix_urgente):
-            b.configure(state="disabled")
-        consigne = ("calmement, comme un plan de course" if humeur == "calme" else
-                    "d'un ton urgent, comme un drapeau jaune ou un box immédiat")
-        self.carte_voix.afficher("gris", f"Prépare-toi : parle {consigne} pendant {DUREE_ENREGISTREMENT_S} s...")
-        appareil = M.trouver_micro(self.cfg.get("micro", "appareil", fallback=""))
-
-        def compte(restant):
-            self.dans_ui(self.carte_voix.afficher, "rouge", f"● Enregistrement ({humeur}) : parle {consigne}... {restant} s")
-
-        def fin(r):
-            for b in (self.bouton_ma_voix, self.bouton_ma_voix_urgente):
-                b.configure(state="normal")
-            if isinstance(r, Exception):
-                self.carte_voix.afficher("rouge", f"Enregistrement raté : {r}")
-                return
-            cle = "voix_kyutai" if humeur == "calme" else "voix_kyutai_urgente"
-            self.modifier("voix", cle, str(r))
-            if humeur == "calme":
-                self.choix_kyutai.set("Ma voix (enregistrée)")
-            manque = "" if self.cfg.get("voix", "jeton_hf", fallback="") else " Colle ton jeton Hugging Face pour l'activer."
-            self.carte_voix.afficher("vert", f"Voix « {humeur} » enregistrée. Choisis Kyutai et clique sur « Tester ».{manque}")
-
-        self.tache("ma_voix", lambda: enregistrer_ma_voix(humeur, DUREE_ENREGISTREMENT_S, appareil, compte), fin)
-
-    def exporter_ma_voix(self):
-        """Transforme tes enregistrements en voix livrables avec l'appli (sans jeton pour les autres)."""
-        from ingenieur.voix import dossier_kyutai, exporter_voix_kyutai, fichier_ma_voix
-        jeton = self.cfg.get("voix", "jeton_hf", fallback="").strip()
-        humeurs = [h for h in ("calme", "urgent") if fichier_ma_voix(h).exists()]
-        if not humeurs:
-            self.carte_voix.afficher("orange", "Enregistre d'abord ta voix (calme, et urgent si tu veux).")
-            return
-        if not jeton:
-            self.carte_voix.afficher("orange", "Colle d'abord ton jeton Hugging Face (boutons « Conditions » puis « Jeton »).")
-            return
-        dossier = dossier_kyutai() / "a_livrer"
-        self.bouton_exporter.configure(state="disabled")
-        self.carte_voix.afficher("gris", "Export de ta voix... (quelques secondes, plus le 1er téléchargement du modèle)")
-
-        def exporter():
-            return [exporter_voix_kyutai(fichier_ma_voix(h), dossier / f"ingenieur_{h}.safetensors", jeton) for h in humeurs]
-
-        def fin(r):
-            self.bouton_exporter.configure(state="normal")
-            if isinstance(r, Exception):
-                self.carte_voix.afficher("rouge", f"Export raté : {r}")
-                return
-            self.carte_voix.afficher("vert", f"{len(r)} voix exportée(s) dans {dossier}. Envoie ces fichiers pour les "
-                                             "intégrer à l'appli (avec l'accord de la personne enregistrée).")
-            webbrowser.open(str(dossier))
-
-        self.tache("exporter_voix", exporter, fin)
-
-    def telecharger_kyutai(self):
-        from ingenieur.voix import telecharger_kyutai
-        v = self.cfg["voix"]
-        voix = (v.get("voix_kyutai", "") or "marius", v.get("voix_kyutai_strategie", "") or "estelle")
-        self._telecharger_voix("kyutai", self.bouton_kyutai, "la voix Kyutai (≈ 500 Mo, quelques minutes)",
-                               lambda: telecharger_kyutai(voix))
-
-    def telecharger_super(self):
-        from ingenieur.voix import telecharger_supertonic
-        self._telecharger_voix("supertonic", self.bouton_super, "la voix Supertonic (400 Mo, quelques minutes)",
-                               telecharger_supertonic)
+        self.tache("telecharger_kyutai", lambda: telecharger_kyutai(voix), fin)
 
     def tester_voix(self, agent="ingenieur"):
         if self.radio:
@@ -1355,10 +1131,7 @@ class Application(ctk.CTk):
         self.bouton_test_voix.configure(state="disabled")
         self.carte_voix.afficher("gris", "Test en cours...")
         v = dict(self.cfg["voix"])
-        v["cle_voxtral"] = self.cfg.get("cerveau", "cle_mistral", fallback="")
-        v["effet_radio"] = str(int(self.curseur_effet.get()))
-        if hasattr(self, "curseur_effet_strategie"):
-            v["effet_strategie"] = str(int(self.curseur_effet_strategie.get()))
+        v["effet_radio"] = str(int(self.curseur_effet.get())) if hasattr(self, "curseur_effet") else v["effet_radio"]
         phrase = ("Radio check. Les pneus sont en température, on rentre dans deux tours. Tu m'entends bien ?"
                   if agent == "ingenieur" else
                   "Ici la stratégie. On vise un arrêt au tour 14, carburant et pneus. Je surveille la pluie.")
@@ -1369,20 +1142,22 @@ class Application(ctk.CTk):
             voix.bip(aigu=True)
             voix.dire(phrase)
             voix.bip(aigu=False)
-            return voix.dernier_moteur
+            return voix.moteur, voix.dernier_moteur
 
         def fin(r):
             self.bouton_test_voix.configure(state="normal")
-            noms = {"voxtral": "voix Voxtral en ligne", "kyutai": "voix Kyutai hors ligne", "edge": "voix Microsoft en ligne",
-                    "supertonic": "voix Supertonic hors ligne",
-                    "piper": "voix Piper hors ligne", "windows": "voix Windows"}
+            noms = {"kyutai": "voix Kyutai", "edge": "voix en ligne", "windows": "voix Windows"}
             if isinstance(r, Exception):
                 self.carte_voix.afficher("rouge", f"Pas de voix : {r}")
-            elif r == "windows" and v["moteur"] != "windows":
-                self.carte_voix.afficher("orange", "Les autres voix n'ont pas répondu : c'est la voix Windows (robotique) "
-                                                   "que tu as entendue. Ajoute ta clé Mistral, ou télécharge Kyutai.")
+                return
+            choisi, entendu = r
+            if entendu != choisi:
+                attente = (" Elle se télécharge encore : réessaie dans quelques minutes."
+                           if choisi == "kyutai" and "telecharger_kyutai" in self.occupe else "")
+                self.carte_voix.afficher("orange", f"La voix choisie n'a pas répondu : tu as entendu la "
+                                                   f"{noms.get(entendu, entendu)} à la place.{attente}")
             else:
-                self.carte_voix.afficher("vert", f"Tu dois avoir entendu « Radio check » ({noms.get(r, r)}).")
+                self.carte_voix.afficher("vert", f"Tu dois avoir entendu « Radio check » ({noms.get(entendu, entendu)}).")
 
         self.tache("test_voix", test, fin)
 
@@ -1797,63 +1572,31 @@ def verifier_installation(chemin_rapport):
     def voix_en_ligne():
         import asyncio
 
-        from ingenieur.voix import synthese_edge
-        return f"{asyncio.run(synthese_edge('Radio check', 'fr-FR-HenriNeural', '+0%')).getbuffer().nbytes} octets"
+        from ingenieur.voix import VOIX_EN_LIGNE, synthese_edge
+        return ", ".join(f"{nom.split('-')[2][:6]} {asyncio.run(synthese_edge('Radio check', nom, '+20%')).getbuffer().nbytes} octets"
+                         for nom in VOIX_EN_LIGNE.values())
 
-    etape("voix en ligne", voix_en_ligne)
-
-    def voix_hors_ligne():
-        from ingenieur.voix import VOIX_PIPER, Voix, piper_presente, telecharger_piper
-        tailles = []
-        for nom in VOIX_PIPER.values():
-            if not piper_presente(nom):
-                telecharger_piper(nom)
-            v = Voix.__new__(Voix)  # sans ouvrir de sortie audio (pas de carte son sur le serveur)
-            v.voix_piper, v.vitesse = nom, "+10%"
-            tailles.append(f"{nom} {v._piper('Radio check, tu m entends ?').getbuffer().nbytes} octets")
-        return ", ".join(tailles)
-
-    etape("voix hors ligne (Piper)", voix_hors_ligne)
-
-    def voix_supertonic():
-        import time as t
-        from ingenieur.voix import VOIX_SUPERTONIC, Voix, supertonic_present, telecharger_supertonic
-        if not supertonic_present():
-            telecharger_supertonic()
-        v = Voix.__new__(Voix)
-        v.vitesse = "+10%"
-        resultats = []
-        for code in ("M1", "F1"):
-            v.voix_super = code
-            debut = t.monotonic()
-            x, sr = v._supertonic("Radio check. Les pneus sont en température, on rentre dans deux tours.")
-            resultats.append(f"{code} {len(x) / sr:.1f} s de voix en {t.monotonic() - debut:.1f} s")
-        return f"{len(VOIX_SUPERTONIC)} voix ; " + ", ".join(resultats)
-
-    etape("voix hors ligne (Supertonic)", voix_supertonic)
+    etape("voix en ligne (Rémy, Vivienne)", voix_en_ligne)
 
     def voix_kyutai():
         import time as t
-        from ingenieur.voix import synthese_kyutai, telecharger_kyutai
+        from ingenieur.voix import catalogue, synthese_kyutai, telecharger_kyutai, voix_livrees
         telecharger_kyutai(("marius", "estelle"))
         resultats = []
         for nom in ("marius", "estelle"):
             debut = t.monotonic()
             x, sr = synthese_kyutai("Radio check. Les pneus sont en température, on rentre dans deux tours.", nom)
             resultats.append(f"{nom} {len(x) / sr:.1f} s de voix en {t.monotonic() - debut:.1f} s")
-        return ", ".join(resultats)
+        return ", ".join(resultats) + f" ; {len(voix_livrees())} voix de l'appli, menu de {len(catalogue())} choix"
 
-    etape("voix hors ligne (Kyutai)", voix_kyutai)
+    etape("voix Kyutai", voix_kyutai)
 
-    def voix_voxtral():
-        # Sans clé on ne peut pas faire parler Voxtral : on vérifie que le serveur Mistral répond (la requête
-        # et le décodage du son sont testés à part, dans tests/test_voix_kyutai.py).
-        import httpx
-        from ingenieur.voix import MODELE_VOXTRAL
-        r = httpx.get("https://api.mistral.ai/v1/models", timeout=20)
-        return f"serveur Mistral joignable (réponse {r.status_code} sans clé), modèle {MODELE_VOXTRAL}"
+    def voix_windows():
+        from ingenieur.voix import lire_wav, synthese_windows
+        x, sr = lire_wav(synthese_windows("Radio check, tu m'entends ?"))
+        return f"{len(x) / sr:.1f} s de voix"
 
-    etape("voix en ligne (Voxtral)", voix_voxtral)
+    etape("voix Windows (homme)", voix_windows)
 
     def chaine_son():
         import asyncio
@@ -1866,7 +1609,7 @@ def verifier_installation(chemin_rapport):
         os.environ["SDL_AUDIODRIVER"] = "dummy"  # pas de carte son sur le serveur de test
         pygame.mixer.init(44100, -16, 2)
         resume = []
-        for nom in ("fr-FR-RemyMultilingualNeural", "fr-FR-VivienneMultilingualNeural", "fr-FR-DeniseNeural"):
+        for nom in ("fr-FR-RemyMultilingualNeural", "fr-FR-VivienneMultilingualNeural"):
             mp3 = asyncio.run(synthese_edge("Radio check", nom, "+10%"))
             x = pygame.sndarray.array(pygame.mixer.Sound(file=mp3)).astype(np.float32).mean(axis=1) / 32768
             resume.append(f"{nom.split('-')[2][:6]} {len(x) / 44100:.1f} s")
@@ -1875,7 +1618,7 @@ def verifier_installation(chemin_rapport):
         resume.append(f"effet radio OK, bruits {len(radio_fx.son_ouverture(44100))}/{len(radio_fx.son_fermeture(44100))}")
         return ", ".join(resume)
 
-    etape("voix Microsoft + effet radio", chaine_son)
+    etape("effet radio", chaine_son)
     etape("voie abonnement", lambda: __import__("ingenieur.claude_code", fromlist=["x"]).etat_connexion()[1])
     etape("abonnement ChatGPT (Codex)", lambda: __import__("ingenieur.codex_cli", fromlist=["x"]).etat_connexion()[1])
 

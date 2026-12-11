@@ -1,24 +1,17 @@
 """Synthèse vocale GRATUITE : la réponse de l'ingénieur lue à voix haute dans le casque.
 
-- "edge" : voix Microsoft Edge en ligne (edge-tts). Gratuite, très naturelle, besoin d'Internet.
-  Ce n'est pas un service officiel : il peut ne pas répondre.
-- "voxtral" : voix Mistral Voxtral 3, en ligne (clé Mistral, formule gratuite possible). La plus humaine :
-  voix françaises natives et ÉMOTION commandée phrase par phrase (urgent sur un drapeau, enthousiaste
-  sur un bon tour, calme sur un plan de course). Réglage « expressivité » : calme, normal ou vivant.
-- "kyutai" : voix Kyutai Pocket TTS, sur ton PC, hors ligne (laboratoire français, environ 500 Mo une fois).
-  La plus réaliste et la plus vivante : intonation humaine, respirations, vraie voix française
-  (Estelle). Réglage « expressivité » : calme, normal ou vivant.
-- "supertonic" : voix Supertonic 3, sur ton PC, hors ligne (environ 400 Mo une fois). La plus
-  naturelle des voix hors ligne (10 voix, 5 hommes et 5 femmes).
-- "piper" : voix Piper, sur ton PC, hors ligne (environ 60 Mo à télécharger une fois). Correcte.
-- "windows" : voix intégrée à Windows (SAPI), hors ligne, plus robotique. Toujours là.
-- "auto" (conseillé) : Kyutai (ta propre voix, ou la voix livrée avec l'appli), sinon Supertonic, Piper, et
-  Windows en tout dernier secours. Voxtral et Microsoft (edge) ne servent que si on les choisit exprès.
+Un seul choix par agent (ingénieur, stratège), dans un seul menu des réglages :
+- les voix Kyutai (sur ton PC, hors ligne, les plus réalistes) : celles « de l'appli », préparées avec l'atelier
+  des voix (voix_sources/ -> voix_livrees/), puis celles du catalogue Kyutai (Marius, Estelle...).
+  Le modèle (≈ 500 Mo) se télécharge tout seul au premier lancement ;
+- la voix naturelle en ligne (Rémy ou Vivienne, gratuite, besoin d'Internet) ;
+- la voix Windows (homme), robotique mais toujours là.
 
+Si la voix choisie ne répond pas : Kyutai, puis la voix en ligne, puis Windows en dernier secours.
 Toutes les voix passent ensuite par l'effet « radio d'équipe » réglable (ingenieur/radio_fx.py).
 
 Pour répondre plus vite, la réponse est lue phrase par phrase : la première phrase part
-dans le casque pendant que Claude écrit encore la suite.
+dans le casque pendant que l'IA écrit encore la suite.
 """
 
 import asyncio
@@ -32,7 +25,6 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.request
 import wave
 from pathlib import Path
 
@@ -43,119 +35,37 @@ from ingenieur import config
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
-# Les voix « Multilingual » de Microsoft sont les plus naturelles (intonation plus vivante).
-VOIX_FR = {
-    "Rémy (homme, la plus naturelle)": "fr-FR-RemyMultilingualNeural",
-    "Vivienne (femme, la plus naturelle)": "fr-FR-VivienneMultilingualNeural",
-    "Henri (homme)": "fr-FR-HenriNeural",
-    "Denise (femme)": "fr-FR-DeniseNeural",
-    "Eloise (femme)": "fr-FR-EloiseNeural",
-    "Fabrice (homme, Suisse)": "fr-CH-FabriceNeural",
-    "Gérard (homme, Belgique)": "fr-BE-GerardNeural",
-    "Antoine (homme, Québec)": "fr-CA-AntoineNeural",
-    "Jean (homme, Québec)": "fr-CA-JeanNeural",
-}
-
-VOIX_SUPERTONIC = {**{f"Homme {i}": f"M{i}" for i in range(1, 6)}, **{f"Femme {i}": f"F{i}" for i in range(1, 6)}}
-ETAPES_SUPERTONIC = 6       # qualité / vitesse (5 = rapide, 12 = meilleur)
 FREQUENCE_SORTIE = 44100
 
-# Voix Mistral Voxtral 3 (en ligne). Les voix françaises préréglées de Voxtral 3 sont féminines ; on peut
-# coller l'identifiant de n'importe quelle autre voix (préréglée ou clonée) dans les réglages.
-URL_VOXTRAL = "https://api.mistral.ai/v1/audio/speech"
-MODELE_VOXTRAL = "voxtral-mini-tts-3-0"
-VOIX_VOXTRAL = {
-    "Marie (femme, française)": "voice_592",
-    "Manon (femme, française)": "voice_3137",
-    "Léa (femme, française)": "voice_589",
-    "Camille (femme, française)": "voice_3141",
+# Voix naturelles en ligne (Microsoft Edge, gratuites) : les deux plus naturelles.
+VOIX_EN_LIGNE = {
+    "Rémy (en ligne, homme)": "fr-FR-RemyMultilingualNeural",
+    "Vivienne (en ligne, femme)": "fr-FR-VivienneMultilingualNeural",
 }
-DELAI_VOXTRAL_S = 8
-PAUSE_VOXTRAL_S = 60  # après deux échecs de suite (quota, Internet), on la laisse de côté 1 min
+DELAI_EDGE_S = 6
+PAUSE_EDGE_S = 120  # après deux échecs de suite, on laisse la voix en ligne de côté pendant 2 min
 
-# Mots qui déclenchent l'émotion de la voix Voxtral (balises [emotion=...] de Mistral, non prononcées)
-_URGENT = re.compile(r"\b(attention|drapeau|box|danger|accident|crash|crevaison|d[ée]g[âa]ts?|carambolage|"
-                     r"safety|voiture de s[ée]curit[ée]|full course|fcy|code 60|ralentis|freine|immobilis[ée]e?|"
-                     r"pluie arrive|il pleut|aquaplaning|p[ée]nalit[ée]|stop and go|drive.through|urgent)\b", re.I)
-_JOIE = re.compile(r"\b(bravo|super|excellent|g[ée]nial|parfait|magnifique|record|meilleur tour|chapeau|"
-                   r"top|incroyable|victoire|podium|tu gagnes|en t[êe]te|p1)\b", re.I)
-_ATTAQUE = re.compile(r"\b(push|attaque|pousse|donne tout|vas.y|allez|il faut y aller|d[ée]passe|go go)\b", re.I)
-
-
-def balises_voxtral(texte, niveau="normal", vitesse="+0%"):
-    """Balises d'émotion et de rythme à mettre devant la phrase (elles ne sont pas prononcées)."""
-    if niveau == "calme":
-        emotion = "calm"
-    elif _URGENT.search(texte):
-        emotion = "urgent"
-    elif niveau == "vivant" and _JOIE.search(texte):
-        emotion = "excited"
-    elif niveau == "vivant" and _ATTAQUE.search(texte):
-        emotion = "determined"
-    elif niveau == "vivant":
-        emotion = "confident"
-    else:
-        emotion = ""  # normal : Voxtral devine lui-même le ton à partir du texte
-    facteur = vitesse_en_facteur(vitesse)
-    rythme = "fast" if facteur >= 1.15 else "slow" if facteur <= 0.95 else ""
-    return (f"[emotion={emotion}]" if emotion else "") + (f"[pace={rythme}]" if rythme else "")
-
-
-def synthese_voxtral(texte, voix, cle, niveau="normal", vitesse="+0%", transport=None):
-    """Phrase -> (échantillons float mono, fréquence) avec Mistral Voxtral 3."""
-    import httpx
-    if not cle:
-        raise RuntimeError("pas de clé Mistral")
-    corps = {"model": MODELE_VOXTRAL, "input": balises_voxtral(texte, niveau, vitesse) + texte,
-             "voice_id": voix, "response_format": "wav"}
-    with httpx.Client(timeout=DELAI_VOXTRAL_S, transport=transport) as client:
-        r = client.post(URL_VOXTRAL, headers={"Authorization": f"Bearer {cle}"}, json=corps)
-    if r.status_code == 429:
-        raise RuntimeError("quota Mistral atteint (formule gratuite ?)")
-    if r.status_code in (401, 403):
-        raise RuntimeError("clé Mistral refusée")
-    r.raise_for_status()
-    return lire_wav(io.BytesIO(base64.b64decode(r.json()["audio_data"])))
-
-
-def lister_voix_voxtral(cle, langue="fr", transport=None):
-    """Voix préréglées Voxtral pour une langue : {libellé: identifiant} (pour compléter le menu)."""
-    import httpx
-    r = httpx.get("https://api.mistral.ai/v2/audio/voices", params={"type": "preset", "language": langue,
-                                                                   "page_size": 100},
-                  headers={"Authorization": f"Bearer {cle}"}, timeout=15, transport=transport)
-    r.raise_for_status()
-    voix = {}
-    for v in r.json().get("items", []):
-        genre = {"female": "femme", "male": "homme"}.get(v.get("gender") or "", "")
-        voix[f"{v['name']} ({genre})" if genre else v["name"]] = v["id"]
-    return voix
-
-
-# Voix Kyutai Pocket TTS (gratuite, sur le PC). Estelle est une vraie voix française ; les autres timbres
-# parlent français avec le modèle français (leur voix d'origine est anglophone : léger accent possible).
+# Voix Kyutai Pocket TTS du catalogue (gratuites, sur le PC). Estelle est une vraie voix française ; les autres
+# timbres parlent français avec le modèle français (voix d'origine anglophone : léger accent possible).
 VOIX_KYUTAI = {
-    "Estelle (femme, française)": "estelle",
     "Marius (homme)": "marius",
     "Jean (homme)": "jean",
-    "Javert (homme)": "javert",
-    "Charles (homme)": "charles",
     "Paul (homme)": "paul",
+    "Charles (homme)": "charles",
+    "Javert (homme)": "javert",
     "Michael (homme)": "michael",
+    "Estelle (femme, française)": "estelle",
     "Fantine (femme)": "fantine",
     "Alba (femme)": "alba",
 }
-# Expressivité = « température » du modèle : plus elle est haute, plus l'intonation varie (émotion).
+# Expressivité = « température » du modèle : plus elle est haute, plus l'intonation varie.
 EXPRESSIVITES = {"calme": 0.3, "normal": 0.5, "vivant": 0.7}
 LANGUE_KYUTAI = "french"
+DEFAUT_KYUTAI = {"ingenieur": "marius", "strategie": "estelle"}
+DEFAUT_EN_LIGNE = {"ingenieur": "fr-FR-RemyMultilingualNeural", "strategie": "fr-FR-VivienneMultilingualNeural"}
 
-VOIX_PIPER = {
-    "Siwis (femme)": "fr_FR-siwis-medium",
-    "Tom (homme)": "fr_FR-tom-medium",
-}
-URL_PIPER = "https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/{nom}/{qualite}/fr_FR-{nom}-{qualite}{ext}"
-DELAI_EDGE_S = 6
-PAUSE_EDGE_S = 120  # après deux échecs de suite, on laisse la voix Microsoft de côté pendant 2 min
+PAR_DEFAUT = "Par défaut (conseillé)"
+WINDOWS = "Windows (homme, robotique)"
 
 FIN_DE_PHRASE = re.compile(r"(?<=[.!?…])\s+")
 _verrou_son = threading.Lock()
@@ -194,80 +104,69 @@ def couper_debut(texte):
     return "", texte
 
 
-def dossier_piper():
-    return config.dossier() / "voix_piper"
+# ---------------------------------------------------------------------- voix de l'appli (atelier des voix)
+def dossier_voix_livrees():
+    """Voix préparées avec l'atelier et livrées avec l'appli (fichiers .safetensors, aucun compte nécessaire)."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    return base / "voix_livrees"
 
 
-def fichier_piper(nom):
-    return dossier_piper() / f"{nom}.onnx"
+def fichier_voix_livree(nom):
+    """Chemin de la voix de l'appli « nom », ou "" si elle n'existe pas."""
+    f = dossier_voix_livrees() / f"{nom}.safetensors"
+    return str(f) if nom and f.exists() else ""
 
 
-def piper_presente(nom):
-    f = fichier_piper(nom)
-    return f.exists() and f.with_suffix(".onnx.json").exists()
+def voix_livrees():
+    """{libellé: nom} des voix de l'appli, triées par nom (un enregistrement = une voix)."""
+    voix = {}
+    for f in sorted(dossier_voix_livrees().glob("*.safetensors"), key=lambda x: x.stem.lower()):
+        nom = f.stem.replace("_", " ").strip()
+        voix[f"{nom[:1].upper()}{nom[1:]} (voix de l'appli)"] = f.stem
+    return voix
 
 
-def telecharger_piper(nom, progression=None):
-    """Télécharge une voix Piper (≈ 60 Mo). progression(fraction entre 0 et 1)."""
-    _, nom_court, qualite = nom.split("-")
-    dossier_piper().mkdir(parents=True, exist_ok=True)
-    for ext in (".onnx.json", ".onnx"):
-        cible = dossier_piper() / f"{nom}{ext}"
-        partiel = cible.with_name(cible.name + ".partiel")
-        url = URL_PIPER.format(nom=nom_court, qualite=qualite, ext=ext)
-        with urllib.request.urlopen(url, timeout=30) as r, open(partiel, "wb") as f:
-            total = int(r.headers.get("Content-Length") or 0)
-            recu = 0
-            while True:
-                bloc = r.read(1 << 16)
-                if not bloc:
-                    break
-                f.write(bloc)
-                recu += len(bloc)
-                if progression and total and ext == ".onnx":
-                    progression(recu / total)
-        os.replace(partiel, cible)
+# ---------------------------------------------------------------------- le menu unique
+def catalogue():
+    """{libellé: code} du menu des voix, dans l'ordre affiché.
+    Codes : "" (par défaut), "appli:<nom>", "kyutai:<nom>", "en_ligne:<voix>", "windows"."""
+    choix = {PAR_DEFAUT: ""}
+    choix.update({lib: f"appli:{nom}" for lib, nom in voix_livrees().items()})
+    choix.update({lib: f"kyutai:{nom}" for lib, nom in VOIX_KYUTAI.items()})
+    choix.update({lib: f"en_ligne:{nom}" for lib, nom in VOIX_EN_LIGNE.items()})
+    choix[WINDOWS] = "windows"
+    return choix
 
 
-_voix_piper = {}
+def kyutai_par_defaut(agent):
+    """Voix Kyutai par défaut : la voix de l'appli « ingenieur » / « strategie » si elle existe, sinon Marius / Estelle."""
+    return fichier_voix_livree(agent) or DEFAUT_KYUTAI.get(agent, "marius")
 
 
-def charger_piper(nom):
-    if nom not in _voix_piper:
-        from piper_tts import PiperVoice
-        _voix_piper[nom] = PiperVoice.load(str(fichier_piper(nom)))
-    return _voix_piper[nom]
+def resoudre(code, agent="ingenieur"):
+    """Code du menu -> (moteur, voix) ; moteur = "kyutai", "edge" ou "windows"."""
+    code = (code or "").strip()
+    if code == "windows":
+        return "windows", ""
+    if code.startswith("en_ligne:"):
+        return "edge", code.split(":", 1)[1] or DEFAUT_EN_LIGNE.get(agent, DEFAUT_EN_LIGNE["ingenieur"])
+    if code.startswith("appli:"):
+        return "kyutai", fichier_voix_livree(code.split(":", 1)[1]) or kyutai_par_defaut(agent)
+    if code.startswith("kyutai:"):
+        return "kyutai", code.split(":", 1)[1] or kyutai_par_defaut(agent)
+    return "kyutai", kyutai_par_defaut(agent)
 
 
-def dossier_supertonic():
-    return config.dossier() / "supertonic3"
+def libelle(code):
+    """Libellé du menu pour un code (le choix par défaut si le code est inconnu)."""
+    return next((lib for lib, c in catalogue().items() if c == (code or "")), PAR_DEFAUT)
 
 
-def supertonic_present():
-    try:
-        from supertonic.loader import has_all_onnx_modules
-        return has_all_onnx_modules(dossier_supertonic())
-    except Exception:
-        return False
+def cle_choix(agent):
+    return "choix_strategie" if agent == "strategie" else "choix_ingenieur"
 
 
-def telecharger_supertonic():
-    """Télécharge le modèle Supertonic 3 (≈ 400 Mo, une seule fois)."""
-    from supertonic.loader import download_model
-    dossier_supertonic().parent.mkdir(parents=True, exist_ok=True)
-    download_model(dossier_supertonic(), "supertonic-3")
-
-
-_supertonic = []
-
-
-def charger_supertonic():
-    if not _supertonic:
-        from supertonic import TTS
-        _supertonic.append(TTS(model="supertonic-3", model_dir=dossier_supertonic(), auto_download=False))
-    return _supertonic[0]
-
-
+# ---------------------------------------------------------------------- Kyutai
 def dossier_kyutai():
     return config.dossier() / "kyutai"
 
@@ -281,159 +180,51 @@ _kyutai = {}
 _verrou_kyutai = threading.Lock()  # le modèle ne parle qu'une phrase à la fois (ingénieur et stratège le partagent)
 
 
-# « Ma voix » : la voix est clonée à partir d'un court enregistrement (10 à 30 s). Le modèle qui sait cloner
-# est réservé aux comptes Hugging Face (gratuits) qui ont accepté les conditions de Kyutai : on lui passe le jeton.
-PAGE_CONDITIONS_KYUTAI = "https://huggingface.co/kyutai/pocket-tts"
-PAGE_JETON_HF = "https://huggingface.co/settings/tokens"
-DUREE_ENREGISTREMENT_S = 15
-
-
-def dossier_voix_livrees():
-    """Voix déjà clonées et livrées avec l'appli (fichiers .safetensors, aucun jeton nécessaire)."""
-    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
-    return base / "voix_livrees"
-
-
-SUFFIXES_URGENT = (" urgent", "_urgent", "-urgent")
-
-
-def version_urgente(chemin):
-    """Pour une voix livrée « Nom.safetensors », chemin de « Nom urgent.safetensors » s'il existe, sinon ""."""
-    if not chemin or not str(chemin).endswith(".safetensors"):
-        return ""
-    f = Path(chemin)
-    for suffixe in SUFFIXES_URGENT:
-        u = f.with_name(f.stem + suffixe + ".safetensors")
-        if u.exists():
-            return str(u)
-    return ""
-
-
-def voix_livree(agent, humeur="calme"):
-    """Voix par défaut de l'agent (« ingenieur » ou « strategie ») : le fichier livré qui porte ce nom, ou ""."""
-    base = dossier_voix_livrees()
-    noms = [f"{agent}_{humeur}"] + ([agent] if humeur == "calme" else [f"{agent} {humeur}", f"{agent}-{humeur}"])
-    for nom in noms:
-        f = base / f"{nom}.safetensors"
-        if f.exists():
-            return str(f)
-    return ""
-
-
-def voix_livrees():
-    """{libellé: chemin} des voix préparées avec l'atelier et livrées avec l'appli, pour les menus.
-    Les versions « urgent » n'apparaissent pas : elles sont prises toutes seules pour les drapeaux, box..."""
-    voix = {}
-    for f in sorted(dossier_voix_livrees().glob("*.safetensors"), key=lambda x: x.stem.lower()):
-        if f.stem.lower().endswith(SUFFIXES_URGENT):
-            continue
-        nom = f.stem.replace("_", " ").strip()
-        voix[f"{nom[:1].upper()}{nom[1:]} (voix de l'appli)"] = str(f)
-    return voix
-
-
-def exporter_voix_kyutai(source, destination, jeton=""):
-    """Clone la voix d'un enregistrement et l'enregistre en empreinte .safetensors (≈ 6 à 8 Mo), que tout
-    le monde peut utiliser ensuite sans jeton Hugging Face. Renvoie le chemin."""
-    from pocket_tts import export_model_state
-    with _verrou_kyutai:
-        etat = etat_voix_kyutai(str(source), jeton)
-        Path(destination).parent.mkdir(parents=True, exist_ok=True)
-        export_model_state(etat, str(destination))
-    return Path(destination)
-
-
-def est_enregistrement(voix):
-    """Vrai si la voix Kyutai est un fichier audio (ma voix) plutôt qu'un nom du catalogue."""
-    return bool(voix) and str(voix).lower().endswith((".wav", ".mp3", ".flac"))
-
-
-def fichier_ma_voix(humeur="calme"):
-    return dossier_kyutai() / f"ma_voix_{humeur}.wav"
-
-
-def charger_kyutai(jeton=""):
-    if jeton:
-        os.environ["HF_TOKEN"] = jeton  # lu par le téléchargement du modèle qui sait cloner
-    modele = _kyutai.get("modele")
-    if modele is None or (jeton and not getattr(modele, "has_voice_cloning", True)):
+def charger_kyutai():
+    if _kyutai.get("modele") is None:
         from pocket_tts import TTSModel
         _kyutai["modele"] = TTSModel.load_model(language=LANGUE_KYUTAI)
         _kyutai["voix"] = {}
     return _kyutai["modele"]
 
 
-def etat_voix_kyutai(nom, jeton=""):
-    """Empreinte de la voix (calculée une fois, gardée en mémoire)."""
-    modele = charger_kyutai(jeton if est_enregistrement(nom) else "")
+def etat_voix_kyutai(nom):
+    """Empreinte de la voix (calculée une fois, gardée en mémoire). nom = voix du catalogue ou fichier .safetensors."""
+    modele = charger_kyutai()
     if nom not in _kyutai["voix"]:
-        if est_enregistrement(nom):
-            if not os.path.exists(nom):
-                raise RuntimeError(f"enregistrement introuvable : {nom}")
-            if not getattr(modele, "has_voice_cloning", True):
-                raise RuntimeError("pour utiliser ta propre voix, accepte les conditions de Kyutai sur Hugging Face "
-                                   "et colle ton jeton dans les réglages")
-            _kyutai["voix"][nom] = modele.get_state_for_audio_prompt(Path(nom), truncate=True)
-        else:
-            _kyutai["voix"][nom] = modele.get_state_for_audio_prompt(nom)
+        if str(nom).endswith(".safetensors") and not os.path.exists(nom):
+            raise RuntimeError(f"voix introuvable : {nom}")
+        _kyutai["voix"][nom] = modele.get_state_for_audio_prompt(nom)
     return _kyutai["voix"][nom]
 
 
-def synthese_kyutai(texte, voix="estelle", expressivite="normal", voix_urgente="", jeton=""):
-    """Phrase -> (échantillons float mono, fréquence) avec Kyutai Pocket TTS.
-    voix_urgente : 2e enregistrement (ton urgent), pris pour les drapeaux, les box, les dégâts..."""
-    if voix_urgente and _URGENT.search(texte):
-        voix = voix_urgente
+def synthese_kyutai(texte, voix="estelle", expressivite="normal"):
+    """Phrase -> (échantillons float mono, fréquence) avec Kyutai Pocket TTS."""
     with _verrou_kyutai:
-        etat = etat_voix_kyutai(voix, jeton)
+        etat = etat_voix_kyutai(voix)
         modele = _kyutai["modele"]
         modele.temp = EXPRESSIVITES.get(expressivite, EXPRESSIVITES["normal"])
         audio = modele.generate_audio(etat, texte)
     return audio.detach().cpu().numpy().astype(np.float32).reshape(-1), modele.sample_rate
 
 
-def enregistrer_ma_voix(humeur="calme", duree=DUREE_ENREGISTREMENT_S, micro=None, progression=None):
-    """Enregistre ta voix au micro (wav) pour que Kyutai parle avec ce timbre. Renvoie le chemin."""
-    import sounddevice as sd
-    sr = int(sd.query_devices(micro, "input")["default_samplerate"])  # le modèle rééchantillonne lui-même
-    dossier_kyutai().mkdir(parents=True, exist_ok=True)
-    son = sd.rec(int(duree * sr), samplerate=sr, channels=1, dtype="float32", device=micro or None)
-    for restant in range(int(duree), 0, -1):
-        if progression:
-            progression(restant)
-        time.sleep(1)
-    sd.wait()
-    x = son.reshape(-1)
-    m = float(np.max(np.abs(x))) if len(x) else 0.0
-    if m < 0.02:
-        raise RuntimeError("le micro n'a presque rien capté : vérifie qu'il est bien choisi et parle plus fort")
-    x = x / m * 0.9
-    chemin = fichier_ma_voix(humeur)
-    with wave.open(str(chemin), "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(sr)
-        w.writeframes((x * 32767).astype(np.int16).tobytes())
-    _kyutai.get("voix", {}).pop(str(chemin), None)  # nouvel enregistrement : on recalcule l'empreinte
-    return chemin
-
-
-def prechauffer_kyutai(voix, jeton=""):
+def prechauffer_kyutai(voix):
     try:
         with _verrou_kyutai:
-            etat_voix_kyutai(voix, jeton)
+            etat_voix_kyutai(voix)
     except Exception:
         pass  # la vraie erreur sera signalée à la première phrase (et une autre voix prendra le relais)
 
 
-def telecharger_kyutai(voix=("estelle", "marius")):
+def telecharger_kyutai(voix=("marius", "estelle")):
     """Télécharge le modèle français et les voix demandées (≈ 500 Mo, une seule fois), puis fait un essai."""
-    for nom in voix:
+    for nom in dict.fromkeys(voix):
         synthese_kyutai("Radio check.", nom)
     dossier_kyutai().mkdir(parents=True, exist_ok=True)
     (dossier_kyutai() / "pret.txt").write_text("ok", encoding="utf-8")
 
 
+# ---------------------------------------------------------------------- utilitaires
 def lire_wav(fichier):
     """Fichier wav (en mémoire) -> (échantillons float mono, fréquence)."""
     with wave.open(fichier, "rb") as w:
@@ -448,23 +239,15 @@ def lire_wav(fichier):
 
 
 def effet_strategie_auto(effet_ingenieur):
-    """Effet radio du stratège quand le pilote ne l'a pas choisi : 60 % de celui de l'ingénieur."""
+    """Effet radio du stratège : 60 % de celui de l'ingénieur (il parle depuis le muret, radio plus propre)."""
     try:
         return int(round(float(effet_ingenieur or 0) * 0.6))
     except ValueError:
         return 0
 
 
-def vitesse_en_facteur(vitesse):
-    """« +10% » -> 1.10"""
-    try:
-        return max(0.5, 1 + float(vitesse.strip().rstrip("%")) / 100)
-    except ValueError:
-        return 1.0
-
-
 async def synthese_edge(texte, voix, vitesse):
-    """Fabrique le son (mp3 en mémoire) avec la voix en ligne de Microsoft Edge."""
+    """Fabrique le son (mp3 en mémoire) avec la voix naturelle en ligne."""
     import edge_tts
     tampon = io.BytesIO()
     async for morceau in edge_tts.Communicate(texte, voix, rate=vitesse).stream():
@@ -476,23 +259,67 @@ async def synthese_edge(texte, voix, vitesse):
     return tampon
 
 
+# Voix Windows : d'abord les voix récentes de Windows 10/11 (Paul, homme), sinon l'ancienne synthèse (SAPI).
+# Dans les deux cas, on prend une voix française d'homme s'il y en a une.
+_PS_WINDOWS_RECENT = (
+    "Add-Type -AssemblyName System.Runtime.WindowsRuntime;"
+    "$null=[Windows.Media.SpeechSynthesis.SpeechSynthesizer,Windows.Media.SpeechSynthesis,ContentType=WindowsRuntime];"
+    "$s=New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer;"
+    "$v=[Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices|?{$_.Language -like 'fr*'}|"
+    "sort-object {[int]($_.Gender -ne 'Male')}|select -First 1;"
+    "if($v){$s.Voice=$v};"
+    "$m=[System.WindowsRuntimeSystemExtensions].GetMethods()|?{$_.Name -eq 'AsTask' -and "
+    "$_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'}|select -First 1;"
+    "$t=$m.MakeGenericMethod([Windows.Media.SpeechSynthesis.SpeechSynthesisStream]).Invoke($null,"
+    "@($s.SynthesizeTextToStreamAsync([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{b64}')))));"
+    "$t.Wait();"
+    "$r=[System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($t.Result);"
+    "$f=[IO.File]::Create('{chemin}');$r.CopyTo($f);$f.Close()"
+)
+_PS_WINDOWS_SAPI = (
+    "Add-Type -AssemblyName System.Speech;"
+    "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
+    "$v=$s.GetInstalledVoices()|?{$_.VoiceInfo.Culture.Name -like 'fr*'}|"
+    "sort-object {[int]($_.VoiceInfo.Gender -ne 'Male')}|select -First 1;"
+    "if($v){$s.SelectVoice($v.VoiceInfo.Name)};"
+    "$s.SetOutputToWaveFile('{chemin}');"
+    "$s.Speak([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{b64}')));"
+    "$s.Dispose()"
+)
+
+
+def synthese_windows(texte):
+    """Phrase -> fichier wav en mémoire, avec la voix française d'homme de Windows."""
+    if sys.platform != "win32":
+        raise RuntimeError("voix Windows indisponible sur ce système")
+    chemin = os.path.join(tempfile.gettempdir(), f"ingenieur_voix_{threading.get_ident()}.wav")
+    b64 = base64.b64encode(texte.encode("utf-8")).decode()
+    derniere = None
+    for modele in (_PS_WINDOWS_RECENT, _PS_WINDOWS_SAPI):
+        script = modele.replace("{chemin}", chemin).replace("{b64}", b64)
+        try:
+            subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                           check=True, timeout=30, capture_output=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            with open(chemin, "rb") as f:
+                donnees = f.read()
+            os.remove(chemin)
+            lire_wav(io.BytesIO(donnees))  # vérifie que le son est lisible
+            return io.BytesIO(donnees)
+        except Exception as err:
+            derniere = err
+    raise RuntimeError(f"voix Windows : {derniere}")
+
+
 class Voix:
-    def __init__(self, moteur="auto", voix_edge="fr-FR-HenriNeural", vitesse="+10%", sortie="",
-                 voix_piper="fr_FR-siwis-medium", voix_super="M1", effet_radio=0, son_radio="f1", volume=100,
-                 voix_kyutai="marius", expressivite="normal", voix_voxtral="voice_592", cle_voxtral="",
-                 voix_kyutai_urgente="", jeton_hf=""):
-        self.moteur = moteur
-        self.voix_kyutai_urgente = voix_kyutai_urgente
-        self.jeton_hf = jeton_hf
-        self.voix_voxtral = voix_voxtral
-        self.cle_voxtral = cle_voxtral
-        self.echecs_voxtral = 0
-        self.voxtral_en_pause_jusqua = 0.0
-        self.voix_kyutai = voix_kyutai
+    def __init__(self, choix="", agent="ingenieur", vitesse="+20%", sortie="", effet_radio=0, son_radio="f1",
+                 volume=100, expressivite="normal"):
+        self.choix = choix
+        self.moteur, voix = resoudre(choix, agent)
+        # Voix de secours : la voix Kyutai par défaut et la voix en ligne par défaut de l'agent.
+        self.voix_kyutai = voix if self.moteur == "kyutai" else kyutai_par_defaut(agent)
+        self.voix_edge = voix if self.moteur == "edge" else DEFAUT_EN_LIGNE.get(agent, DEFAUT_EN_LIGNE["ingenieur"])
         self.expressivite = expressivite
-        self.voix_edge = voix_edge
-        self.voix_piper = voix_piper
-        self.voix_super = voix_super
         self.vitesse = vitesse
         self.effet_radio = float(effet_radio or 0)
         self.son_radio = son_radio
@@ -511,56 +338,28 @@ class Voix:
         if "kyutai" in self.moteurs() and kyutai_presente():
             # Le modèle met quelques secondes à se charger : on le prépare tout de suite, en arrière-plan,
             # pour que la première radio parte sans attendre.
-            threading.Thread(target=prechauffer_kyutai, args=(self.voix_kyutai, self.jeton_hf), daemon=True).start()
+            threading.Thread(target=prechauffer_kyutai, args=(self.voix_kyutai,), daemon=True).start()
         self.canal = None
         self._bruits = {}
 
     @classmethod
     def depuis_config(cls, v, agent="ingenieur"):
         """Crée la voix à partir de la section [voix] des réglages.
-        agent : « ingenieur » ou « strategie » (le stratège a sa propre voix, et une radio un peu plus propre
-        par défaut, pour reconnaître tout de suite qui parle)."""
-        voix_edge = v.get("voix_edge", "fr-FR-HenriNeural")
-        voix_piper = v.get("voix_piper", "fr_FR-siwis-medium")
-        voix_super = v.get("voix_super", "M1")
+        agent : « ingenieur » ou « strategie » (le stratège a sa propre voix, et une radio un peu plus propre)."""
         effet = v.get("effet_radio", "0")
-        voix_kyutai = v.get("voix_kyutai", "") or voix_livree("ingenieur", "calme") or "marius"
-        voix_voxtral = v.get("voix_voxtral", "") or "voice_3141"
-        cle = v.get("cle_voxtral", "")
-        if not cle and hasattr(v, "parser"):  # section de config.ini : la clé Mistral est rangée avec les IA
-            cle = v.parser.get("cerveau", "cle_mistral", fallback="")
-        if voix_kyutai.endswith(".safetensors"):  # voix préparée avec l'atelier : sa version « urgent », si elle existe
-            voix_urgente = version_urgente(voix_kyutai) or (voix_livree("ingenieur", "urgent")
-                                                            if not v.get("voix_kyutai", "") else "")
-        else:  # ma voix enregistrée dans l'appli (ou voix du catalogue)
-            voix_urgente = v.get("voix_kyutai_urgente", "") if est_enregistrement(voix_kyutai) else ""
         if agent == "strategie":
-            voix_voxtral = v.get("voix_voxtral_strategie", "") or "voice_592"
-            voix_kyutai = v.get("voix_kyutai_strategie", "") or voix_livree("strategie", "calme") or "estelle"
-            voix_urgente = version_urgente(voix_kyutai) or (voix_livree("strategie", "urgent")
-                                                            if not v.get("voix_kyutai_strategie", "") else "")
-            voix_edge = v.get("voix_strategie", "") or "fr-FR-VivienneMultilingualNeural"
-            voix_piper = v.get("voix_piper_strategie", "") or "fr_FR-tom-medium"
-            voix_super = v.get("voix_super_strategie", "") or "F1"
             effet = v.get("effet_strategie", "") or str(effet_strategie_auto(effet))
-        return cls(v.get("moteur", "auto"), voix_edge, v.get("vitesse", "+20%"), v.get("sortie", ""), voix_piper,
-                   voix_super, effet, v.get("son_radio", "f1"), v.get("volume", "100"), voix_kyutai,
-                   v.get("expressivite", "normal"), voix_voxtral, cle.strip(), voix_urgente,
-                   v.get("jeton_hf", "").strip())
+        return cls(v.get(cle_choix(agent), ""), agent, v.get("vitesse", "+20%"), v.get("sortie", ""), effet,
+                   v.get("son_radio", "f1"), v.get("volume", "100"), v.get("expressivite", "normal"))
 
     def moteurs(self):
-        """Ordre des voix à essayer, de la meilleure à la plus sûre."""
-        hors_ligne = ["kyutai", "supertonic", "piper", "windows"]
+        """Ordre des voix à essayer : la voix choisie, puis les secours."""
         if self.moteur == "windows":
             return ["windows"]
-        if self.moteur in hors_ligne:
-            return [self.moteur] + [m for m in hors_ligne if m != self.moteur]
-        if self.moteur == "edge":  # Microsoft seulement si on la choisit exprès
-            return ["edge"] + hors_ligne
-        if self.moteur == "voxtral":  # en ligne, seulement si on la choisit exprès
-            en_pause = time.monotonic() < getattr(self, "voxtral_en_pause_jusqua", 0)
-            return ([] if en_pause else ["voxtral"]) + hors_ligne
-        return hors_ligne
+        en_ligne = [] if time.monotonic() < getattr(self, "edge_en_pause_jusqua", 0) else ["edge"]
+        if self.moteur == "edge":
+            return en_ligne + ["kyutai", "windows"]
+        return ["kyutai"] + en_ligne + ["windows"]
 
     # ------------------------------------------------------------------ fabrication du son
     def synthetiser(self, texte):
@@ -569,41 +368,25 @@ class Voix:
         return self.preparer(echantillons, sr, effet=True)
 
     def synthetiser_brut(self, texte):
-        """Renvoie (échantillons float mono, fréquence) avec la meilleure voix disponible."""
+        """Renvoie (échantillons float mono, fréquence) avec la voix choisie (ou un secours)."""
         derniere_erreur = None
         for moteur in self.moteurs():
             try:
                 if moteur == "edge":
-                    mp3 = asyncio.run(asyncio.wait_for(self._edge(texte), DELAI_EDGE_S))
+                    mp3 = asyncio.run(asyncio.wait_for(synthese_edge(texte, self.voix_edge, self.vitesse),
+                                                       DELAI_EDGE_S))
                     son = self._decoder(mp3)
                     self.echecs_edge = 0
-                elif moteur == "voxtral":
-                    son = synthese_voxtral(texte, self.voix_voxtral, self.cle_voxtral, self.expressivite,
-                                           self.vitesse)
-                    self.echecs_voxtral = 0
                 elif moteur == "kyutai":
                     if not kyutai_presente():
-                        continue
-                    son = synthese_kyutai(texte, self.voix_kyutai, self.expressivite,
-                                          getattr(self, "voix_kyutai_urgente", ""), getattr(self, "jeton_hf", ""))
-                elif moteur == "supertonic":
-                    if not supertonic_present():
-                        continue
-                    son = self._supertonic(texte)
-                elif moteur == "piper":
-                    if not piper_presente(self.voix_piper):
-                        continue
-                    son = lire_wav(self._piper(texte))
+                        continue  # pas encore téléchargée (elle se télécharge toute seule au lancement)
+                    son = synthese_kyutai(texte, self.voix_kyutai, self.expressivite)
                 else:
-                    son = lire_wav(self._windows(texte))
+                    son = lire_wav(synthese_windows(texte))
                 self.dernier_moteur = moteur
                 return son
             except Exception as err:
                 derniere_erreur = err
-                if moteur == "voxtral":
-                    self.echecs_voxtral += 1
-                    if self.echecs_voxtral >= 2:
-                        self.voxtral_en_pause_jusqua = time.monotonic() + PAUSE_VOXTRAL_S
                 if moteur == "edge":
                     self.echecs_edge += 1
                     if self.echecs_edge >= 2:
@@ -618,46 +401,6 @@ class Voix:
         if tableau.ndim == 2:
             tableau = tableau.mean(axis=1)
         return tableau, self.frequence
-
-    async def _edge(self, texte):
-        return await synthese_edge(texte, self.voix_edge, self.vitesse)
-
-    def _supertonic(self, texte):
-        tts = charger_supertonic()
-        style = tts.get_voice_style(voice_name=self.voix_super)
-        wav, _ = tts.synthesize(texte, voice_style=style, total_steps=ETAPES_SUPERTONIC, lang="fr",
-                                speed=1.05 * vitesse_en_facteur(self.vitesse), silence_duration=0.15)
-        return np.asarray(wav, dtype=np.float32).reshape(-1), tts.sample_rate
-
-    def _piper(self, texte):
-        from piper_tts import SynthesisConfig
-        voix = charger_piper(self.voix_piper)
-        tampon = io.BytesIO()
-        with wave.open(tampon, "wb") as w:
-            voix.synthesize_wav(texte, w, SynthesisConfig(length_scale=1 / vitesse_en_facteur(self.vitesse)))
-        tampon.seek(0)
-        return tampon
-
-    def _windows(self, texte):
-        if sys.platform != "win32":
-            raise RuntimeError("voix Windows indisponible sur ce système")
-        chemin = os.path.join(tempfile.gettempdir(), f"ingenieur_voix_{threading.get_ident()}.wav")
-        b64 = base64.b64encode(texte.encode("utf-8")).decode()
-        script = (
-            "Add-Type -AssemblyName System.Speech;"
-            "$s=New-Object System.Speech.Synthesis.SpeechSynthesizer;"
-            "$v=$s.GetInstalledVoices()|?{$_.VoiceInfo.Culture.Name -like 'fr*'}|select -First 1;"
-            "if($v){$s.SelectVoice($v.VoiceInfo.Name)};"
-            f"$s.SetOutputToWaveFile('{chemin}');"
-            f"$s.Speak([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{b64}')));"
-            "$s.Dispose()"
-        )
-        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                       check=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        with open(chemin, "rb") as f:
-            donnees = f.read()
-        os.remove(chemin)
-        return io.BytesIO(donnees)
 
     # ------------------------------------------------------------------ lecture
     def preparer(self, echantillons, sr, effet=False):

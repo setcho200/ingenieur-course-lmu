@@ -1,9 +1,9 @@
 Voix Kyutai prêtes, livrées avec l'application (fichiers .safetensors, 6 à 8 Mo chacun).
-Tout le monde peut les utiliser sans compte Hugging Face : elles apparaissent dans les menus « Voix Kyutai ».
+Tout le monde peut les utiliser sans compte Hugging Face : elles apparaissent dans le menu des voix (Mes réglages > Voix).
 
 Ne pas déposer ici à la main : dépose plutôt un enregistrement dans voix_sources/ (voir voix_sources/LISEZMOI.md),
 l'atelier des voix (GitHub Actions) fabrique le fichier et le range ici tout seul.
 
-« Nom.safetensors » = voix « Nom » ; « Nom urgent.safetensors » = sa version au ton urgent (prise toute seule).
+« Nom.safetensors » = voix « Nom (voix de l'appli) ». Un fichier par personne.
 « ingenieur » et « strategie » = voix par défaut des deux agents.
 Modèle Kyutai Pocket TTS : licence CC BY 4.0, (c) Kyutai. Voix clonées uniquement avec l'accord de la personne.

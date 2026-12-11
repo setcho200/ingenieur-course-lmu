@@ -1,173 +1,151 @@
-"""Voix Kyutai et Voxtral : ordre des voix essayées, émotions, réglages des deux agents (sans réseau)."""
+"""Voix : menu unique par agent, ordre des voix essayées, voix de l'appli, migration des anciens réglages."""
 
-import base64
-import io
-import json
+import configparser
 import os
 import sys
+import tempfile
 import unittest
-import wave
 from pathlib import Path
 from unittest import mock
-
-import numpy as np
 
 os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from ingenieur import config as C  # noqa: E402
 from ingenieur import voix as V  # noqa: E402
 
 
-def voix_sans_son(moteur, kyutai="marius", cle=""):
+def voix_sans_son(choix="", agent="ingenieur"):
     v = V.Voix.__new__(V.Voix)  # sans ouvrir de sortie audio
-    v.moteur, v.voix_kyutai, v.expressivite, v.edge_en_pause_jusqua = moteur, kyutai, "normal", 0.0
-    v.cle_voxtral, v.voxtral_en_pause_jusqua = cle, 0.0
+    v.moteur, _ = V.resoudre(choix, agent)
+    v.edge_en_pause_jusqua = 0.0
     return v
 
 
-def wav_base64(secondes=0.2, sr=24000):
-    tampon = io.BytesIO()
-    with wave.open(tampon, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(sr)
-        w.writeframes((np.sin(np.arange(int(sr * secondes)) / 10) * 8000).astype(np.int16).tobytes())
-    return base64.b64encode(tampon.getvalue()).decode()
+class DossierLivre(unittest.TestCase):
+    """Un faux dossier voix_livrees/ avec des voix préparées par l'atelier."""
+    noms = ()
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        for nom in self.noms:
+            (Path(self._tmp.name) / f"{nom}.safetensors").write_bytes(b"x")
+        self._patch = mock.patch.object(V, "dossier_voix_livrees", return_value=Path(self._tmp.name))
+        self._patch.start()
+
+    def tearDown(self):
+        self._patch.stop()
+        self._tmp.cleanup()
 
 
 class TestOrdreDesVoix(unittest.TestCase):
-    def test_auto_kyutai_d_abord_sans_microsoft_ni_voxtral(self):
-        ordre = voix_sans_son("auto", cle="abc").moteurs()
-        self.assertEqual(ordre[0], "kyutai")
-        self.assertNotIn("edge", ordre)
-        self.assertNotIn("voxtral", ordre)
+    def test_kyutai_puis_en_ligne_puis_windows(self):
+        self.assertEqual(voix_sans_son("").moteurs(), ["kyutai", "edge", "windows"])
+        self.assertEqual(voix_sans_son("kyutai:jean").moteurs(), ["kyutai", "edge", "windows"])
 
-    def test_voxtral_seulement_si_choisie(self):
-        self.assertEqual(voix_sans_son("voxtral", cle="abc").moteurs()[:2], ["voxtral", "kyutai"])
+    def test_en_ligne_choisie(self):
+        self.assertEqual(voix_sans_son("en_ligne:fr-FR-RemyMultilingualNeural").moteurs(), ["edge", "kyutai", "windows"])
 
-    def test_auto_sans_cle(self):
-        self.assertEqual(voix_sans_son("auto").moteurs(), ["kyutai", "supertonic", "piper", "windows"])
+    def test_windows_seule(self):
+        self.assertEqual(voix_sans_son("windows").moteurs(), ["windows"])
 
-    def test_kyutai_choisie(self):
-        self.assertEqual(voix_sans_son("kyutai").moteurs()[0], "kyutai")
-
-    def test_microsoft_seulement_si_choisie(self):
-        self.assertEqual(voix_sans_son("edge").moteurs()[0], "edge")
-
-    def test_voxtral_en_pause_apres_echecs(self):
-        v = voix_sans_son("voxtral", cle="abc")
-        v.voxtral_en_pause_jusqua = 10 ** 12
-        self.assertNotIn("voxtral", v.moteurs())
+    def test_en_ligne_en_pause_apres_echecs(self):
+        v = voix_sans_son("")
+        v.edge_en_pause_jusqua = 10 ** 12
+        self.assertEqual(v.moteurs(), ["kyutai", "windows"])
 
 
-class TestEmotions(unittest.TestCase):
-    def test_urgent_sur_drapeau(self):
-        self.assertEqual(V.balises_voxtral("Attention, drapeau jaune au virage 3."), "[emotion=urgent]")
+class TestMenuUnique(DossierLivre):
+    noms = ("ingenieur", "Marc", "julie_la_strat")
 
-    def test_normal_laisse_voxtral_deviner(self):
-        self.assertEqual(V.balises_voxtral("Tes pneus sont à 90 degrés."), "")
+    def test_catalogue_dans_l_ordre(self):
+        choix = V.catalogue()
+        libelles = list(choix)
+        self.assertEqual(libelles[0], V.PAR_DEFAUT)
+        self.assertEqual(libelles[1:4], ["Ingenieur (voix de l'appli)", "Julie la strat (voix de l'appli)",
+                                         "Marc (voix de l'appli)"])
+        self.assertEqual(choix["Marc (voix de l'appli)"], "appli:Marc")
+        self.assertEqual(choix["Estelle (femme, française)"], "kyutai:estelle")
+        self.assertEqual(choix["Rémy (en ligne, homme)"], "en_ligne:fr-FR-RemyMultilingualNeural")
+        self.assertEqual(libelles[-1], V.WINDOWS)
+        self.assertEqual(choix[V.WINDOWS], "windows")
+        # Rien d'autre : pas de Voxtral, Supertonic, Piper ni « urgent »
+        self.assertEqual(len(choix), 1 + 3 + len(V.VOIX_KYUTAI) + len(V.VOIX_EN_LIGNE) + 1)
 
-    def test_vivant(self):
-        self.assertEqual(V.balises_voxtral("Super tour, bravo !", "vivant"), "[emotion=excited]")
-        self.assertEqual(V.balises_voxtral("Allez, attaque-le au freinage.", "vivant"), "[emotion=determined]")
-        self.assertEqual(V.balises_voxtral("On rentre dans deux tours.", "vivant"), "[emotion=confident]")
+    def test_resoudre(self):
+        moteur, voix = V.resoudre("", "ingenieur")  # par défaut : la voix de l'appli « ingenieur »
+        self.assertEqual(moteur, "kyutai")
+        self.assertTrue(voix.endswith("ingenieur.safetensors"))
+        self.assertEqual(V.resoudre("", "strategie"), ("kyutai", "estelle"))  # pas de voix « strategie » livrée
+        self.assertTrue(V.resoudre("appli:Marc", "strategie")[1].endswith("Marc.safetensors"))
+        self.assertEqual(V.resoudre("appli:Disparu", "strategie"), ("kyutai", "estelle"))  # voix retirée : défaut
+        self.assertEqual(V.resoudre("kyutai:jean"), ("kyutai", "jean"))
+        self.assertEqual(V.resoudre("en_ligne:fr-FR-VivienneMultilingualNeural"),
+                         ("edge", "fr-FR-VivienneMultilingualNeural"))
+        self.assertEqual(V.resoudre("windows"), ("windows", ""))
 
-    def test_calme_et_rythme(self):
-        self.assertEqual(V.balises_voxtral("Drapeau jaune.", "calme", "+20%"), "[emotion=calm][pace=fast]")
+    def test_libelle(self):
+        self.assertEqual(V.libelle("appli:Marc"), "Marc (voix de l'appli)")
+        self.assertEqual(V.libelle("inconnu"), V.PAR_DEFAUT)
 
-
-class TestVoxtral(unittest.TestCase):
-    def test_requete_et_decodage(self):
-        import httpx
-        vu = {}
-
-        def repondre(requete):
-            vu["corps"] = json.loads(requete.content)
-            vu["cle"] = requete.headers["authorization"]
-            return httpx.Response(200, json={"audio_data": wav_base64()})
-
-        x, sr = V.synthese_voxtral("Box box, on rentre.", "voice_592", "abc", transport=httpx.MockTransport(repondre))
-        self.assertEqual(sr, 24000)
-        self.assertGreater(len(x), 1000)
-        self.assertEqual(vu["cle"], "Bearer abc")
-        self.assertEqual(vu["corps"]["model"], V.MODELE_VOXTRAL)
-        self.assertEqual(vu["corps"]["input"], "[emotion=urgent]Box box, on rentre.")
-
-    def test_quota(self):
-        import httpx
-        transport = httpx.MockTransport(lambda r: httpx.Response(429, json={}))
-        with self.assertRaisesRegex(RuntimeError, "quota"):
-            V.synthese_voxtral("Salut.", "voice_592", "abc", transport=transport)
-
-
-class TestMaVoix(unittest.TestCase):
-    def test_reconnaitre_un_enregistrement(self):
-        self.assertTrue(V.est_enregistrement("C:/x/ma_voix_calme.wav"))
-        self.assertFalse(V.est_enregistrement("marius"))
-
-    def test_voix_urgente_sur_drapeau(self):
-        vu = []  # voix demandées au modèle (simulé : pas de téléchargement)
-        with mock.patch.object(V, "etat_voix_kyutai", side_effect=lambda nom, jeton="": vu.append(nom) or {}), \
-                mock.patch.dict(V._kyutai, {"modele": mock.Mock(sample_rate=24000, generate_audio=mock.Mock(
-                    return_value=mock.Mock(detach=lambda: mock.Mock(cpu=lambda: mock.Mock(
-                        numpy=lambda: np.zeros(10, np.float32))))))}):
-            V.synthese_kyutai("Attention, drapeau jaune.", "calme.wav", voix_urgente="urgent.wav")
-            V.synthese_kyutai("Tes pneus sont bons.", "calme.wav", voix_urgente="urgent.wav")
-        self.assertEqual(vu, ["urgent.wav", "calme.wav"])
-
-
-class TestVoixLivrees(unittest.TestCase):
-    def test_voix_livree_par_defaut(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as d:
-            for nom in ("ingenieur", "ingenieur urgent", "Marc", "Marc urgent", "julie_la_strat"):
-                (Path(d) / f"{nom}.safetensors").write_bytes(b"x")
-            with mock.patch.object(V, "dossier_voix_livrees", return_value=Path(d)), \
-                    mock.patch.object(V.Voix, "__init__", return_value=None) as init:
-                self.assertTrue(V.voix_livree("ingenieur").endswith("ingenieur.safetensors"))
-                self.assertTrue(V.voix_livree("ingenieur", "urgent").endswith("ingenieur urgent.safetensors"))
-                self.assertEqual(V.voix_livree("strategie"), "")
-                self.assertEqual(list(V.voix_livrees()), ["Ingenieur (voix de l'appli)", "Julie la strat (voix de l'appli)",
-                                                          "Marc (voix de l'appli)"])
-                V.Voix.depuis_config({"voix_kyutai": ""}, "ingenieur")  # par défaut : la voix « ingenieur »
-                self.assertTrue(init.call_args.args[9].endswith("ingenieur.safetensors"))
-                self.assertTrue(init.call_args.args[13].endswith("ingenieur urgent.safetensors"))
-                marc = V.voix_livrees()["Marc (voix de l'appli)"]
-                V.Voix.depuis_config({"voix_kyutai_strategie": marc}, "strategie")  # Marc choisi pour le stratège
-                self.assertEqual(init.call_args.args[9], marc)
-                self.assertTrue(init.call_args.args[13].endswith("Marc urgent.safetensors"))
-                V.Voix.depuis_config({"voix_kyutai_strategie": ""}, "strategie")
-                self.assertEqual(init.call_args.args[9], "estelle")
+    def test_depuis_config(self):
+        reglages = {"choix_ingenieur": "kyutai:jean", "choix_strategie": "appli:Marc", "effet_radio": "50",
+                    "expressivite": "vivant"}
+        with mock.patch.object(V.Voix, "__init__", return_value=None) as init:
+            V.Voix.depuis_config(reglages, "ingenieur")
+            self.assertEqual(init.call_args.args[:2], ("kyutai:jean", "ingenieur"))
+            self.assertEqual(init.call_args.args[4], "50")
+            self.assertEqual(init.call_args.args[-1], "vivant")
+            V.Voix.depuis_config(reglages, "strategie")
+            self.assertEqual(init.call_args.args[:2], ("appli:Marc", "strategie"))
+            self.assertEqual(init.call_args.args[4], "30")  # radio plus propre pour le stratège
 
     def test_dossier_livre_dans_le_depot(self):
-        self.assertTrue((V.dossier_voix_livrees() / "LISEZMOI.txt").exists())
+        self._patch.stop()
+        try:
+            self.assertTrue((V.dossier_voix_livrees() / "LISEZMOI.txt").exists())
+        finally:
+            self._patch.start()
+
+
+class TestMigration(unittest.TestCase):
+    def migrer(self, voix):
+        lu = configparser.ConfigParser(interpolation=None)
+        lu.read_dict({"voix": voix})
+        cfg = configparser.ConfigParser(interpolation=None)
+        cfg.read_dict(C.DEFAUTS)
+        cfg.read_dict({"voix": voix})
+        C.migrer_voix(lu, cfg)
+        return cfg["voix"]
+
+    def test_anciens_reglages(self):
+        v = self.migrer({"moteur": "auto", "voix_kyutai": "C:\\Prog\\voix_livrees\\Marc.safetensors",
+                         "voix_kyutai_strategie": "jean", "jeton_hf": "hf_secret", "voix_voxtral": "voice_592"})
+        self.assertEqual(v["choix_ingenieur"], "appli:Marc")
+        self.assertEqual(v["choix_strategie"], "kyutai:jean")
+        for vieille in ("moteur", "voix_kyutai", "jeton_hf", "voix_voxtral"):
+            self.assertNotIn(vieille, v)
+
+    def test_ma_voix_et_windows(self):
+        v = self.migrer({"moteur": "kyutai", "voix_kyutai": "C:\\x\\ma_voix_calme.wav"})
+        self.assertEqual(v["choix_ingenieur"], "")  # l'ancienne « ma voix » de l'appli n'existe plus : défaut
+        v = self.migrer({"moteur": "windows"})
+        self.assertEqual((v["choix_ingenieur"], v["choix_strategie"]), ("windows", "windows"))
+
+    def test_choix_deja_fait_garde(self):
+        v = self.migrer({"choix_ingenieur": "windows", "choix_strategie": "", "voix_kyutai": "jean"})
+        self.assertEqual(v["choix_ingenieur"], "windows")
 
 
 class TestAtelier(unittest.TestCase):
     def test_voix_a_preparer(self):
-        import tempfile
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "outils"))
         import preparer_voix as P
         with tempfile.TemporaryDirectory() as src, tempfile.TemporaryDirectory() as out:
-            for nom in ("Marc.m4a", "Marc urgent.wav", "LISEZMOI.md", "Léa.mp3"):
+            for nom in ("Marc.m4a", "LISEZMOI.md", "Léa.mp3"):
                 (Path(src) / nom).write_bytes(b"x")
             (Path(out) / "Léa.safetensors").write_bytes(b"x")
-            self.assertEqual([c.name for _, c in P.a_preparer(src, out)], ["Marc urgent.safetensors", "Marc.safetensors"])
-
-
-class TestReglages(unittest.TestCase):
-    def test_voix_des_deux_agents(self):
-        reglages = {"moteur": "auto", "voix_kyutai": "jean", "voix_kyutai_strategie": "", "expressivite": "vivant",
-                    "voix_voxtral": "voice_589", "voix_voxtral_strategie": "", "cle_voxtral": "abc"}
-        with mock.patch.object(V.Voix, "__init__", return_value=None) as init:
-            V.Voix.depuis_config(reglages, "ingenieur")
-            self.assertEqual(init.call_args.args[-6:-2], ("jean", "vivant", "voice_589", "abc"))
-            V.Voix.depuis_config(reglages, "strategie")
-            self.assertEqual(init.call_args.args[-6:-2], ("estelle", "vivant", "voice_592", "abc"))
-
-    def test_catalogues(self):
-        self.assertIn("estelle", V.VOIX_KYUTAI.values())
-        self.assertEqual(len(V.VOIX_VOXTRAL), 4)
+            self.assertEqual([c.name for _, c in P.a_preparer(src, out)], ["Marc.safetensors"])
 
 
 if __name__ == "__main__":

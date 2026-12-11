@@ -8,7 +8,6 @@ Usage : python outils/preparer_voix.py [voix_sources] [voix_livrees]
 """
 
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,7 +18,7 @@ DUREE_MAX_S = 30
 
 
 def nom_de_voix(fichier):
-    """« Marc urgent.m4a » -> « Marc urgent » (caractères interdits dans un nom de fichier retirés)."""
+    """« Marc.m4a » -> « Marc » (caractères interdits dans un nom de fichier retirés)."""
     return "".join(c for c in Path(fichier).stem if c not in '<>:"/\\|?*').strip()
 
 
