@@ -1580,13 +1580,16 @@ def verifier_installation(chemin_rapport):
 
     def voix_kyutai():
         import time as t
-        from ingenieur.voix import catalogue, synthese_kyutai, telecharger_kyutai, voix_livrees
+        from ingenieur.voix import catalogue, fichier_voix_livree, synthese_kyutai, telecharger_kyutai, voix_livrees
         telecharger_kyutai(("marius", "estelle"))
         resultats = []
         for nom in ("marius", "estelle"):
             debut = t.monotonic()
             x, sr = synthese_kyutai("Radio check. Les pneus sont en température, on rentre dans deux tours.", nom)
             resultats.append(f"{nom} {len(x) / sr:.1f} s de voix en {t.monotonic() - debut:.1f} s")
+        for nom in voix_livrees().values():  # voix de l'atelier : lues sans jeton Hugging Face
+            x, sr = synthese_kyutai("Radio check, tu m'entends ?", fichier_voix_livree(nom))
+            resultats.append(f"{nom} (voix de l'appli) {len(x) / sr:.1f} s")
         return ", ".join(resultats) + f" ; {len(voix_livrees())} voix de l'appli, menu de {len(catalogue())} choix"
 
     etape("voix Kyutai", voix_kyutai)
