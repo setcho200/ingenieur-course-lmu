@@ -162,7 +162,7 @@ class Radio(threading.Thread):
             self.journal("Analyse continue : " + estimation(niveau_veille)["texte"], "info")
         # --- fin veille
         niveau_annonces = NIVEAUX_ANNONCES.get(c.get("annonces", "niveau", fallback="importantes"), 2)
-        cadence = self.cadence = Cadence.depuis_config(c, suivi)  # lignes droites + limite par tour
+        cadence = self.cadence = Cadence.depuis_config(c, suivi)  # limite par tour (ligne droite en option)
         self.bilan = debrief.Bilan()  # pertes virage par virage, pour le débrief
         mode = "ton abonnement" if getattr(self.ingenieur, "abonnement", False) else "ta clé API"
         if deux:
@@ -187,15 +187,15 @@ class Radio(threading.Thread):
                         return
                     # Pendant l'attente : annonces spontanées (carburant, drapeaux, dégâts...)
                     self.bilan.observer(suivi)
-                    conseil = self.bilan.prendre_conseil()
-                    if conseil and niveau_annonces >= 2:  # coaching (erreur répétée) : niveaux « importantes » et « toutes »
-                        cadence.ajouter(3, "coaching", conseil)
+                    if niveau_annonces >= 2:  # coaching (erreur répétée) : niveaux « importantes » et « toutes »
+                        self.coaching(suivi, cadence)
                     if self.bilan.session_terminee(suivi) and self.dire_debrief(suivi):
                         break  # le pilote a appuyé pendant le débrief
                     # (en ligne droite seulement, sauf urgence ; réparties entre stratège et ingénieur)
                     prochaine = cadence.prochaine(niveau_annonces) if niveau_annonces else None
                     if prochaine:
                         _, categorie, annonce = prochaine
+                        self.coaching_dit(suivi, annonce)
                         qui = agents.agent_annonce(categorie) if deux else agents.INGENIEUR
                         self.etat("parle")
                         self.journal(annonce, "annonce_strategie" if qui == agents.STRATEGIE else "annonce")
@@ -274,6 +274,44 @@ class Radio(threading.Thread):
         coupe = bool(self.voix.dire(debrief.texte_radio(d), interrompre=self.appuye))
         self.etat("prete")
         return coupe
+
+    def coaching(self, suivi, cadence):
+        """Conseils de pilotage dits par l'ingénieur, via la cadence des annonces : la priorité du coach du suivi
+        (une seule cause à la fois, seulement si elle se répète) et les progrès (« c'est mieux au virage 10 »).
+        Sans coach dans le suivi : les conseils du bilan local (ingenieur/debrief.py)."""
+        coach = getattr(suivi, "coach", None)
+        if coach is None:
+            conseil = self.bilan.prendre_conseil()
+            if conseil:
+                cadence.ajouter(3, "coaching", conseil)
+            return
+        maintenant = time.monotonic()
+        if maintenant - getattr(self, "_coach_vu", 0) < 2:
+            return  # le coach ne change qu'à chaque tour : pas la peine de l'interroger 100 fois par seconde
+        self._coach_vu = maintenant
+        try:
+            pr = coach.priorite()
+            progres = coach.progres()
+        except Exception:
+            return
+        if not hasattr(self, "_conseils_coach"):
+            self._conseils_coach = {}
+        if pr and pr.get("conseil") and pr.get("cle"):
+            self._conseils_coach[pr["conseil"]] = pr["cle"]
+            cadence.ajouter(2 if (pr.get("perte_s") or 0) >= 0.3 else 3, "coaching", pr["conseil"])
+        for p in progres or []:
+            if p.get("texte"):
+                cadence.ajouter(3, "coaching", p["texte"])
+
+    def coaching_dit(self, suivi, annonce):
+        """Un conseil du coach vient d'être dit : le coach ne le redira pas tant que l'erreur n'empire pas."""
+        cle = getattr(self, "_conseils_coach", {}).pop(annonce, None)
+        coach = getattr(suivi, "coach", None)
+        if cle and coach is not None:
+            try:
+                coach.marquer_annonce(cle)
+            except Exception:
+                pass
 
     # ------------------------------------------------------------------ deux agents
     def voix_de(self, agent):

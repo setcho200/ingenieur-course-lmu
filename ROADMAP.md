@@ -119,6 +119,7 @@ Objectifs fixés, et où on en est :
 - [x] Débrief local, sans IA (`ingenieur/debrief.py`, idées de LMU Engineer, Track Titan, Coach Dave Delta) : dis « débrief » ou attends la fin de session. Note sur 100, tour théorique, régularité, les 3 virages où tu perds le plus sur la session, UN objectif chiffré. Gardé dans le dossier historique.
 - [x] Coaching seulement quand une erreur se répète (même virage, 3 tours sur 4, au moins 15 centièmes), un seul conseil à la fois.
 - [x] Fiches de savoir « symptôme → réglage » et « pilotage en 4 phases » (freinage, entrée, milieu, sortie ; trail braking, blocages, patinage), envoyées seulement à l'ingénieur.
+- [x] V0.9.1 : les conseils de pilotage viennent du coach du suivi (une cause à la fois, 4 phases, « c'est mieux au virage 10 » quand c'est corrigé), dits par l'ingénieur (même règle que les autres annonces : plus d'attente de ligne droite par défaut) ; le débrief prend le tour théorique et les virages du coach ; les scénarios du stratège ne répètent plus les calculs du stratège avancé.
 - [ ] À valider en vrai : le routage sur tes vraies questions, la détection de ligne droite dans LMU, le débrief sur un vrai relais.
 
 ## À valider sur ton PC (impossible à tester sans le jeu)

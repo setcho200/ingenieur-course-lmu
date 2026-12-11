@@ -136,10 +136,41 @@ class Bilan:
 
 
 PERTE_COACHING_S = 0.15
+NOMS_PHASES = {"freinage": "au freinage", "entree": "à l'entrée", "corde": "à la corde", "sortie": "en sortie"}
+
+
+def virages_coach(suivi, n=3):
+    """Les n virages où je perds le plus selon le coach du suivi (perte moyenne et phase), ou []."""
+    coach = getattr(suivi, "coach", None)
+    if coach is None:
+        return []
+    try:
+        par_virage = (suivi.analyse().get("coach") or {}).get("par_virage") or {}
+    except Exception:
+        return []
+    res = []
+    for v, x in par_virage.items():
+        perte = x.get("perte_moy_s") or 0
+        if perte < 0.03:
+            continue
+        ph = x.get("phases") or {}
+        pire = max(ph, key=lambda k: ph[k] or 0) if ph else None
+        diag = f"temps perdu surtout {NOMS_PHASES.get(pire, pire)}" if pire else ""
+        res.append({"virage": v, "nom": x.get("nom") or f"virage {v}", "perte_moy_s": round(perte, 2),
+                    "frequence": None, "diagnostic": diag, "phase": pire})
+    return sorted(res, key=lambda r: -r["perte_moy_s"])[:n]
 
 
 def _conseil(diag):
     diag = diag or ""
+    if "au freinage" in diag:
+        return "freine fort tout de suite puis relâche en tournant, sans freiner plus tard"
+    if "à l'entrée" in diag:
+        return "relâche le frein plus progressivement en tournant pour aider l'avant"
+    if "à la corde" in diag:
+        return "porte plus de vitesse au point de corde, freinage un peu plus court"
+    if "en sortie" in diag:
+        return "remets les gaz plus tôt et progressivement, trajectoire ouverte en sortie"
     return ("freine un peu plus tôt et garde de la vitesse au point de corde" if "mini plus basse" in diag
             else "remets les gaz plus tôt, sortie propre" if "sortie" in diag or "remise" in diag
             else "freine plus tard, en dégressif" if "tôt" in diag
@@ -173,7 +204,16 @@ def calculer(suivi, bilan=None):
         conso = (a.get("carburant") or {}).get("conso_moy")
     except Exception:
         conso = None
-    virages = (bilan.pires_virages(3, len(propres)) if bilan else [])
+    virages = virages_coach(suivi)  # analyse fine du coach (4 phases par virage) si disponible
+    if not virages and bilan:
+        virages = bilan.pires_virages(3, len(propres))
+    coach = getattr(suivi, "coach", None)
+    try:
+        t_coach = coach.tour_theorique() if coach is not None else None
+    except Exception:
+        t_coach = None
+    if t_coach and t_coach < theorique:
+        theorique = round(t_coach, 3)  # meilleurs virages mis bout à bout : plus fin que les 3 secteurs
     if not virages:
         try:
             vir = suivi.analyse_virages()

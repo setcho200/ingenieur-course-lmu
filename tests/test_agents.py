@@ -139,8 +139,13 @@ class TestCourse(unittest.TestCase):
     def test_scenarios(self):
         b = scenarios.bloc(self.suivi)
         self.assertTrue(b.startswith("SCÉNARIOS"))
-        for mot in ("BOX CE TOUR", "SI FULL COURSE YELLOW", "DOUBLER LES PNEUS"):
+        for mot in ("BOX CE TOUR", "SI FULL COURSE YELLOW"):
             self.assertIn(mot, b)
+        # Doubler les pneus : déjà chiffré par le stratège avancé du suivi, pas répété ici
+        if (self.suivi.analyse().get("strategie_avancee") or {}).get("doubler_pneus"):
+            self.assertNotIn("DOUBLER LES PNEUS", b)
+        else:
+            self.assertIn("DOUBLER LES PNEUS", b)
 
     def test_debrief(self):
         d = debrief.calculer(self.suivi, self.bilan)
@@ -196,6 +201,30 @@ class TestRadioDeuxAgents(unittest.TestCase):
         r.bouton_strategie_utilise = True
         self.assertEqual(r.choisir_agent("où je perds du temps ?"), agents.STRATEGIE)
         self.assertEqual(self.moteur.mode_agents(configparser.ConfigParser()), "deux")
+
+    def test_coach_du_suivi(self):
+        r = self.radio()
+        marques = []
+
+        class Coach:
+            def priorite(self):
+                return {"cle": "freinage@6", "conseil": "Tertre Rouge : relâche le frein plus tôt.", "perte_s": 0.4}
+
+            def progres(self):
+                return [{"texte": "C'est mieux au virage 10."}]
+
+            def marquer_annonce(self, cle):
+                marques.append(cle)
+
+        suivi = types.SimpleNamespace(coach=Coach())
+        c = Cadence(_Suivi(), max_par_tour=10)
+        r.coaching(suivi, c)
+        textes = [a[2] for a in c.attente]
+        self.assertIn("Tertre Rouge : relâche le frein plus tôt.", textes)
+        self.assertIn("C'est mieux au virage 10.", textes)
+        self.assertEqual([a[0] for a in c.attente if a[2].startswith("Tertre")], [2])  # 4 dixièmes : importante
+        r.coaching_dit(suivi, "Tertre Rouge : relâche le frein plus tôt.")
+        self.assertEqual(marques, ["freinage@6"])
 
 
 if __name__ == "__main__":
