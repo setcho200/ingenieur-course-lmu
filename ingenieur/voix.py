@@ -294,19 +294,41 @@ def dossier_voix_livrees():
     return base / "voix_livrees"
 
 
+SUFFIXES_URGENT = (" urgent", "_urgent", "-urgent")
+
+
+def version_urgente(chemin):
+    """Pour une voix livrée « Nom.safetensors », chemin de « Nom urgent.safetensors » s'il existe, sinon ""."""
+    if not chemin or not str(chemin).endswith(".safetensors"):
+        return ""
+    f = Path(chemin)
+    for suffixe in SUFFIXES_URGENT:
+        u = f.with_name(f.stem + suffixe + ".safetensors")
+        if u.exists():
+            return str(u)
+    return ""
+
+
 def voix_livree(agent, humeur="calme"):
-    """Chemin de la voix livrée pour cet agent (« ingenieur » ou « strategie ») et cette humeur, ou ""."""
-    f = dossier_voix_livrees() / f"{agent}_{humeur}.safetensors"
-    return str(f) if f.exists() else ""
+    """Voix par défaut de l'agent (« ingenieur » ou « strategie ») : le fichier livré qui porte ce nom, ou ""."""
+    base = dossier_voix_livrees()
+    noms = [f"{agent}_{humeur}"] + ([agent] if humeur == "calme" else [f"{agent} {humeur}", f"{agent}-{humeur}"])
+    for nom in noms:
+        f = base / f"{nom}.safetensors"
+        if f.exists():
+            return str(f)
+    return ""
 
 
 def voix_livrees():
-    """{libellé: chemin} des voix livrées avec l'appli, pour les menus."""
-    noms = {"ingenieur": "ingénieur", "strategie": "stratège"}
+    """{libellé: chemin} des voix préparées avec l'atelier et livrées avec l'appli, pour les menus.
+    Les versions « urgent » n'apparaissent pas : elles sont prises toutes seules pour les drapeaux, box..."""
     voix = {}
-    for f in sorted(dossier_voix_livrees().glob("*.safetensors")):
-        agent, _, humeur = f.stem.partition("_")
-        voix[f"Voix de l'appli : {noms.get(agent, agent)} ({humeur or 'calme'})"] = str(f)
+    for f in sorted(dossier_voix_livrees().glob("*.safetensors"), key=lambda x: x.stem.lower()):
+        if f.stem.lower().endswith(SUFFIXES_URGENT):
+            continue
+        nom = f.stem.replace("_", " ").strip()
+        voix[f"{nom[:1].upper()}{nom[1:]} (voix de l'appli)"] = str(f)
     return voix
 
 
@@ -507,11 +529,16 @@ class Voix:
         cle = v.get("cle_voxtral", "")
         if not cle and hasattr(v, "parser"):  # section de config.ini : la clé Mistral est rangée avec les IA
             cle = v.parser.get("cerveau", "cle_mistral", fallback="")
-        voix_urgente = v.get("voix_kyutai_urgente", "") or voix_livree("ingenieur", "urgent")
+        if voix_kyutai.endswith(".safetensors"):  # voix préparée avec l'atelier : sa version « urgent », si elle existe
+            voix_urgente = version_urgente(voix_kyutai) or (voix_livree("ingenieur", "urgent")
+                                                            if not v.get("voix_kyutai", "") else "")
+        else:  # ma voix enregistrée dans l'appli (ou voix du catalogue)
+            voix_urgente = v.get("voix_kyutai_urgente", "") if est_enregistrement(voix_kyutai) else ""
         if agent == "strategie":
             voix_voxtral = v.get("voix_voxtral_strategie", "") or "voice_592"
-            voix_urgente = voix_livree("strategie", "urgent")
             voix_kyutai = v.get("voix_kyutai_strategie", "") or voix_livree("strategie", "calme") or "estelle"
+            voix_urgente = version_urgente(voix_kyutai) or (voix_livree("strategie", "urgent")
+                                                            if not v.get("voix_kyutai_strategie", "") else "")
             voix_edge = v.get("voix_strategie", "") or "fr-FR-VivienneMultilingualNeural"
             voix_piper = v.get("voix_piper_strategie", "") or "fr_FR-tom-medium"
             voix_super = v.get("voix_super_strategie", "") or "F1"

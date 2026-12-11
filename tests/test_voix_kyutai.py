@@ -120,19 +120,39 @@ class TestVoixLivrees(unittest.TestCase):
     def test_voix_livree_par_defaut(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "ingenieur_calme.safetensors").write_bytes(b"x")
+            for nom in ("ingenieur", "ingenieur urgent", "Marc", "Marc urgent", "julie_la_strat"):
+                (Path(d) / f"{nom}.safetensors").write_bytes(b"x")
             with mock.patch.object(V, "dossier_voix_livrees", return_value=Path(d)), \
                     mock.patch.object(V.Voix, "__init__", return_value=None) as init:
-                self.assertTrue(V.voix_livree("ingenieur").endswith("ingenieur_calme.safetensors"))
+                self.assertTrue(V.voix_livree("ingenieur").endswith("ingenieur.safetensors"))
+                self.assertTrue(V.voix_livree("ingenieur", "urgent").endswith("ingenieur urgent.safetensors"))
                 self.assertEqual(V.voix_livree("strategie"), "")
-                self.assertEqual(len(V.voix_livrees()), 1)
-                V.Voix.depuis_config({"voix_kyutai": ""}, "ingenieur")
-                self.assertTrue(init.call_args.args[9].endswith("ingenieur_calme.safetensors"))
+                self.assertEqual(list(V.voix_livrees()), ["Ingenieur (voix de l'appli)", "Julie la strat (voix de l'appli)",
+                                                          "Marc (voix de l'appli)"])
+                V.Voix.depuis_config({"voix_kyutai": ""}, "ingenieur")  # par défaut : la voix « ingenieur »
+                self.assertTrue(init.call_args.args[9].endswith("ingenieur.safetensors"))
+                self.assertTrue(init.call_args.args[13].endswith("ingenieur urgent.safetensors"))
+                marc = V.voix_livrees()["Marc (voix de l'appli)"]
+                V.Voix.depuis_config({"voix_kyutai_strategie": marc}, "strategie")  # Marc choisi pour le stratège
+                self.assertEqual(init.call_args.args[9], marc)
+                self.assertTrue(init.call_args.args[13].endswith("Marc urgent.safetensors"))
                 V.Voix.depuis_config({"voix_kyutai_strategie": ""}, "strategie")
                 self.assertEqual(init.call_args.args[9], "estelle")
 
     def test_dossier_livre_dans_le_depot(self):
         self.assertTrue((V.dossier_voix_livrees() / "LISEZMOI.txt").exists())
+
+
+class TestAtelier(unittest.TestCase):
+    def test_voix_a_preparer(self):
+        import tempfile
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "outils"))
+        import preparer_voix as P
+        with tempfile.TemporaryDirectory() as src, tempfile.TemporaryDirectory() as out:
+            for nom in ("Marc.m4a", "Marc urgent.wav", "LISEZMOI.md", "Léa.mp3"):
+                (Path(src) / nom).write_bytes(b"x")
+            (Path(out) / "Léa.safetensors").write_bytes(b"x")
+            self.assertEqual([c.name for _, c in P.a_preparer(src, out)], ["Marc urgent.safetensors", "Marc.safetensors"])
 
 
 class TestReglages(unittest.TestCase):
