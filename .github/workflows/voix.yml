@@ -27,6 +27,9 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Installer ffmpeg (conversion des enregistrements)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
       - name: Installer Kyutai
         run: pip install --extra-index-url https://download.pytorch.org/whl/cpu pocket-tts
 
