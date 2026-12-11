@@ -44,6 +44,8 @@ def scenarios(suivi):
     """Les scénarios chiffrés, en lignes de texte (liste vide si pas encore assez de données)."""
     a, e = suivi.analyse(), suivi.instantane()
     st, cb, pn = a.get("strategie") or {}, a.get("carburant") or {}, a.get("pneus") or {}
+    # Ce que le stratège avancé du suivi calcule déjà (CALCULS DU STRATÈGE) n'est pas répété ici.
+    sa = a.get("strategie_avancee") or {}
     j = e.get("joueur", {})
     lignes = []
     perte = st.get("perte_arret_s")
@@ -72,8 +74,8 @@ def scenarios(suivi):
             txt += f", autonomie {cb['tours_restants']:.1f} tours ({cb.get('limitant', 'carburant')})"
         lignes.append(txt + ".")
 
-    # 3) Box sous Full Course Yellow
-    if perte:
+    # 3) Box sous Full Course Yellow (le suivi ne le chiffre que pendant une FCY ; ici, d'avance)
+    if perte and not (sa.get("fcy") or {}).get("actif"):
         perte_fcy = perte * FACTEUR_FCY
         n_fcy, qui_fcy = places_perdues(e, perte_fcy)
         txt = (f"SI FULL COURSE YELLOW : un arrêt ne coûterait qu'environ {perte_fcy:.0f} s (estimation), "
@@ -87,7 +89,7 @@ def scenarios(suivi):
 
     # 4) Doubler les pneus
     roues = pn.get("roues") or {}
-    if roues:
+    if roues and not sa.get("doubler_pneus"):
         pire = min(roues, key=lambda r: roues[r].get("usure_fin_double_relais", 100))
         fin = roues[pire].get("usure_fin_double_relais")
         if fin is not None:
@@ -109,7 +111,7 @@ def scenarios(suivi):
                       f"l'arrivée ({st.get('un_arret_de_moins_avis', '?')}).")
 
     # 6) Arrêts des rivaux directs (si le suivi connaît leur autonomie)
-    for r in (a.get("rivaux") or {}).get("classe", [])[:2]:
+    for r in ([] if sa.get("undercut") else (a.get("rivaux") or {}).get("classe", [])[:2]):
         dans = r.get("arret_dans_tours", r.get("tours_avant_arret"))
         estime = ""
         if dans is None and r.get("tours_depuis_arret") is not None and st.get("tours_par_relais_plein"):
