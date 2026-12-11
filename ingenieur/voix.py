@@ -58,8 +58,9 @@ VOIX_KYUTAI = {
     "Fantine (femme)": "fantine",
     "Alba (femme)": "alba",
 }
-# Expressivité = « température » du modèle : plus elle est haute, plus l'intonation varie.
-EXPRESSIVITES = {"calme": 0.3, "normal": 0.5, "vivant": 0.7}
+# Expressivité = « température » du modèle : plus elle est haute, plus l'intonation varie, mais plus la voix
+# risque de bafouiller. 0,3 (réglage d'origine de Kyutai) est le plus sûr.
+EXPRESSIVITES = {"calme": 0.2, "normal": 0.3, "vivant": 0.45}
 LANGUE_KYUTAI = "french"
 DEFAUT_KYUTAI = {"ingenieur": "marius", "strategie": "estelle"}
 DEFAUT_EN_LIGNE = {"ingenieur": "fr-FR-RemyMultilingualNeural", "strategie": "fr-FR-VivienneMultilingualNeural"}
@@ -198,8 +199,12 @@ def etat_voix_kyutai(nom):
     return _kyutai["voix"][nom]
 
 
-def synthese_kyutai(texte, voix="estelle", expressivite="normal"):
-    """Phrase -> (échantillons float mono, fréquence) avec Kyutai Pocket TTS."""
+def synthese_kyutai(texte, voix="estelle", expressivite="normal", lettres=True):
+    """Phrase -> (échantillons float mono, fréquence) avec Kyutai Pocket TTS.
+    Les nombres sont d'abord écrits en lettres : Kyutai bafouille sur les chiffres."""
+    if lettres:
+        from ingenieur.nombres import en_toutes_lettres
+        texte = en_toutes_lettres(texte)
     with _verrou_kyutai:
         etat = etat_voix_kyutai(voix)
         modele = _kyutai["modele"]

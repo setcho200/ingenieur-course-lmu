@@ -22,7 +22,24 @@ PHRASE = ("Bien reçu. Tes pneus avant sont à 92 degrés, c'est bon. Il te rest
 # Phrase « à chaud » pour entendre l'émotion
 PHRASE_EMOTION = ("Allez, allez ! Il est à quatre dixièmes derrière, tu tiens bon ! Super relance, "
                   "c'est exactement ce qu'il fallait faire.")
+# Phrase pleine de chiffres : Kyutai bafouillait dessus avant qu'on les écrive en lettres.
+PHRASE_CHIFFRES = "Tu es P3, meilleur tour 1:32.4, à +1.2s devant. Pneus à 92°C, 26,5 psi. Essence : 6,9 tours, 35 %."
 SR = 44100
+
+
+def reecouter(sources_chiffres):
+    """La reconnaissance vocale réécoute chaque voix : on lit ce qu'elle a compris (avant / après les lettres)."""
+    try:
+        from faster_whisper import WhisperModel
+        modele = WhisperModel("small", device="cpu", compute_type="int8")
+    except Exception as err:
+        print("réécoute impossible :", err)
+        return
+    print("Phrase :", PHRASE_CHIFFRES)
+    for nom, (x, sr) in sources_chiffres.items():
+        x16 = np.interp(np.arange(0, len(x) / sr, 1 / 16000), np.arange(len(x)) / sr, x).astype(np.float32)
+        segments, _ = modele.transcribe(x16, language="fr", beam_size=5)
+        print(f"  {nom:32s} -> {' '.join(s.text.strip() for s in segments)}")
 
 
 def ecrire(chemin, x, sr=SR):
@@ -72,6 +89,18 @@ def main(sortie):
                 sources[f"kyutai_{code}"] = vers_44k(*V.synthese_kyutai(PHRASE, code, "normal"))
             except Exception as err:
                 print("échec kyutai", code, err)
+        chiffres = {}
+        for nom in list(V.voix_livrees().values()) + ["marius", "estelle"]:
+            voix_k = V.fichier_voix_livree(nom) or nom
+            for lettres in (False, True):
+                try:
+                    x, sr = V.synthese_kyutai(PHRASE_CHIFFRES, voix_k, "normal", lettres=lettres)
+                    etiquette = f"{nom}_chiffres_{'en_lettres' if lettres else 'bruts'}"
+                    chiffres[etiquette] = (x, sr)
+                    sources[etiquette] = vers_44k(x, sr)
+                except Exception as err:
+                    print("échec chiffres", nom, err)
+        reecouter(chiffres)
         for code in ("marius", "estelle"):
             for niveau in ("calme", "vivant"):
                 sources[f"kyutai_{code}_{niveau}"] = vers_44k(*V.synthese_kyutai(PHRASE_EMOTION, code, niveau))
