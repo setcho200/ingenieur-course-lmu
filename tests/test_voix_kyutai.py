@@ -147,6 +147,12 @@ class TestAtelier(unittest.TestCase):
             (Path(out) / "Léa.safetensors").write_bytes(b"x")
             self.assertEqual([c.name for _, c in P.a_preparer(src, out)], ["Marc.safetensors"])
 
+    def test_version_suivante(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "outils"))
+        import version_suivante as VS
+        self.assertEqual(VS.suivante("0.9.2"), "0.9.3")
+        self.assertEqual(VS.suivante("1.0.9"), "1.0.10")
+
 
 if __name__ == "__main__":
     unittest.main()

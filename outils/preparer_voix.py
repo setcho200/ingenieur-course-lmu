@@ -42,13 +42,40 @@ def en_wav(source, dossier):
     return cible
 
 
+FICHIER_CLONAGE = ("kyutai/pocket-tts", "languages/french/model.safetensors")
+
+
+def verifier_acces(jeton):
+    """Dit clairement pourquoi Hugging Face refuse le modèle qui clone (le message de pocket-tts est muet)."""
+    from huggingface_hub import HfApi, hf_hub_download
+    try:
+        compte = HfApi().whoami(token=jeton)
+        print(f"Jeton accepté : compte Hugging Face « {compte.get('name', '?')} ».")
+    except Exception as err:
+        return (f"Hugging Face refuse le jeton ({type(err).__name__}). Recrée un jeton « Read » sur "
+                "https://huggingface.co/settings/tokens et colle-le dans le secret HF_TOKEN, sans espace.")
+    try:
+        hf_hub_download(*FICHIER_CLONAGE, token=jeton)
+    except Exception as err:
+        texte = str(err).splitlines()[0][:300]
+        return ("Le jeton marche, mais ce compte n'a pas accès au modèle qui clone les voix. Ouvre "
+                "https://huggingface.co/kyutai/pocket-tts connecté à ce compte et accepte les conditions "
+                f"(bouton « Agree and access repository »). Détail : {type(err).__name__} : {texte}")
+    return ""
+
+
 def main(sources="voix_sources", sortie="voix_livrees"):
-    if not os.environ.get("HF_TOKEN"):
+    jeton = os.environ.get("HF_TOKEN", "").strip()  # un espace ou un retour à la ligne collé avec le jeton le casse
+    if not jeton:
         sys.exit("Il manque le jeton Hugging Face : ajoute le secret HF_TOKEN au dépôt (voir voix_sources/LISEZMOI.md).")
+    os.environ["HF_TOKEN"] = jeton
     travail = a_preparer(sources, sortie)
     if not travail:
         print("Rien à préparer : toutes les voix sont à jour.")
         return 0
+    diagnostic = verifier_acces(jeton)
+    if diagnostic:
+        sys.exit(diagnostic)
     from pocket_tts import TTSModel, export_model_state
     modele = TTSModel.load_model(language="french")
     if not getattr(modele, "has_voice_cloning", False):

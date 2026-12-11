@@ -1,5 +1,6 @@
 # Atelier des voix : à chaque enregistrement déposé dans voix_sources/ (sur main), fabrique la voix Kyutai
-# correspondante et l'ajoute dans voix_livrees/ (elle sera dans les menus de l'appli à la prochaine version).
+# correspondante, l'ajoute dans voix_livrees/, passe à la version suivante et lance la publication de l'appli :
+# la nouvelle voix est dans le menu pour tout le monde, sans rien faire de plus.
 # Une seule fois avant : secret HF_TOKEN (Settings > Secrets and variables > Actions), jeton « Read » d'un compte
 # Hugging Face qui a accepté les conditions de https://huggingface.co/kyutai/pocket-tts
 name: Préparer les voix
@@ -7,11 +8,14 @@ name: Préparer les voix
 on:
   push:
     branches: [main]
-    paths: ["voix_sources/**"]
+    paths: ["voix_sources/**", "outils/preparer_voix.py", ".github/workflows/voix.yml"]
+  pull_request:  # essai de l'atelier sur une PR : fabrique les voix sans rien enregistrer
+    paths: ["voix_sources/**", "outils/preparer_voix.py", ".github/workflows/voix.yml"]
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write  # pour lancer la publication de l'appli
 
 jobs:
   voix:
@@ -23,6 +27,9 @@ jobs:
         with:
           python-version: "3.13"
 
+      - name: Installer ffmpeg (conversion des enregistrements)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
       - name: Installer Kyutai
         run: pip install --extra-index-url https://download.pytorch.org/whl/cpu pocket-tts
 
@@ -31,11 +38,29 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: python outils/preparer_voix.py voix_sources voix_livrees
 
+      - name: Garder les voix de l'essai (PR)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: voix-preparees
+          path: voix_livrees/*.safetensors
+          if-no-files-found: ignore
+
       - name: Ranger les voix dans le dépôt
+        if: github.event_name != 'pull_request'
         run: |
           git add voix_livrees
           if git diff --cached --quiet; then echo "Aucune nouvelle voix."; exit 0; fi
           git config user.name "Atelier des voix"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git commit -m "Nouvelles voix préparées par l'atelier"
+          python outils/version_suivante.py
+          git add VERSION app.py
+          git commit -m "Nouvelles voix préparées par l'atelier (version $(cat VERSION))"
           git push
+          echo "PUBLIER=oui" >> "$GITHUB_ENV"
+
+      - name: Publier l'appli avec les nouvelles voix
+        if: env.PUBLIER == 'oui'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run exe-windows.yml --ref main

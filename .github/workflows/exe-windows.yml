@@ -93,7 +93,8 @@ jobs:
           retention-days: 30
 
       - name: Publier la version
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        # push sur main, ou lancement par l'atelier des voix (nouvelles voix = nouvelle version)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
