@@ -11,6 +11,7 @@ on renvoie None et c'est l'IA qui répond.
 
 import re
 
+from telemetrie.plan_course import quoi_faire
 from ingenieur.contexte import _sans_accents
 from ingenieur.lecture import nom_rival
 
@@ -161,6 +162,11 @@ def _arrets(a, e):
 
 
 def _quand_box(a, e):
+    plan = (a.get("strategie_avancee") or {}).get("plan") or {}
+    if plan and not plan["infaisable"]:
+        if not plan["arrets"]:
+            return "Plus d'arrêt, tu vas au bout."
+        return f"Fin du tour {plan['arrets'][0]['tour']} : {quoi_faire(plan['arrets'][0])}."
     st, tour = a.get("strategie", {}), (e.get("joueur") or {}).get("tours_completes")
     dernier = st.get("dernier_tour_possible")
     if not dernier or st.get("arrets_necessaires") == 0:
