@@ -73,6 +73,12 @@ def _pneus(a, e):
     elif len(froids) >= 3:
         phrase += " ; ils sont encore froids, prudence quelques virages"
         gravite = max(gravite, 1)
+    else:
+        tiedes = [r for r, x in roues.items() if (x.get("ecart_optimum") or 0) <= -5]
+        if tiedes:
+            essieux = {r[:2] for r in tiedes}  # AV ou AR
+            phrase += (" ; l'arrière est encore un peu froid" if essieux == {"AR"} else
+                       " ; l'avant est encore un peu froid" if essieux == {"AV"} else " ; ils sont encore un peu froids")
     return "pneus", gravite, phrase
 
 
@@ -126,6 +132,10 @@ def _derriere(a, e):
     if ecart < 0.7:
         plus = " et elle a plus de rythme que lui" if v is not None and v <= -0.1 else ""
         return "derrière", 2, f"{nom} est dans ses échappements{plus}"
+    if ecart <= 1.5:  # à portée d'une erreur ou d'un arrêt anticipé : jamais « tranquille derrière »
+        if v is not None and v <= -0.1:
+            return "derrière", 1, f"{nom} est juste derrière et elle revient"
+        return "derrière", 1, f"{nom} est juste derrière, il la tient mais elle est à portée"
     if v is not None and v <= -0.1 and tours and tours <= 15:
         return "derrière", 1, f"{nom} revient, sur lui dans {_tours(max(1, round(tours)))} environ"
     if v is not None and v >= 0.1:
@@ -144,7 +154,7 @@ def _meteo(a, e):
         return "météo", 2, "la piste sèche : les slicks redeviennent plus rapides"
     if pluie >= 5:
         if h >= seuil - 2:
-            return "météo", 2, "il pleut, les slicks tiennent encore mais plus pour longtemps : préparer les pneus pluie"
+            return "météo", 2, f"il pleut, les slicks tiennent encore mais plus pour longtemps : pneus pluie dès {seuil:g} pour cent d'humidité"
         return "météo", 1, "il commence à pleuvoir, la piste tient encore en slicks"
     # la prochaine pluie sérieuse, si elle est dans l'heure
     pluies = [p["dans_s"] for p in mt.get("previsions") or [] if (p.get("risque_pluie_pct") or 0) >= 50
@@ -200,7 +210,10 @@ def lire(suivi):
     except Exception:
         return []
     res = []
+    fcy = (e.get("drapeaux") or {}).get("full_course_yellow")
     for f in LECTURES:
+        if fcy and f in (_devant, _derriere):
+            continue  # au ralenti, « il s'échappe » ou « il revient » n'a aucun sens
         try:
             x = f(a, e)
         except (KeyError, TypeError, ValueError):

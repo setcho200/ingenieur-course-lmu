@@ -209,6 +209,30 @@ class TestApprentissage(unittest.TestCase):
         self.assertIsNone(apprentissage.sujet_coupe(lignes[:2]))
 
 
+class TestDefautsDuDuel(unittest.TestCase):
+    """Les erreurs relevées par le duel avant/après du 21 déc. 2026."""
+
+    def pilote(self, scenario, question):
+        return preparation.separer(preparation.tableau(scenarios.construire(scenario)[0], question, "strategie"))
+
+    def test_urgence_deja_annoncee_reste_en_tete_du_bilan(self):
+        _, pilote = self.pilote("crevaison", "Fais-moi un bilan.")
+        self.assertIn("crevaison avant gauche", pilote)
+
+    def test_point_sur_un_sujet(self):
+        tableau, pilote = self.pilote("pluie", "Fais-moi un point météo.")
+        self.assertIn("CE sujet", pilote)
+        self.assertIn("PISTE ET MÉTÉO", tableau)
+
+    def test_pas_de_rythme_des_rivaux_sous_fcy(self):
+        themes = {t for t, _, _ in lecture.lire(scenarios.construire("fcy")[0])}
+        self.assertFalse(themes & {"devant", "derrière"})
+
+    def test_voiture_a_sept_dixiemes_reste_une_menace(self):
+        phrase = next(p for t, _, p in lecture.lire(scenarios.construire("course")[0]) if t == "derrière")
+        self.assertIn("à portée", phrase)
+
+
 class TestDosage(unittest.TestCase):
     def codes(self, reponse, type_):
         return {c for c, _, _ in regles.verifier_forme(reponse, {"type": type_})}
