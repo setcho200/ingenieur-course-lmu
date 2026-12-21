@@ -344,7 +344,7 @@ class SourceLMU:
             "circuit": texte(info.mTrackName),
             "phase": PHASES.get(info.mGamePhase, str(info.mGamePhase)),
             "temps_ecoule_s": round(info.mCurrentET, 2),
-            "temps_restant_s": round(restant, 1) if restant and restant > 0 else None,
+            "temps_restant_s": round(max(0.0, restant), 1) if restant is not None else None,  # 0 = temps écoulé
             "tours_max": info.mMaxLaps if 0 < info.mMaxLaps < 10000 else None,
             "longueur_circuit_m": round(info.mLapDist, 1),
             "nb_voitures": nb,

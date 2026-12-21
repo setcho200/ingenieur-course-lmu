@@ -99,7 +99,7 @@ INTENTIONS = [
     ("donnee_rival", (r"(pression|temperature|usure|pneus?|freins?|carto|reglage)s? (de|des) (la |sa )?(voiture|porsche|toyota|ferrari|bmw|cadillac|alpine|peugeot|rival|adversaire)",)),
     ("reglage", (r"sous.?vir", r"sur.?vir", r"reglage", r"setup", r"glisse", r"instable", r"pas de grip")),
     ("arret_rival", (r"(devant|derriere|il|elle|lui|rival|leader).{0,25}s.arret", r"s.arrete.{0,10}quand")),
-    ("position_piste", (r"ou.{0,10}sur la piste", r"sur la piste.{0,20}par rapport")),
+    ("position_piste", (r"\bou\b.{0,10}sur la piste", r"sur la piste.{0,20}par rapport")),
     ("pluie", (r"pluie", r"meteo", r"pleu", r"pneus? plus", r"slick", r"humid", r"mouill", r"intermediaire")),
     ("lift", (r"lift", r"livre", r"coast", r"economi", r"tour de plus", r"arret de moins")),
     ("cout_arret", (r"perds? combien de places?", r"places?.{0,20}(rentre|stand|box|arret)", r"(rentre|box|stand|arret).{0,30}places?",

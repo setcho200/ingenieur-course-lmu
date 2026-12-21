@@ -25,6 +25,7 @@ import math
 import statistics
 import threading
 import time
+from bisect import bisect_left, bisect_right
 from collections import deque
 from pathlib import Path
 
@@ -697,6 +698,8 @@ class SuiviCourse:
                 self._alerte(("choc", dg["dernier_choc_temps_s"]), 1 if gros else 2, "degats",
                              "Gros choc ! Ça va ? Je regarde les dégâts." if gros else "Petit contact, je surveille.")
         for r in dg.get("crevaisons", []):
+            if r in adg.get("crevaisons", []):
+                continue  # déjà notée : une crevaison dure plusieurs minutes, une seule ligne suffit
             self._evenement(et, tour, f"Crevaison {r}.")
             self._alerte(("crevaison", r, j["arrets"]), 1, "degats",
                          f"Crevaison {NOMS_ROUES[r]} ! Rentre aux stands doucement.")
@@ -742,15 +745,17 @@ class SuiviCourse:
                 limite = "d'énergie" if st.get("limitant") == "énergie virtuelle" else "d'essence"
                 relais = self.relais[-1]["num"] if self.relais else 0
                 if reste <= 1.2:
-                    self._alerte(("carbu", relais, 1), 1, "carburant", f"Box, box, box ce tour. Plus que {reste:.1f} tour {limite}.")
+                    self._alerte(("carbu", relais, 1), 1, "carburant", "Box, box, box ce tour. " + (f"Moins d'un tour {limite}." if reste < 1 else f"Un tour {limite}, pas plus."))
                 elif reste <= 2.2:
                     self._alerte(("carbu", relais, 2), 2, "carburant", f"Deux tours {limite} restants, on prépare l'arrêt.")
                 elif reste <= 3.5:
                     self._alerte(("carbu", relais, 3), 3, "carburant", f"Environ trois tours {limite}.")
             # La voiture derrière revient
-            ecart = j.get("ecart_derriere_meme_classe_s")
+            ecart = self._menace_derriere(etat)
             if ecart is not None and ecart < 1.0:
-                self._alerte(("derriere", tour // 3), 3, "rivaux", f"Voiture derrière à {ecart:.1f} seconde, défends.")
+                dixiemes = max(1, round(ecart * 10))
+                texte = "une seconde" if dixiemes >= 10 else f"{dixiemes} dixième{'s' if dixiemes > 1 else ''}"
+                self._alerte(("derriere", tour // 3), 3, "rivaux", f"Voiture derrière à {texte}, défends.")
         # Fin de course
         restant = etat["session"].get("temps_restant_s")
         if course and restant:
@@ -758,8 +763,39 @@ class SuiviCourse:
                 if restant <= minutes * 60 < restant + 3:
                     self._alerte(("fin", minutes), 2, "course", f"Encore {minutes} minutes de course.")
 
+    @staticmethod
+    def _menace_derriere(etat):
+        """Écart (s) avec la voiture de ma classe juste derrière, si elle se bat vraiment avec moi : même tour,
+        en piste, course lancée (ni 1er tour, ni full course yellow). None sinon. Le jeu donne 0 quand l'écart
+        n'est pas mesuré (grille, voiture à un tour) : ce n'est pas une menace."""
+        j = etat["joueur"]
+        if j["tours_completes"] < 1 or etat["session"].get("phase") != "drapeau vert" \
+                or etat.get("drapeaux", {}).get("full_course_yellow"):
+            return None
+        _, derriere = _voisins_classe(etat.get("classement", []), j)
+        if not derriere or derriere.get("aux_stands") or derriere.get("statut") != "en course" \
+                or derriere.get("tours_derriere_leader") != j.get("tours_derriere_leader"):
+            return None
+        ecart = j.get("ecart_derriere_meme_classe_s")
+        return ecart if ecart and ecart > 0 else None
+
+    def _dernier_tour_au_temps(self, etat):
+        """Course au temps, chrono écoulé : ce tour est-il mon dernier ? Oui, sauf si le leader est derrière
+        moi sur la piste : il passera la ligne après moi, et il me restera un tour."""
+        leader = next((l for l in etat.get("classement", []) if l.get("position") == 1), None)
+        if not leader or leader["est_joueur"]:
+            return True
+        return leader["distance_tour_m"] >= etat["joueur"]["distance_tour_m"]
+
     def voitures_en_fin(self, etat):
         """Vrai si la course est sur le point de finir (pas d'alerte de stand inutile)."""
+        if etat["session"].get("phase") == "session terminée":
+            return True
+        if etat["session"].get("temps_restant_s") == 0:  # 0 = temps écoulé (None = course sans limite de temps)
+            if self._dernier_tour_au_temps(etat):
+                return True
+            cb = self.analyse_carburant()
+            return (cb.get("tours_restants") or 0) >= 2 - cb["fraction_tour"]
         st = self.analyse_strategie()
         return st.get("arrets_necessaires") == 0
 
@@ -1534,6 +1570,7 @@ def detecter_virages(trace, longueur):
     pts = sorted((d, v) for d, v in trace if 0 <= d <= longueur)
     if len(pts) < 50:
         return []
+    dist = [d for d, _ in pts]  # triées : on cherche les voisins par dichotomie, pas en relisant tout le tour
     # lissage
     lisse = []
     for i in range(len(pts)):
@@ -1542,10 +1579,10 @@ def detecter_virages(trace, longueur):
     # creux : minimum local sur ±150 m, et au moins 20 km/h sous le maximum des 400 m précédents
     creux = []
     for i, (d, v) in enumerate(lisse):
-        voisins = [w for (x, w) in lisse if abs(x - d) <= 150]
+        voisins = [w for _, w in lisse[bisect_left(dist, d - 150):bisect_right(dist, d + 150)]]
         if v > min(voisins) + 1e-9:
             continue
-        avant = [w for (x, w) in lisse if d - 400 <= x < d]
+        avant = [w for _, w in lisse[bisect_left(dist, d - 400):bisect_left(dist, d)]]
         if not avant or max(avant) - v < 20:
             continue
         if creux and d - creux[-1][0] < 250:  # chicane : on garde le point le plus lent
