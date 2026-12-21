@@ -7,6 +7,7 @@ de mots pour l'IA, donc des réponses plus rapides, et des calculs justes (faits
 pas par l'IA).
 """
 
+from telemetrie import plan_course
 from telemetrie.lecteur_lmu import format_duree
 
 NOMS_ROUES = {"AVG": "AVG", "AVD": "AVD", "ARG": "ARG", "ARD": "ARD"}
@@ -312,7 +313,7 @@ def sections(suivi):
                      f"dernier tour possible = tour {st.get('dernier_tour_possible')}")
     if st.get("tours_avant_arrivee") is not None:
         strat.append(f"arrivée estimée dans {st['tours_avant_arrivee']} tours (tour {st['tour_arrivee']}, "
-                     f"{'selon le temps restant et mon rythme' if st.get('base_fin') == 'temps' else 'nombre de tours'})")
+                     f"{'selon le temps restant, le leader et les arrêts à venir' if st.get('base_fin') == 'temps' else 'nombre de tours'})")
     if st.get("tours_par_relais_plein"):
         strat.append(f"relais complet = {st['tours_par_relais_plein']} tours")
     if st.get("arrets_necessaires") is not None:
@@ -326,7 +327,7 @@ def sections(suivi):
                              f"de course ({st['un_arret_de_moins_avis']})")
             if st.get("fenetre_dernier_arret_a_partir_du_tour"):
                 strat.append(f"dernier arrêt possible à partir du tour {st['fenetre_dernier_arret_a_partir_du_tour']}")
-            if st.get("essence_a_mettre_pour_finir_l"):
+            if st.get("essence_a_mettre_pour_finir_l") and not (a.get("strategie_avancee") or {}).get("plan"):
                 strat.append(f"pour finir : mettre environ {st['essence_a_mettre_pour_finir_l']} L"
                              + (f" et {st['energie_a_mettre_pour_finir_pct']} % d'énergie" if st.get("energie_a_mettre_pour_finir_pct") else ""))
     plus = st.get("un_tour_de_plus")
@@ -504,7 +505,7 @@ def _rubriques_v07_v10(R, a):
             morceaux.append(f"{abs(f['ecart_s']):.1f} s {'devant' if f['ecart_s'] < 0 else 'derrière'}")
         if f.get("ve_pct") is not None:
             morceaux.append(f"énergie {f['ve_pct']:.0f} %")
-        elif f.get("carburant_pct") is not None:
+        elif f.get("carburant_pct") and f.get("conso_pct"):      # une essence qui ne bouge jamais n'est pas transmise
             morceaux.append(f"essence {f['carburant_pct']:.0f} %")
         if f.get("conso_ve"):
             morceaux.append(f"conso {f['conso_ve']:.2f} %/tour")
@@ -533,7 +534,7 @@ def _rubriques_v07_v10(R, a):
         bloc.append("  " + ", ".join(morceaux))
     if bloc:
         R.rubrique = "muret"
-        entete = "MURET (carburant, énergie et pneus des rivaux, mesurés en direct)"
+        entete = "MURET (énergie et pneus des rivaux ; leur essence n'est pas connue quand seule l'énergie est donnée)"
         if mu.get("mon_autonomie_tours") is not None:
             entete += f", mon autonomie {mu['mon_autonomie_tours']} tours"
         L.append(entete + " :\n" + "\n".join(bloc))
@@ -565,6 +566,11 @@ def _rubriques_v07_v10(R, a):
                  + (". Ma classe : " + " ; ".join(bilan[:5]) if bilan else "") + ".")
     # ---------------------------------------------------------------- stratège avancé (V0.9)
     sa = a.get("strategie_avancee") or {}
+    plan = plan_course.lignes(sa.get("plan"))
+    if plan:
+        R.rubrique = "strategie_av"
+        L.append("PLAN DE COURSE (le meilleur calculé jusqu'à l'arrivée ; en cas de désaccord, il prime sur le reste) :\n"
+                 + "\n".join("  " + x for x in plan))
     lignes = []
     if sa.get("perte_arret_s"):
         lignes.append(f"un arrêt coûte {sa['perte_arret_s']:.0f} s ({sa.get('perte_arret_source')}), "
@@ -583,13 +589,13 @@ def _rubriques_v07_v10(R, a):
         lignes.append(f"{u['voiture']} ({u['position']}, {u['ecart_s']} s, s'arrête dans {u['il_s_arrete_dans_tours']} tours) : "
                       f"{u['verdict']}")
     dp = sa.get("doubler_pneus") or {}
-    if dp:
+    if dp and not plan:
         lignes.append(f"doubler les pneus : {dp['gain_a_l_arret_s']} s gagnés à l'arrêt, {dp['perte_en_piste_s']} s perdus "
                       f"en piste, bilan {dp['bilan_s']:+.1f} s → {dp['conseil']}")
     fc = sa.get("fcy") or {}
     if fc.get("actif"):
         lignes.append(f"FCY : un arrêt maintenant coûte {fc['perte_arret_sous_fcy_s']} s au lieu de "
-                      f"{sa.get('perte_arret_s')} s ({fc.get('conseil', '')})")
+                      f"{sa.get('perte_arret_s')} s" + ("" if plan else f" ({fc.get('conseil', '')})"))
     for p in sa.get("projection_arrivee") or []:
         lignes.append(f"à l'arrivée face à {p['voiture']} : {abs(p['ecart_arrivee_s']):.0f} s "
                       f"{'derrière moi' if p['ecart_arrivee_s'] > 0 else 'devant moi'} (aujourd'hui {abs(p['ecart_actuel_s']):.1f} s, "
@@ -610,11 +616,6 @@ def _rubriques_v07_v10(R, a):
     if de.get("perte_par_tour_s") is not None:
         lignes.append(f"dégât aéro {de['aero_degats_pct']} % : {de['perte_par_tour_s']:+.2f} s/tour, réparation {de.get('reparation_s')} s"
                       + (", RÉPARER rapporte" if de.get("reparer") else ", ne pas réparer" if "reparer" in de else ""))
-    for o in sa.get("options_arret") or []:
-        dv = o.get("devant")
-        lignes.append(f"et si arrêt {o['option']} (tour {o['tour']}) : P{o['position_classe_projetee']} en classe à l'arrivée"
-                      + (f", {abs(dv['ecart_s']):.0f} s derrière {dv['voiture']}" if dv else "")
-                      + (" — PANNE SÈCHE" if o.get("panne_seche") else ""))
     if lignes:
         R.rubrique = "strategie_av"
         L.append("CALCULS DU STRATÈGE (déjà faits, ne pas recalculer) :\n" + "\n".join("  " + x for x in lignes))
@@ -820,7 +821,10 @@ def briefing(suivi, agent=None, role=None):
             extra.append("s'arrêtent avant moi : " + ", ".join(mu["s_arretent_avant_moi"][:2]))
         if mu.get("economisent"):
             extra.append("économisent : " + ", ".join(mu["economisent"][:2]))
-        if (sa.get("fcy") or {}).get("actif"):
+        plan = plan_course.lignes(sa.get("plan"))
+        if plan:
+            extra.append("PLAN : " + plan[0])
+        elif (sa.get("fcy") or {}).get("actif"):
             extra.append("FCY : " + sa["fcy"].get("conseil", ""))
         fen = st.get("fenetre_prochain_arret")
         if fen:

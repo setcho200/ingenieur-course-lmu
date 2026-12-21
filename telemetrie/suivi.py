@@ -28,7 +28,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from . import muret, strategie
+from . import muret, plan_course, strategie
 from .circuits import CarteCircuit
 from .coach import Coach
 from .incidents import SurveillanceIncidents
@@ -133,6 +133,12 @@ class SuiviCourse:
         self.notes_veille = deque(maxlen=6)        # remarques de l'analyse continue par Claude (et, texte)
         self.temps_ref_zones = None
         self.dernier_et = None
+        self.debut_et = None        # temps de course à la première lecture
+        self.periodes_fcy = []      # [début, fin (None = en cours)] des full course yellow
+        self.drapeau_a_damier = False
+        self._plan_vu = None            # dernier moment où le plan de course a été calculé pour la radio
+        self._plan_fiable = False
+        self._tours_chrono_zero = None  # tours du leader quand le chrono est tombé à zéro
         self._deja_alerte = set()
         self.incidents = SurveillanceIncidents()
         self._memo = {}
@@ -265,12 +271,34 @@ class SuiviCourse:
             ancien = self.dernier
             self.dernier = etat
             self.dernier_et = et
+            if self.debut_et is None:
+                self.debut_et = et
+            self._noter_fcy(bool(etat.get("drapeaux", {}).get("full_course_yellow")), et)
+            self._suivre_damier(etat)
             self._memo = {}
             self._suivre_voitures(etat, et)
             if etat.get("joueur"):
                 self._suivre_joueur(etat, ancien, et)
                 self._suivre_evenements(etat, ancien, et)
                 muret.suivre_flux(self, etat, et)
+
+    def _suivre_damier(self, etat):
+        """Course au temps : le drapeau tombe quand le leader passe la ligne, chrono écoulé."""
+        if self.drapeau_a_damier or etat["session"].get("temps_restant_s") != 0:
+            return
+        tete = next((l for l in etat.get("classement", []) if l.get("position") == 1), None)
+        if tete is None:
+            return
+        if self._tours_chrono_zero is None:
+            self._tours_chrono_zero = {l["_id"]: l["tours"] for l in etat["classement"]}
+        self.drapeau_a_damier = tete["tours"] > self._tours_chrono_zero.get(tete["_id"], tete["tours"])
+
+    def _noter_fcy(self, actif, et):
+        en_cours = bool(self.periodes_fcy) and self.periodes_fcy[-1][1] is None
+        if actif and not en_cours:
+            self.periodes_fcy.append([et, None])
+        elif en_cours and not actif:
+            self.periodes_fcy[-1][1] = et
 
     # ------------------------------------------------------------------ toutes les voitures
     def _suivre_voitures(self, etat, et):
@@ -656,6 +684,34 @@ class SuiviCourse:
         with self._verrou:
             self.annonces_faites.append((self.dernier_et, texte))
 
+    def _annoncer_plan(self, etat, j, et, autonomie):
+        """Le plan de course à la radio : l'arrêt avec quoi remettre, et l'occasion d'un full course yellow.
+
+        Calculé une fois par tour (à mi-tour, ou dès que l'autonomie tombe à un tour) et toutes les 10 s sous FCY : 20 ms à chaque fois."""
+        fcy = bool(etat.get("drapeaux", {}).get("full_course_yellow"))
+        mi_tour = (j.get("distance_tour_m") or 0) > 0.5 * self.longueur or (autonomie is not None and autonomie <= 1.2)
+        cle = ("fcy", int(et / 10)) if fcy else ("tour", j["tours_completes"]) if mi_tour else None
+        if cle is None or cle == self._plan_vu:
+            return
+        self._plan_vu = cle
+        p = plan_course.analyse(self)
+        self._plan_fiable = bool(p) and not p["infaisable"]
+        relais = self.relais[-1]["num"] if self.relais else 0
+        if self._plan_fiable and not p["box"] and p["economie_pct"] >= 0.5:
+            self._alerte(("economie", relais), 2, "strategie",
+                         f"Lève un peu le pied : {math.ceil(p['economie_pct'])} pour cent d'économie pour tenir le plan.")
+        if not self._plan_fiable or not p["box"]:
+            return
+        if ("plan", relais) in self._deja_alerte:
+            return
+        quoi = plan_course.quoi_faire(p["arrets"][0])
+        gain = f" Tu gagnes environ {p['avantage_s']:.0f} secondes." if 5 <= p["avantage_s"] < 200 else ""
+        if fcy:
+            self._alerte(("plan_fcy", relais, len(self.periodes_fcy)), 1, "strategie",
+                         f"Si c'est encore jaune devant les stands, box : {quoi}.{gain}")
+        else:
+            self._alerte(("plan", relais), 1, "strategie", f"Box à la fin de ce tour : {quoi}.")
+
     def _suivre_evenements(self, etat, ancien, et):
         j = etat["joueur"]
         aj = ancien.get("joueur") if ancien else None
@@ -738,10 +794,13 @@ class SuiviCourse:
         if course and not j["aux_stands"]:
             st = self.analyse_carburant()
             reste = st.get("tours_restants")
+            self._annoncer_plan(etat, j, et, reste)
             if reste is not None and st.get("conso_moy") and not self.voitures_en_fin(etat):
                 limite = "d'énergie" if st.get("limitant") == "énergie virtuelle" else "d'essence"
                 relais = self.relais[-1]["num"] if self.relais else 0
-                if reste <= 1.2:
+                if reste <= 1.2 and self._plan_fiable:
+                    pass        # c'est le plan de course qui dit « box », au bon tour et avec quoi remettre
+                elif reste <= 1.2:
                     self._alerte(("carbu", relais, 1), 1, "carburant", f"Box, box, box ce tour. Plus que {reste:.1f} tour {limite}.")
                 elif reste <= 2.2:
                     self._alerte(("carbu", relais, 2), 2, "carburant", f"Deux tours {limite} restants, on prépare l'arrêt.")
@@ -1124,6 +1183,16 @@ class SuiviCourse:
         self._memo["carbu"] = res
         return res
 
+    def autonomie_precise(self):
+        """Autonomie en tours sans arrondi (essence ou énergie, la plus courte), conso moyenne sur 5 tours."""
+        cb = self.analyse_carburant()
+        options = []
+        if cb["litres"] is not None and (cb["conso_moy_5"] or cb["conso_moy"]):
+            options.append(cb["litres"] / (cb["conso_moy_5"] or cb["conso_moy"]))
+        if cb["ve_pct"] is not None and cb["conso_ve_moy"]:
+            options.append(cb["ve_pct"] / (_moyenne(cb["conso_ve_derniers"]) or cb["conso_ve_moy"]))
+        return min(options) if options else None
+
     def analyse_strategie(self):
         """Fin de course, arrêts nécessaires, économie pour gagner un tour ou un arrêt."""
         if "strat" in self._memo:
@@ -1138,9 +1207,17 @@ class SuiviCourse:
         position_tours = j["tours_completes"] + f
         # Tours restants jusqu'au drapeau à damier (à mon rythme)
         restant = None
-        if s.get("temps_restant_s") and tour_moyen:
-            fin = math.ceil(position_tours + s["temps_restant_s"] / tour_moyen)
-            restant = fin - position_tours
+        relais_max = []             # durée maxi d'un relais complet (réservoir plein / 100 % d'énergie)
+        if cb["conso_moy"] and cb.get("capacite_l"):
+            relais_max.append(cb["capacite_l"] / cb["conso_moy"])
+        if cb["conso_ve_moy"]:
+            relais_max.append(100 / cb["conso_ve_moy"])
+        fin = plan_course.fin_de_course(self, tour_moyen, cb["tours_restants"], min(relais_max) if relais_max else None,
+                                        self.perte_arret()[0])
+        if fin:
+            restant = fin["tours_avant_arrivee"]
+            res["risque_tour_de_plus"] = fin["risque_tour_de_plus"]
+            res["avance_sur_drapeau"] = fin["avance_sur_drapeau"]
             res["base_fin"] = "temps"
         elif s.get("tours_max"):
             fin = s["tours_max"] - (j.get("tours_derriere_leader") or 0)
@@ -1155,12 +1232,6 @@ class SuiviCourse:
             # tours ENTIERS encore possibles après celui en cours
             res["tours_complets_restants"] = max(0, int(math.floor(reste - (1 - f))))
             res["dernier_tour_possible"] = j["tours_completes"] + 1 + res["tours_complets_restants"]
-        # Durée max d'un relais complet (réservoir plein / 100 % d'énergie)
-        relais_max = []
-        if cb["conso_moy"] and cb.get("capacite_l"):
-            relais_max.append(cb["capacite_l"] / cb["conso_moy"])
-        if cb["conso_ve_moy"]:
-            relais_max.append(100 / cb["conso_ve_moy"])
         if relais_max:
             res["tours_par_relais_plein"] = round(min(relais_max), 1)
         # Économie pour UN TOUR DE PLUS sur ce relais
@@ -1232,7 +1303,7 @@ class SuiviCourse:
         tours = [t for t in self.tours_joueur if t.get("temps")]
         pertes = []
         for i, t in enumerate(tours[:-1]):
-            if t["entree_stands"] and tours[i + 1]["sortie_stands"]:
+            if t["entree_stands"] and tours[i + 1]["sortie_stands"] and not t["jaune"] and not tours[i + 1]["jaune"]:
                 ref = [x["temps"] for x in tours if x.get("propre") and x["relais"] == t["relais"]][-3:]
                 if ref:
                     p = t["temps"] + tours[i + 1]["temps"] - 2 * (sum(ref) / len(ref))
