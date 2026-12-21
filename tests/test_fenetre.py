@@ -87,6 +87,12 @@ class TestFenetre(unittest.TestCase):
         p._au_fil("ingenieur", "Autre")
         self.assertEqual(p.etat()["reponse"], "Autre")
 
+    def test_une_annonce_remplace_une_vieille_erreur(self):
+        self.pont._ecrire("Télémétrie illisible : x", "erreur")
+        self.pont._ecrire("Drapeau jaune secteur 2.", "annonce")
+        etat = self.pont.etat()
+        self.assertEqual((etat["erreur"], etat["reponse"]), ("", "Drapeau jaune secteur 2."))
+
     def test_radio_coupee_toute_seule_dit_pourquoi(self):
         self.pretes()
         self.pont._radio = mock.Mock(**{"arret.is_set.return_value": False})
