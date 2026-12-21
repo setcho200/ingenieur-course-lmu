@@ -87,6 +87,16 @@ class TestFenetre(unittest.TestCase):
         p._au_fil("ingenieur", "Autre")
         self.assertEqual(p.etat()["reponse"], "Autre")
 
+    def test_radio_coupee_toute_seule_dit_pourquoi(self):
+        self.pretes()
+        self.pont._radio = mock.Mock(**{"arret.is_set.return_value": False})
+        self.pont._ecrire("La radio s'est arrêtée : micro introuvable", "erreur")
+        self.pont._radio_finie()
+        self.assertEqual(self.pont.etat()["manque"]["aide"], "micro introuvable")
+        self.pont._radio = mock.Mock(**{"arret.is_set.return_value": True})  # arrêt demandé : rien à expliquer
+        self.pont._radio_finie()
+        self.assertIsNone(self.pont.etat()["manque"])
+
     def test_chiffres_de_course(self):
         from ingenieur.sources import ouvrir_suivi
         with mock.patch.object(config, "dossier", lambda: Path(config.FICHIER).parent):

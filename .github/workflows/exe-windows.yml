@@ -67,7 +67,16 @@ jobs:
         run: |
           $p = Start-Process -FilePath "dist\IngenieurCourseIA\IngenieurCourseIA.exe" `
                -ArgumentList "--verifier-fenetre", "$PWD\fenetre-rapport.txt" -PassThru
-          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "La fenêtre ne s'est pas fermée" }
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          for ($i = 0; $i -lt 60 -and -not $p.WaitForExit(3000); $i++) {
+            try {
+              $e = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $image = New-Object System.Drawing.Bitmap $e.Width, $e.Height
+              [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($e.Location, [System.Drawing.Point]::Empty, $e.Size)
+              $image.Save("$PWD\fenetre-photo-$('{0:d2}' -f $i).png")
+            } catch { Write-Host "Photo impossible : $_" }
+          }
+          if (-not $p.HasExited) { $p.Kill(); throw "La fenêtre ne s'est pas fermée" }
           Get-Content fenetre-rapport.txt
           Get-Content "$env:APPDATA\IngenieurCourseIA\journal.txt" -Tail 40 -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "La fenêtre Double Relais ne marche pas" }

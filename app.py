@@ -1641,8 +1641,18 @@ def verifier_installation(chemin_rapport):
 
 def verifier_fenetre(chemin_rapport):
     """Test automatique de la fenêtre Double Relais : elle s'ouvre, la page se dessine et parle avec Python,
-    puis la radio démarre sur la fausse course. Écrit un rapport et des photos de l'écran à côté."""
+    puis la radio démarre sur la fausse course. Le PC de test n'a ni son, ni micro, ni Claude : on utilise une
+    sortie muette, le petit modèle d'écoute, une fausse clé et des réglages temporaires (jamais les tiens)."""
+    import tempfile
+    from pathlib import Path
+
     from ingenieur import fenetre
+    os.environ["SDL_AUDIODRIVER"] = "dummy"
+    config.FICHIER = Path(tempfile.mkdtemp()) / "config.ini"
+    for section, cle, valeur in (("cerveau", "mode", "api"), ("cerveau", "cle_api", "essai"),
+                                 ("ecoute", "modele", "tiny"), ("voix", "choix_ingenieur", "windows"),
+                                 ("voix", "choix_strategie", "windows")):
+        config.modifier(section, cle, valeur)
     lignes, ok = [], []
 
     def attendre(f, script, secondes=20):
@@ -1654,13 +1664,6 @@ def verifier_fenetre(chemin_rapport):
             time.sleep(0.5)
         raise TimeoutError(script)
 
-    def photo(nom):
-        try:
-            from PIL import ImageGrab
-            ImageGrab.grab().save(os.path.join(os.path.dirname(os.path.abspath(chemin_rapport)), nom))
-        except Exception as err:
-            lignes.append(f"(pas de photo {nom} : {err})")
-
     def essai(f, pont):
         try:
             lampes = attendre(f, "document.querySelectorAll('#lampes button').length")
@@ -1668,17 +1671,17 @@ def verifier_fenetre(chemin_rapport):
             attendre(f, "document.fonts.check('700 20px Josefin') && document.fonts.size")
             time.sleep(6)
             lignes.append("     titre : " + str(f.evaluate_js("document.getElementById('titre').textContent")))
-            photo("fenetre-preparer.png")
             f.evaluate_js("document.getElementById('rouler').click()")
             attendre(f, "!document.getElementById('course').hidden")
             lignes.append("OK   écran de course affiché, radio lancée")
-            time.sleep(12)
+            attendre(f, "document.querySelectorAll('#chiffres dd').length === 5", 60)
+            lignes.append("OK   chiffres : " + str(f.evaluate_js("document.getElementById('chiffres').innerText")))
+            time.sleep(8)
             lignes.append("     état : " + str(pont.etat()["radio"]) + " ; " + str(pont.journal()[-3:]))
-            photo("fenetre-course.png")
             ok.append(True)
         except Exception as err:
             traceback.print_exc()
-            lignes.append(f"ECHEC {type(err).__name__}: {err}")
+            lignes.append(f"ECHEC {type(err).__name__}: {err} ; journal : {pont.journal()[-4:]}")
 
     try:
         fenetre.lancer(VERSION, essai)

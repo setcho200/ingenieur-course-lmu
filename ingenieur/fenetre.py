@@ -221,6 +221,7 @@ class Pont:
 
     def agir(self, cle, action, valeur=None):
         """Un bouton ou un menu d'un panneau. Renvoie un message d'erreur, ou None."""
+        self._erreur = ""
         try:
             return self._agir(cle, action, valeur)
         except Exception as err:
@@ -352,6 +353,8 @@ class Pont:
 
     def _manque(self):
         """La première chose à régler : {cle, titre, aide, action, bouton}, ou None si tout est prêt."""
+        if self._erreur and not self._radio:  # la radio s'est coupée toute seule : on dit pourquoi
+            return {"cle": "radio", "titre": "La radio s'est coupée.", "aide": self._erreur, "action": "", "bouton": ""}
         for cle in ORDRE:
             l = self._lampes[cle]
             if l["ok"] or l["attente"]:
@@ -398,7 +401,10 @@ class Pont:
         self._verifier_volant()
 
         def fin(noms):
-            self._sorties = [] if isinstance(noms, Exception) else noms
+            if isinstance(noms, Exception):
+                self._lampe("voix", False, "Windows ne trouve ni casque ni haut-parleur. Branche ton casque.")
+                return
+            self._sorties = noms
             self._verifier_voix()
 
         def lister():
@@ -656,12 +662,15 @@ class Pont:
                     self._question = ""
                 self._reponse, self._qui, self._reponse_finie = propre, GENRES_REPONSE[genre], True
             elif genre == "erreur":
-                self._erreur, self._reponse_finie = propre, True
+                self._erreur, self._reponse_finie = propre.removeprefix("La radio s'est arrêtée : "), True
                 if "Se connecter" in propre:
                     self._lampe("claude", False, propre)
 
     def _radio_finie(self):
         with self._verrou:
+            arret_voulu = self._radio is None or self._radio.arret.is_set()
+            if arret_voulu:
+                self._erreur = ""  # « Rentrer » : une vieille erreur n'a plus d'intérêt
             self._radio, self._etat_radio, self._course = None, "arret", None
             self._niveau = 0.0
 
