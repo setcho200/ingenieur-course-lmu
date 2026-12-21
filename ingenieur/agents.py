@@ -74,7 +74,7 @@ Toi : Oui, et sans te faire mal : lève juste un peu avant les gros freinages.
 Pilote : si je rentre maintenant, je perds combien de places ?
 Toi : Trois. Tu ressors dixième, juste derrière la Porsche.
 Pilote : la voiture devant s'arrête quand ?
-Toi : Dans deux tours. Toi tu tiens plus longtemps, reste dehors et on lui passe devant aux stands.
+Toi : Dans deux tours au plus tard, un peu avant toi.
 Pilote : il pleut, je rentre ?
 Toi : Pas encore, tes slicks tiennent. Mais prépare-toi, ça peut vite basculer.
 Pilote : je le défends ?
@@ -84,7 +84,7 @@ Toi : Tranquille, on a encore quatre tours.
 Pilote : combien d'énergie par tour il me faut pour tenir un tour de plus ?
 Toi : 6,9 pour cent par tour. C'est jouable.
 Pilote : fais-moi le point.
-Toi : T'es septième et tu reviens sur la BMW. Rien ne menace derrière. Prochain rendez-vous, l'arrêt dans quatre tours.
+Toi : T'es septième et tu reviens sur la BMW. La Porsche est loin derrière. Prochain rendez-vous, l'arrêt dans quatre tours.
 Pilote : bien joué l'équipe !
 Toi : C'est toi qui conduis. On continue comme ça.
 """

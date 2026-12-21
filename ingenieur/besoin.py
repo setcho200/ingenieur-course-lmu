@@ -14,7 +14,7 @@ Ici on choisit, avant l'IA :
 import re
 from dataclasses import dataclass
 
-from ingenieur.contexte import _sans_accents
+from ingenieur.contexte import _sans_accents, sujets_question
 
 MOTS = {"bagarre": 12, "urgence": 15, "stands": 40}  # mots au plus selon le moment (20 sinon)
 
@@ -51,21 +51,26 @@ OBJECTIF = {
     "chiffre": "il veut UNE information précise, souvent un chiffre. Donne-la tout de suite, arrondie comme on le dit à l'oral, et ce que ça change pour lui si "
                "ça change quelque chose. Rien d'autre.",
     "decision": "il veut que tu tranches à sa place. La décision d'abord, la raison en quelques mots simples ; un chiffre "
-                "seulement s'il emporte la décision.",
+                "seulement s'il emporte la décision. Si c'est « pas encore », dis ce qui te fera changer d'avis.",
     "avis": "il veut savoir s'il doit s'inquiéter. Ton verdict en mots simples ; si tout va bien, dis-le et arrête-toi là. "
             "Si quelque chose cloche, UNE chose et quoi en faire. Pas de relevé de mesures.",
     "point": "il veut se resituer. Raconte où en est sa course comme à un ami : ce qui compte le plus maintenant, puis ce "
              "qui vient. Deux ou trois idées, deux chiffres au plus, pas un inventaire.",
-    "ou": "il veut un endroit et un geste : le virage, ce qu'il y fait, ce qu'il doit essayer. Un seul virage.",
+    "point_sujet": "il veut un point sur CE sujet, et rien que lui : où ça en est, ce qui vient, ce que ça change pour lui. "
+                   "Un ou deux chiffres au plus. Ne parle pas du reste de sa course.",
+    "ou": "il veut un endroit et un geste : le virage, ce qu'il y fait, ce qu'il doit essayer, d'après le diagnostic donné : "
+          "n'invente pas une autre cause ni un autre geste. Un seul virage.",
     "pourquoi": "il veut comprendre. La cause la plus probable, en une image simple, pas une liste de mesures.",
-    "comparaison": "il veut savoir qui est devant et où ça se joue. Le sens d'abord, un ou deux écarts arrondis au dixième.",
-    "emotion": "il se livre, il ne demande pas d'information. Réponds à LUI, en une phrase courte et vraie : reconnais ce "
-               "qu'il vit, remets-le dans le prochain virage. Aucun chiffre, aucune donnée. Une seule exception : un "
-               "danger immédiat.",
+    "comparaison": "il veut savoir qui est le plus rapide et où ça se joue. UN verdict, sur une seule durée (les 3 derniers "
+                   "tours s'il n'en demande pas une autre), et un ou deux écarts arrondis au dixième.",
+    "emotion": "il se livre, il ne demande pas d'information. Réponds à LUI, en une phrase courte et vraie : réagis à ce "
+               "qu'il vient de dire, avec ses mots à lui, et laisse-le rouler. S'il se juge plus durement "
+               "que la réalité, dis-le-lui en mots (« ton rythme est bon ») ; jamais « calme-toi ». Pas de consigne de pilotage, pas de formule "
+               "d'encouragement toute faite. Aucun chiffre, aucune donnée. Une seule exception : un danger immédiat.",
     "detail": "il a demandé le détail : tu peux développer et donner les chiffres utiles, dans un ordre facile à suivre.",
 }
 OBJECTIF_MOMENT = {
-    "bagarre": "il est en pleine bagarre, roue dans roue. Douze mots au plus.",
+    "bagarre": "il est en pleine bagarre, roue dans roue : va au plus court.",
     "urgence": "il y a une urgence sur la voiture ou l'autonomie : si ta réponse l'ignore, elle est mauvaise.",
     "stands": "il est arrêté ou aux stands : il a le temps, tu peux dire une phrase de plus.",
 }
@@ -75,18 +80,25 @@ OBJECTIF_MOMENT = {
 class Besoin:
     nature: str
     moment: str = "calme"
+    danger: str = ""  # la phrase de lecture la plus grave, pendant une urgence
+    sujet: bool = False  # un « point » sur un sujet nommé (« point météo ») et non sur toute sa course
 
     @property
     def mots_max(self):
         if self.nature == "detail":
             return 60
+        if self.nature == "point" and self.moment in ("bagarre", "urgence"):
+            return 25  # en 12 mots, un point perdait l'essentiel
         return MOTS.get(self.moment, 35 if self.nature == "point" else 20)
 
     def texte(self):
         """Les lignes envoyées à l'IA juste avant la question."""
-        t = f"BESOIN DU PILOTE : {OBJECTIF[self.nature]} ({self.mots_max} mots au plus.)"
+        objectif = OBJECTIF["point_sujet" if self.nature == "point" and self.sujet else self.nature]
+        t = f"BESOIN DU PILOTE : {objectif} ({self.mots_max} mots au plus.)"
         if self.moment in OBJECTIF_MOMENT:
             t += f"\nMOMENT : {OBJECTIF_MOMENT[self.moment]}"
+        if self.danger:
+            t += f" Commence par elle, même si elle a déjà été annoncée : {self.danger}."
         return t
 
 
@@ -129,7 +141,13 @@ def moment(suivi):
 
 
 def comprendre(question, suivi=None):
-    return Besoin(nature(question), moment(suivi) if suivi is not None else "calme")
+    quand = moment(suivi) if suivi is not None else "calme"
+    danger = ""
+    if quand == "urgence":
+        from ingenieur import lecture
+        graves = [x for x in lecture.lire(suivi) if x[1] >= 3]
+        danger = graves[0][2] if graves else ""
+    return Besoin(nature(question), quand, danger, bool(sujets_question(question)))
 
 
 # Une grosse analyse : le vrai ingénieur dit « je regarde » et rappelle (règle du pilote, 10 déc. 2026).

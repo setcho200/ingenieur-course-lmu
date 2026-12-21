@@ -52,6 +52,14 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
   tour de plus, usure en fin de relais, moyennes sur 3, 5 ou 10 tours.
 - Connaissances de LMU (pneus pluie, énergie virtuelle, classes Hypercar / LMP2 / LMGT3...).
 
+**🧠 Il te comprend, et il apprend à te connaître**
+- Il cherche ce que tu veux derrière ta question : « ça va les pneus ? » reçoit un avis (« ils tiennent, tu peux
+  attaquer »), pas un relevé. Tu veux les chiffres ? Demande-les, ou dis « détaille ».
+- Dis-lui comment tu veux qu'il te parle : **« parle moins »**, **« pas besoin de me parler des freins »**. C'est appliqué
+  tout de suite, y compris aux annonces, et retenu pour les prochaines courses. Les vrais dangers passent toujours.
+- **« Qu'est-ce que tu as retenu ? »** pour l'entendre, **« oublie ça »** pour effacer la dernière consigne.
+- Après la session, il relit vos échanges et en tire des leçons, seulement à partir de phrases que tu as vraiment dites.
+
 **🔔 Il parle quand il faut**
 - Annonces automatiques réglables (aucune, critiques, importantes, toutes) : carburant bas,
   « box ce tour », drapeaux, chocs et crevaison, pénalité, limites de piste, pluie, fin de course.
@@ -139,8 +147,8 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
   (pilotage, pneus, freins, voiture, réglages). Chaque question va automatiquement au bon ; pour
   choisir, commence par « Stratège, … » ou « Ingé, … », ou lie un 2e bouton au stratège.
 - Les annonces arrivent **dès qu'il y a quelque chose à dire** (10 par tour au plus, sauf urgence :
-  box ce tour, crevaison, drapeau). Dis **« débrief »** pour une note sur 100, les 3 virages où tu perds et un
-  objectif pour le relais suivant.
+  box ce tour, crevaison, drapeau). Dis **« débrief »** pour ce que tu as réussi, où tu perds et un
+  objectif pour le relais suivant (la note sur 100 reste à l'écran).
 
 **Exemples de questions**
 - « Combien de tours d'essence ? » · « Si je fais du lift and coast, je gagne un tour ? »
