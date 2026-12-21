@@ -97,10 +97,16 @@ def suivre_arret(v, ligne, et):
         ajout = None
         if a.get("carbu_apres") is not None and a.get("carbu_avant") is not None:
             ajout = round(a["carbu_apres"] - a["carbu_avant"], 1)
+        # Part du plein remise : l'énergie virtuelle d'abord, seule valeur que LMU montre à coup sûr pour les
+        # rivaux Hypercar et GT3. Une essence qui ne bouge pas (0 -> 0) veut dire « pas transmise », pas « rien remis ».
+        energie = None
+        if a.get("ve_apres") is not None and a.get("ve_avant") is not None:
+            energie = round(a["ve_apres"] - a["ve_avant"], 1)
+        plein = next((x for x in (energie, ajout) if x is not None and x > 0.5), None)
         v.arrets_mesures.append({
             "tour": a["tour"], "duree_voie_s": round(et - a["entree_et"], 1),
             "duree_arret_s": round(a["arrete_s"], 1), "pneus": pneus,
-            "essence_ajoutee_pct": ajout,
+            "essence_ajoutee_pct": ajout, "plein_ajoute_pct": plein,
             "compose": a.get("compose_apres") if a.get("compose_apres") != a.get("compose_avant") else None,
         })
         if pneus:
@@ -158,7 +164,14 @@ def fiche_rival(suivi, l, mon_autonomie=None):
     c = conso_voiture(v)
     f.update({k: c[k] for k in ("conso_pct", "conso_l", "conso_ve") if k in c})
     autonomies = []
-    if c.get("conso_l") and l.get("litres"):
+    # Rival à énergie virtuelle (Hypercar, GT3) : on ne compte que l'énergie. Son essence n'est pas montrée par
+    # le jeu, et l'énergie suffit : « au plus tard » reste vrai s'il a mis moins d'essence.
+    a_energie = l.get("energie_virtuelle_pct") is not None and not l.get("est_joueur")
+    if a_energie:
+        f["litres"] = f["carburant_pct"] = None
+        for cle in ("conso_l", "conso_pct"):
+            f.pop(cle, None)
+    elif c.get("conso_l") and l.get("litres"):
         autonomies.append((l["litres"] / c["conso_l"], "essence"))
     elif c.get("conso_pct") and l.get("carburant_pct") is not None:
         autonomies.append((l["carburant_pct"] / c["conso_pct"], "essence"))
