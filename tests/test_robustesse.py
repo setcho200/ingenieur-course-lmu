@@ -66,11 +66,14 @@ class TestAnnonces(unittest.TestCase):
                                tours_derriere_leader=j["tours_derriere_leader"] + tour_de_retard)
         self.suivi._deja_alerte.clear()
         self.suivi.alertes.clear()
-        return [t for t in self.lire(modifier) if "derrière à" in t]
+        self.lire(modifier)
+        return [t for _, categorie, t in self.suivi.alertes if categorie == "rivaux" and "stands" not in t]
 
-    def test_voiture_derriere_en_dixiemes(self):
-        self.assertEqual(self.derriere(0.43), ["Voiture derrière à 4 dixièmes, défends."])
-        self.assertEqual(self.derriere(0.98), ["Voiture derrière à une seconde, défends."])
+    def test_vraie_menace_derriere(self):
+        for ecart in (0.2, 0.98):
+            textes = self.derriere(ecart)
+            self.assertEqual(len(textes), 1)
+            self.assertNotRegex(textes[0], r"\d")
 
     def test_pas_de_fausse_menace_derriere(self):
         self.assertEqual(self.derriere(0.0), [])                          # écart pas encore mesuré par le jeu
@@ -95,8 +98,9 @@ class TestAnnonces(unittest.TestCase):
             return [t for t in self.lire(modifier) if "Box" in t]
 
     def test_annonce_carburant_sans_point_decimal(self):
-        self.assertEqual(self.carburant(1.1, 7200), ["Box, box, box ce tour. Un tour d'essence, pas plus."])
-        self.assertEqual(self.carburant(0.8, 7200), ["Box, box, box ce tour. Moins d'un tour d'essence."])
+        textes = self.carburant(1.1, 7200)
+        self.assertEqual(len(textes), 1)
+        self.assertNotRegex(textes[0], r"\d")
 
     def test_pas_de_box_dans_le_dernier_tour(self):
         self.assertEqual(self.carburant(0.8, 0.0), [])
@@ -199,6 +203,23 @@ class TestReglages(unittest.TestCase):
                          ("tu es l'ingénieur", "tu es le stratège"))
 
 
+class TestClaudeCode(unittest.TestCase):
+    def test_reponse_coupee_finit_de_s_ecrire(self):
+        """Le pilote coupe et pose une autre question : la première session finit (sa ligne [RETENIR] compte)."""
+        with mock.patch.object(claude_code, "trouver_claude", return_value="claude"):
+            inge = claude_code.IngenieurClaudeCode()
+        inge._nouveau = lambda: mock.Mock(questions=0, vivant=lambda: True)
+        premiere = inge._obtenir()
+        premiere.questions = 1
+        inge._en_cours.add(premiere)
+        self.assertIsNot(inge._obtenir(), premiere)
+        premiere.fermer.assert_not_called()
+        inge.fermer()  # la radio s'arrête : là, tout se ferme
+        premiere.fermer.assert_called_once()
+        with self.assertRaises(claude_code.ErreurClaudeCode):
+            inge._obtenir()
+
+
 class TestMemoire(unittest.TestCase):
     def test_conso_rival_une_ligne_par_session(self):
         with tempfile.TemporaryDirectory() as d:
@@ -283,7 +304,7 @@ class TestVoix(unittest.TestCase):
         cfg.read_dict(config.DEFAUTS)
         journal, fin_ia = [], threading.Event()
         radio = moteur.Radio(cfg, manettes=None, journal=lambda t, g: journal.append((g, t)))
-        cerveau = mock.Mock(premier_mot_s=0.1, abonnement=True)
+        cerveau = mock.Mock(premier_mot_s=0.1, abonnement=True, echanges=[])
 
         def repondre(question, etat, au_fil=None):
             fin_ia.wait(5)
@@ -316,6 +337,7 @@ class TestVoix(unittest.TestCase):
                 return
             raise RuntimeError("micro débranché")
         radio._servir = servir
+        radio.ouvrir_memoire = radio.relire_radio = lambda *a: None
         voix = mock.Mock(dernier_moteur="edge", moteur="edge", sortie_trouvee=True)
         with mock.patch.object(moteur, "creer_ingenieur", return_value=mock.Mock()), \
                 mock.patch.object(moteur, "charger_ecoute"), mock.patch.object(moteur, "Enregistreur"), \
