@@ -746,6 +746,11 @@ import re  # noqa: E402
 def sujets_question(question):
     """Les sujets dont parle la question (vide = on ne sait pas : on enverra tout)."""
     q = _sans_accents(question or "")
+    precis = re.search(r"\b(?:point|bilan|resume)\b\s+(.+)", q)  # « un point météo », « le bilan des pneus » : ce sujet-là
+    if precis:
+        nommes = {sujet for sujet, mots in SUJETS.items() if any(_contient(precis.group(1), m) for m in mots)}
+        if nommes and not re.search(r"\b(complet|tout|general|global|course)\b", precis.group(1)):
+            return nommes
     if any(_contient(q, m) and not re.search(re.escape(m) + r"e", q) for m in TOUT):  # « point » oui, « pointe » non
         return set()
     return {sujet for sujet, mots in SUJETS.items() if any(_contient(q, m) for m in mots)}
@@ -851,7 +856,7 @@ def contexte_besoin(suivi, question, agent, besoin):
     if agent:
         voulues &= set(RUBRIQUES_AGENT[agent])
     R = sections(suivi)
-    textes = [briefing(suivi, agent=agent) if besoin.nature in SENS_ET_RESUME else ligne_session(suivi), lu]
+    textes = [briefing(suivi, agent=agent) if besoin.nature in SENS_ET_RESUME and not sujets else ligne_session(suivi), lu]
     detail = [txt for rub, txt in R.textes if rub in voulues]
     if detail:
         textes.append("MESURES (pour vérifier ton avis, pas pour les réciter) :\n" + "\n".join(detail))
