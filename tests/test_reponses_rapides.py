@@ -34,16 +34,16 @@ S = SuiviFactice()
 class TestReponsesRapides(unittest.TestCase):
     def test_simples(self):
         self.assertEqual(repondre("Combien de tours d'essence il me reste ?", S),
-                         "6,9 tours, l'énergie limite. Box au plus tard fin du tour 14.")
-        self.assertEqual(repondre("il me reste combien d'essence", S), "45 litres, 6,3 par tour : 7,2 tours.")
-        self.assertEqual(repondre("je suis en quelle position ?", S), "P6 en Hypercar.")
+                         "Encore 6 tours, box au tour 14 au plus tard.")
+        self.assertEqual(repondre("il me reste combien d'essence", S), "45 litres, de quoi faire 7 tours.")
+        self.assertEqual(repondre("je suis en quelle position ?", S), "P6 dans ta classe.")
         self.assertEqual(repondre("quel est l'écart avec la voiture devant ?", S),
-                         "1 seconde 5 sur la Porsche 963 numéro 6, tu reprends 8 dixièmes au tour.")
-        self.assertIn("elle revient de 3 dixièmes", repondre("écart derrière ?", S))
+                         "1 seconde 5 sur la Porsche, et tu reviens.")
+        self.assertIn("mais elle revient", repondre("écart derrière ?", S))
         self.assertEqual(repondre("combien de temps il reste ?", S), "Encore 5 heures 35.")
         self.assertEqual(repondre("mon dernier tour ?", S), "3 minutes 30 et 9.")
         self.assertEqual(repondre("ma moyenne sur 5 tours ?", S), "Sur 4 tours : 3 minutes 30 et 8.")
-        self.assertEqual(repondre("ma vitesse de pointe ?", S), "304 kilomètres heure au dernier tour.")
+        self.assertEqual(repondre("ma vitesse de pointe ?", S), "304 au dernier tour.")
         self.assertIn("96 tours", repondre("combien de tours avant la fin ?", S))
 
     def test_laisse_l_ia_repondre(self):
