@@ -27,8 +27,8 @@ chef d'équipe qui réécoute la radio après la course et affine ses consignes.
    la moyenne sur 5 tours… calculés sur la fausse course).
 2. **Le juge IA** (Claude Sonnet par défaut) : il voit TOUTE la situation et note chaque réponse sur
    **10 critères** de 0 à 10 :
-   - fond : justesse, pertinence, exploitation de la télémétrie, décision, vigilance ;
-   - forme : concision, naturel (humain, pas robot), tournures, pas gênant en course, retenue (n'en dit pas trop).
+   - fond : justesse (un arrondi est juste), besoin (ce que tu cherchais derrière ta question), essentiel, décision, vigilance ;
+   - forme : concision, naturel (humain, pas robot), tournures, pas gênant en course, dosage (pas de chiffres récités).
    Il écrit aussi une critique en une phrase, **la réponse idéale**, et la donnée qui aurait dû servir.
 3. **Toi** : ajoute tes avis dans `banc/avis_pilote.jsonl` (une ligne par réponse) et le juge apprendra ton goût :
    `{"question": "Ça va les pneus ?", "reponse": "...", "avis": "trop long, je veux juste l'usure", "note": 4}`

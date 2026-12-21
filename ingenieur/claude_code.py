@@ -242,6 +242,7 @@ class IngenieurClaudeCode:
         self._suivant = None
         self._verrou = threading.Lock()
         self._ferme = False
+        self._en_cours = set()  # sessions en train de répondre (deux si le pilote a coupé la première)
         self.premier_mot_s = None
         self.dernier_usage = {}
 
@@ -267,8 +268,8 @@ class IngenieurClaudeCode:
                 raise ErreurClaudeCode("La radio est arrêtée.")
             if self._proc and self._proc.vivant() and self._proc.questions < QUESTIONS_PAR_SESSION:
                 return self._proc
-            if self._proc:
-                self._proc.fermer()
+            if self._proc and self._proc not in self._en_cours:
+                self._proc.fermer()  # si elle répond encore (le pilote a coupé), elle finit et se ferme seule
             if self._suivant and self._suivant.vivant():
                 self._proc, self._suivant = self._suivant, None
             else:
@@ -286,9 +287,8 @@ class IngenieurClaudeCode:
     def fermer(self):
         with self._verrou:  # attend une ouverture en cours : aucun Claude Code ne reste ouvert derrière
             self._ferme = True
-            for p in (self._proc, self._suivant):
-                if p:
-                    p.fermer()
+            for p in {self._proc, self._suivant, *self._en_cours} - {None}:
+                p.fermer()
             self._proc = self._suivant = None
 
     # ------------------------------------------------------------------ question
@@ -300,6 +300,7 @@ class IngenieurClaudeCode:
         self.premier_mot_s = None
         proc.envoyer(construire_message(question, telemetrie, rappel, self.prenom, self.cfg))
         morceaux, texte_final = [], ""
+        self._en_cours.add(proc)
         try:
             for ev in proc.evenements(DELAI_REPONSE_S):
                 t = ev.get("type")
@@ -322,6 +323,8 @@ class IngenieurClaudeCode:
         except ErreurClaudeCode:
             proc.fermer()
             raise
+        finally:
+            self._en_cours.discard(proc)
         if proc.questions >= QUESTIONS_PAR_SESSION:
             proc.fermer()  # la session suivante est déjà prête
         reponse = ("".join(morceaux) or texte_final).strip()
