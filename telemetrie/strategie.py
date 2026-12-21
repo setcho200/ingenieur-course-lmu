@@ -95,9 +95,9 @@ def temps_pneus(suivi):
     avec, sans = [], []
     for v in suivi.voitures.values():
         for a in v.arrets_mesures:
-            if a.get("essence_ajoutee_pct") is None:
+            if a.get("plein_ajoute_pct") is None:
                 continue
-            (avec if a["pneus"] else sans).append(a["duree_arret_s"] - 0.12 * a["essence_ajoutee_pct"])
+            (avec if a["pneus"] else sans).append(a["duree_arret_s"] - 0.12 * a["plein_ajoute_pct"])
     if avec and sans:
         d = _med(avec) - _med(sans)
         if 0 < d < 40:

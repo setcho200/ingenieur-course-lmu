@@ -36,6 +36,7 @@ PAS_S = 0.5
 LECTURE_TOUS_LES = 2              # une lecture de télémétrie par seconde
 POINT_DECISION_M = ENTREE_STANDS - 800   # le pilote reçoit la consigne ici, une fois par tour
 VITESSE_PANNE = 60.0              # panne sèche : la voiture se traîne
+ESSENCE_RIVAUX_VISIBLE = True     # False : comme dans le jeu en GT3, seule l'énergie des rivaux est connue
 PENALITE_ENERGIE_S = 100.0        # énergie virtuelle à zéro : stop-and-go de 100 s (règle LMU)
 GRAINES_REGLAGE = range(1, 1000)
 GRAINES_CONTROLE = range(5000, 6000)
@@ -207,6 +208,12 @@ class CourseJugee(SimulateurCourse):
         e = super().lire(avancer=False)
         e["session"]["temps_restant_s"] = max(0.0, self.m["duree_s"] - self.et)
         e["session"]["phase"] = "drapeau vert"
+        if not ESSENCE_RIVAUX_VISIBLE:
+            for l in e["classement"]:
+                if not l["est_joueur"]:
+                    l["carburant_pct"] = 0.0
+                    l.pop("litres", None)
+                    l.pop("capacite_l", None)
         return e
 
 
@@ -278,7 +285,9 @@ STRATEGIES = {"actuel_eco": actuel_eco, "plan": plan, "actuel": actuel, "actuel_
 
 
 # ====================================================================== une course, une série
-def courir(graine, nom):
+def courir(graine, nom, energie_seule=False):
+    global ESSENCE_RIVAUX_VISIBLE
+    ESSENCE_RIVAUX_VISIBLE = not energie_seule
     c = CourseJugee(graine)
     c.suivi = suivi = SuiviCourse(c)
     c.politique = STRATEGIES[nom]
@@ -352,11 +361,12 @@ def main():
     p.add_argument("--strategies", default="actuel,actuel_options")
     p.add_argument("--avec", help="résultats déjà enregistrés (ex. ceux d'une ancienne version), pour comparer")
     p.add_argument("--sortie")
+    p.add_argument("--energie-seule", action="store_true", help="cache l'essence des rivaux (seule l'énergie est vue)")
     p.add_argument("--processus", type=int, default=4)
     a = p.parse_args()
     d, f = (a.graines.split("-") + [a.graines])[:2]
     noms = a.strategies.split(",")
-    taches = [(g, n) for g in range(int(d), int(f) + 1) for n in noms]
+    taches = [(g, n, a.energie_seule) for g in range(int(d), int(f) + 1) for n in noms]
     with ProcessPoolExecutor(a.processus) as ex:
         res = list(ex.map(_travail, taches))
     if a.sortie:

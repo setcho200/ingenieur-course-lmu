@@ -505,7 +505,7 @@ def _rubriques_v07_v10(R, a):
             morceaux.append(f"{abs(f['ecart_s']):.1f} s {'devant' if f['ecart_s'] < 0 else 'derrière'}")
         if f.get("ve_pct") is not None:
             morceaux.append(f"énergie {f['ve_pct']:.0f} %")
-        elif f.get("carburant_pct") is not None:
+        elif f.get("carburant_pct") and f.get("conso_pct"):      # une essence qui ne bouge jamais n'est pas transmise
             morceaux.append(f"essence {f['carburant_pct']:.0f} %")
         if f.get("conso_ve"):
             morceaux.append(f"conso {f['conso_ve']:.2f} %/tour")
@@ -534,7 +534,7 @@ def _rubriques_v07_v10(R, a):
         bloc.append("  " + ", ".join(morceaux))
     if bloc:
         R.rubrique = "muret"
-        entete = "MURET (carburant, énergie et pneus des rivaux, mesurés en direct)"
+        entete = "MURET (énergie et pneus des rivaux ; leur essence n'est pas connue quand seule l'énergie est donnée)"
         if mu.get("mon_autonomie_tours") is not None:
             entete += f", mon autonomie {mu['mon_autonomie_tours']} tours"
         L.append(entete + " :\n" + "\n".join(bloc))
