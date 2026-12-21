@@ -225,7 +225,7 @@ def optimiser(tours_restants, autonomie, relais, age, arret, deg, k_tour, age_ma
 
     tours_restants : jusqu'au drapeau, depuis ici ; autonomie et relais en tours ; k_tour : s perdues par tour
     pour chaque tour d'essence à bord ; fcy : part du prix normal d'un arrêt maintenant (None : drapeau vert).
-    Renvoie {box, avantage_s, remettre_tours, plein, pneus, arrets}."""
+    Renvoie {box, cout_s, avantage_s, remettre_tours, plein, pneus, arrets}."""
     nE = int(relais / PAS) + 1
     m = max(0, int(math.floor(tours_restants)))          # passages devant les stands encore à venir
     phi = tours_restants - m                              # bout de tour entre ici et la ligne
@@ -301,7 +301,7 @@ def optimiser(tours_restants, autonomie, relais, age, arret, deg, k_tour, age_ma
                 dette = max(dette, manque)
         e, a = max(int(round(MARGE_RELAIS / PAS)) if manque > 0 else 0, e - un), min(nA - 1, a + 1)
     economie = min(100 * ECONOMIE_MAXI, 100 * dette / max(1, longueur))
-    return {"box": bool(box), "avantage_s": round(min(999.0, abs(rester - stop)), 1),
+    return {"box": bool(box), "cout_s": round(min(rester, stop), 2), "avantage_s": round(min(999.0, abs(rester - stop)), 1),
             "economie_pct": round(economie, 1),
             "obligatoire": rester >= IMPOSSIBLE / 2, "remettre_tours": round(max(0.0, cible * PAS - autonomie), 2),
             "plein": cible >= nE - 1, "pneus": bool(change), "arrets": plan,
@@ -372,3 +372,47 @@ def _analyse(suivi):
     r["degradation_s_par_tour"] = round(deg, 3)
     r["sources"] = {"arret": arret["arrets_mesures"] > 0 and arret["voie_mesuree"], "pneus": deg_mesuree}
     return r
+
+
+# ====================================================================== en mots
+AVANTAGE_MINI_S = 3.0          # en dessous, l'écart est dans le bruit des mesures : on ne le chiffre pas
+
+
+def quoi_faire(a):
+    """« plein, pneus neufs » / « ajoute 62 pour cent d'énergie, garde les pneus » pour un arrêt du plan."""
+    if a.get("plein"):
+        quantite = "plein"
+    elif a.get("energie_pct"):
+        quantite = f"ajoute {a['energie_pct']} pour cent d'énergie"
+    elif a.get("essence_l"):
+        quantite = f"ajoute {a['essence_l']:.0f} litres"
+    else:
+        quantite = "plein"
+    return quantite + (", pneus neufs" if a["pneus"] else ", garde les pneus")
+
+
+def lignes(p):
+    """Le plan pour le tableau de bord de l'IA."""
+    if not p or p.get("infaisable"):
+        return []
+    res = []
+    a = p["arrets"]
+    if p["box"]:
+        res.append(f"DÉCISION : BOX À LA FIN DE CE TOUR (tour {p['tour']}), {quoi_faire(a[0])}"
+                   + ("" if p["obligatoire"] or p["avantage_s"] < AVANTAGE_MINI_S else f" ; rester dehors coûterait environ {p['avantage_s']:.0f} s"))
+    elif not a:
+        res.append("DÉCISION : plus d'arrêt, aller au bout")
+    else:
+        res.append(f"DÉCISION : RESTER DEHORS, prochain arrêt à la fin du tour {a[0]['tour']}, {quoi_faire(a[0])}"
+                   + (f" ; s'arrêter maintenant coûterait environ {p['avantage_s']:.0f} s"
+                      if not p["box"] and p["avantage_s"] >= AVANTAGE_MINI_S and p["avantage_s"] < 999 else ""))
+    if p.get("economie_pct", 0) >= 0.5:
+        res.append(f"lever le pied : {p['economie_pct']:.1f} % d'économie jusqu'à la fin du relais pour tenir ce plan")
+    if len(a) > 1:
+        res.append("arrêts suivants : " + " ; ".join(f"tour {x['tour']}, {quoi_faire(x)}" for x in a[1:4])
+                   + (f" ; puis {len(a) - 4} autre(s)" if len(a) > 4 else ""))
+    if not all(p["sources"].values()):
+        res.append("plan provisoire : " + " et ".join(
+            t for k, t in (("arret", "la durée des arrêts"), ("pneus", "l'usure des pneus")) if not p["sources"][k])
+            + " pas encore mesurée en course")
+    return res

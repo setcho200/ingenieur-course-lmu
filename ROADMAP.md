@@ -50,7 +50,7 @@ est écrit. Les étapes peuvent avancer en parallèle, les preuves s'obtiennent 
 
 ### Étape 5 : l'objectif et le plan
 - [ ] Objectif dit avant le départ, découpé en étapes de course, avec un plan B.
-- [ ] Décision d'arrêt aux stands jugée sur des courses simulées complètes.
+- [x] Décision d'arrêt aux stands jugée sur des courses simulées complètes (`banc/courses.py`, `telemetrie/plan_course.py`).
 
 ### Étape 6 : l'après-course
 - [ ] Lire l'enregistrement officiel de LMU (`UserData\Telemetry\*.duckdb`, réglage « Automatically Record
