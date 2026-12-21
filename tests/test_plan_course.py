@@ -124,5 +124,39 @@ class TestDansLaCourse(unittest.TestCase):
         self.assertEqual(P.fin_de_course(s, 100.0)["tour_arrivee"], 10)
 
 
+class TestEnergieSeule(unittest.TestCase):
+    """GT3 et Hypercar : le jeu ne montre que l'énergie virtuelle des rivaux, pas leur essence."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sim = SimulateurCourse(graine=1, debut_s=4300)
+        cls.suivi = SuiviCourse(cls.sim)
+
+        def rappel(e):
+            for l in e["classement"]:
+                if not l["est_joueur"]:
+                    l["carburant_pct"] = 0.0
+                    l.pop("litres", None)
+            cls.suivi._ingerer_simulation(e)
+        cls.sim.avance_rapide(rappel=rappel, pas=0.5)
+
+    def test_le_plein_est_mesure_sur_l_energie(self):
+        rivaux = [v for v in self.suivi.voitures.values() if v.classe == "LMGT3" and v.arrets_mesures]
+        self.assertTrue(rivaux)
+        self.assertGreater(rivaux[0].arrets_mesures[0]["plein_ajoute_pct"], 50)
+        c = P.cout_arret(self.suivi)
+        # Que des pleins complets : seule la somme fixe + plein est mesurable (simulateur : 32 + 10,8 + 0 à 3 s)
+        self.assertAlmostEqual(c["fixe_s"] + c["plein_s"], 44.3, delta=4)
+        self.assertGreater(c["arrets_mesures"], 5)
+
+    def test_l_essence_d_un_rival_n_est_jamais_annoncee(self):
+        proches = self.suivi.analyse()["muret"]["proches"]
+        self.assertTrue(all(f.get("arret_dans_tours") is not None for f in proches))
+        txt = contexte.construire_contexte(self.suivi, agent="strategie")
+        bloc = txt[txt.index("MURET (énergie"):].split("PLAN DE COURSE")[0].split("\n", 1)[1]
+        self.assertIn("énergie", bloc)
+        self.assertNotIn("essence", bloc.split("INCIDENTS")[0])
+
+
 if __name__ == "__main__":
     unittest.main()

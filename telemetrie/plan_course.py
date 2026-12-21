@@ -119,8 +119,8 @@ def cout_arret(suivi):
     lignes, voies = [], []
     for v in voitures:
         for a in v.arrets_mesures:
-            if a.get("essence_ajoutee_pct") is not None and 0 < a["duree_arret_s"] < 180:
-                lignes.append((1.0, a["essence_ajoutee_pct"] / 100, float(bool(a["pneus"])), a["duree_arret_s"]))
+            if a.get("plein_ajoute_pct") is not None and 0 < a["duree_arret_s"] < 180:
+                lignes.append((1.0, a["plein_ajoute_pct"] / 100, float(bool(a["pneus"])), a["duree_arret_s"]))
         voies += _pertes_voie(suivi, v)
     # Moindres carrés, tirés vers l'hypothèse de départ : quelques arrêts suffisent à corriger, un seul arrêt
     # bizarre ne renverse pas tout.
