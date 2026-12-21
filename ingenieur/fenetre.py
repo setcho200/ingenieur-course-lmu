@@ -660,6 +660,7 @@ class Pont:
             elif genre in GENRES_REPONSE:
                 if genre.startswith("annonce"):
                     self._question = ""
+                self._erreur = ""  # il parle de nouveau : l'ancien problème ne doit pas cacher sa réponse
                 self._reponse, self._qui, self._reponse_finie = propre, GENRES_REPONSE[genre], True
             elif genre == "erreur":
                 self._erreur, self._reponse_finie = propre.removeprefix("La radio s'est arrêtée : "), True
