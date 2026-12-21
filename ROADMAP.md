@@ -1,11 +1,85 @@
 # Feuille de route : un vrai ingénieur de course
 
-But : que l'ingénieur sache tout ce que le pilote voit dans sa voiture (et plus), l'analyse comme un
-ingénieur d'endurance, et réponde en moins de 3 secondes, en français, à la radio.
+Objectif : tu cours une vraie course d'endurance sans regarder un seul chiffre. Ton ingénieur te dit la
+bonne chose, au bon moment, et il te connaît.
+
+Version illustrée, à lire et à commenter : https://claude.ai/artifact/STtLzFFo429p6utvZJtufW
 
 Repères : Simulator Controller (assistant « Race Engineer », très complet mais lourd à configurer,
 surtout en anglais), CrewChief (annonces automatiques très bien rodées, phrases fixes), TinyPedal
 (référence pour lire LMU : mémoire partagée + API web locale du jeu).
+
+## La route : 7 étapes, chacune fermée par une preuve en piste
+
+Une étape part d'un besoin du pilote. Tant que sa preuve manque, elle n'est pas finie, même si le code
+est écrit. Les étapes peuvent avancer en parallèle, les preuves s'obtiennent dans l'ordre.
+
+| Étape | Besoin | Preuve |
+| --- | --- | --- |
+| 1. Je le crois | Un seul chiffre faux et le pilote n'écoute plus | Une vraie course enregistrée et rejouée ; 50 chiffres comparés à l'écran du jeu, aucun faux |
+| 2. Il me comprend | Une question floue attend un avis, pas un relevé | Sur 20 vraies questions, 16 réponses jugées « comme un humain » |
+| 3. Il sait se taire | En bagarre ou en tour lancé, une phrase de trop gêne | Une heure de course, 9 annonces utiles sur 10 |
+| 4. Il me connaît | Ne pas répéter ses préférences | 3 sessions de suite sans redire une consigne |
+| 5. On a un plan | Courir vers un but, pas réagir | Mieux que la version actuelle sur des courses simulées identiques, puis une vraie course finie selon le plan annoncé, ou un plan B expliqué |
+| 6. Il me fait progresser | Comprendre son résultat, savoir quoi travailler | Un objectif de débrief atteint en 3 sessions sur le même circuit |
+| 7. Tout le monde le veut | Une appli reconnaissable, qui marche au premier lancement | 5 pilotes l'installent sans aide, 3 la relancent la semaine suivante |
+
+### Étape 1 : fiabilité de la télémétrie
+- [ ] Boîte noire : enregistrer les lectures complètes d'une session (10 Hz, et 50 Hz pour la voiture du
+  pilote), et une source « rejeu » qui les redonne au suivi au même format que `lire()` et `lire_rapide()`.
+- [ ] Confiance : chaque valeur utile porte son origine (mesurée, estimée, inconnue) et son âge.
+- [ ] Fraîcheur : repérer un jeu figé ou fermé (temps de session qui n'avance plus, hors pause).
+- [ ] Pannes visibles : une erreur de la lecture rapide du coach est comptée et signalée, plus avalée.
+- [ ] Contrôle en 3 tours : vérifier seul les hypothèses de la section « À valider sur ton PC ».
+- [ ] Annonces absurdes : « Voiture derrière à 0.0 seconde, défends. »
+
+### Étape 2 : du chiffre au sens
+- [ ] Situation : seul, bagarre, trafic, avant un arrêt, jaune, tour lancé, tour de sortie.
+- [ ] Faits : 3 à 5 phrases avec leur conséquence et leur urgence, envoyées en premier à l'IA ; le détail
+  chiffré seulement à la demande. Point de départ mesuré sur la fausse course (graine 3) : 90 nombres
+  envoyés pour « Ça va les pneus ? », 437 pour « Comment je suis là ? ».
+- [ ] Réponses qui commencent par le sens (fil « Rendre l'ingénieur humain et évolutif »).
+
+### Étape 3 : le silence utile
+- [ ] Filtre avant chaque annonce : est-ce que ça change ce que le pilote va faire ? Danger toujours dit.
+- [ ] Regrouper ou reporter les messages mineurs. À décider avec le pilote : silence ou écart en bagarre.
+
+### Étape 4 : la mémoire du pilote
+- [ ] Préférences retenues pendant et après la session, visibles et effaçables.
+- [ ] Profil : points forts, erreurs habituelles, ce qui le motive.
+
+### Étape 5 : l'objectif et le plan
+- [ ] Objectif dit avant le départ, découpé en étapes de course, avec un plan B.
+- [ ] Décision d'arrêt aux stands jugée sur des courses simulées complètes.
+
+### Étape 6 : l'après-course
+- [ ] Lire l'enregistrement officiel de LMU (`UserData\Telemetry\*.duckdb`, réglage « Automatically Record
+  Telemetry », jusqu'à 100 Hz) pour un débrief plus fin que la lecture en direct.
+- [ ] Débrief : 3 moments clés, un seul objectif, repris au début de la session suivante.
+
+### Étape 7 : l'appli de tout le monde
+- [ ] Identité visuelle (fil « Donner une identité forte à l'appli »), en parallèle de tout le reste.
+- [ ] Premier lancement guidé, puis essai par quelques pilotes.
+
+### Paris, une fois les étapes indiquées réussies
+- Rejouer sa vraie course avec une autre stratégie (1 et 5).
+- Deviner le plan des rivaux avant qu'ils ne l'appliquent (1 et 5).
+- Sentir la fatigue ou l'énervement à la régularité, et changer de ton (3 et 4).
+- La saison à deux : souvenirs, revanches, objectifs (4 et 6).
+- Conversation sans bouton, autres jeux.
+
+## À valider sur ton PC (impossible à tester sans le jeu)
+
+- [ ] Lecture des nouvelles valeurs dans LMU : secteurs des autres voitures, dégâts, énergie.
+- [ ] API web du jeu (port 6397) : dégâts aéro/suspension, freins, prévisions.
+- [ ] Sens de l'usure des pneus (1 = neuf ?) et ordre des zones de carrosserie.
+- [ ] Seuil de « choc » (force) à ajuster.
+- [ ] Carburant, énergie et usure des AUTRES voitures (TinyPedal les lit ; à confirmer dans LMU).
+- [ ] Format du flux de résultats (`scoringStream`) et dossier des résultats XML.
+- [ ] Lecture 50 Hz : signe des glisses de roue, codes de surface, rayon des roues (coach).
+- [ ] Délai réel avant la voix avec Haiku 5.5 et avec Sonnet 5.5 (affiché dans le journal).
+
+# Historique : ce qui est fait
 
 ## Fait en V0.4
 
@@ -121,43 +195,3 @@ Objectifs fixés, et où on en est :
 - [x] Fiches de savoir « symptôme → réglage » et « pilotage en 4 phases » (freinage, entrée, milieu, sortie ; trail braking, blocages, patinage), envoyées seulement à l'ingénieur.
 - [x] V0.9.1 : les conseils de pilotage viennent du coach du suivi (une cause à la fois, 4 phases, « c'est mieux au virage 10 » quand c'est corrigé), dits par l'ingénieur (même règle que les autres annonces : plus d'attente de ligne droite par défaut) ; le débrief prend le tour théorique et les virages du coach ; les scénarios du stratège ne répètent plus les calculs du stratège avancé.
 - [ ] À valider en vrai : le routage sur tes vraies questions, la détection de ligne droite dans LMU, le débrief sur un vrai relais.
-
-## À valider sur ton PC (impossible à tester sans le jeu)
-
-- [ ] Lecture des nouvelles valeurs dans LMU : secteurs des autres voitures, dégâts, énergie.
-- [ ] API web du jeu (port 6397) : dégâts aéro/suspension, freins, prévisions.
-- [ ] Sens de l'usure des pneus (1 = neuf ?) et ordre des zones de carrosserie.
-- [ ] Seuil de « choc » (force) à ajuster.
-- [ ] Carburant, énergie et usure des AUTRES voitures (TinyPedal les lit ; à confirmer dans LMU).
-- [ ] Format du flux de résultats (`scoringStream`) et dossier des résultats XML.
-- [ ] Lecture 50 Hz : signe des glisses de roue, codes de surface, rayon des roues (coach).
-- [ ] Délai réel avant la voix avec Haiku 5.5 et avec Sonnet 5.5 (affiché dans le journal).
-
-## Prochaines étapes
-
-### V0.5 : encore plus rapide
-- Réponses instantanées sans IA pour les questions simples (« combien de tours d'essence »,
-  « écart devant », « dernier tour ») : réponse en moins d'une seconde, l'IA garde le reste.
-- Accusé de réception immédiat (« Reçu, je regarde ») si l'IA tarde plus de 2 s.
-- Choix automatique : Haiku pour la radio, Sonnet pour les analyses longues (débrief).
-- Voix lue en continu pendant la synthèse (premier son encore plus tôt).
-
-### V0.6 : l'ingénieur qui connaît le circuit et la voiture
-- Noms des virages par circuit (Le Mans : Tertre Rouge, Mulsanne, Arnage, Porsche...), recalés
-  automatiquement sur les virages détectés.
-- Mémoire entre les sessions : tes références par circuit et voiture (meilleur tour, conso, usure),
-  comparées aux essais précédents.
-- Météo : prévoir l'arrivée de la pluie et le bon tour pour passer en pneus pluie.
-- Lecture du menu des stands (essence et énergie prévues) et conseil de réglage du ravitaillement.
-
-### V0.7 : stratégie de course complète
-- Simulation de la fin de course : plusieurs stratégies comparées (un arrêt de moins, double relais
-  pneus, undercut / overcut sur le rival direct), avec le temps gagné ou perdu.
-- Prévision de la position à la sortie des stands (dans quel trafic tu ressors).
-- Analyse des rivaux : quand ils doivent s'arrêter, menace d'undercut.
-- Débrief d'après-course à partir de l'historique enregistré (rythme, régularité, conso, virages).
-
-### Plus tard
-- Conversation sans bouton (mot d'activation) en option.
-- Autres jeux (rFactor 2, ACC, iRacing) grâce à une source par jeu.
-- Coach pilotage : freinages, vitesse mini, trajectoires virage par virage, sur plusieurs tours.
