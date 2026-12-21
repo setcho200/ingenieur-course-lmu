@@ -10,6 +10,7 @@ Pour répondre vite, un seul Claude Code reste ouvert en arrière-plan (mode « 
 on lui envoie chaque question sur son entrée, et on lit la réponse mot à mot sur sa sortie.
 """
 
+import hashlib
 import json
 import os
 import queue
@@ -136,7 +137,9 @@ class _Processus:
     def __init__(self, exe, modele, effort, options_completes=True, texte_consignes=CONSIGNES):
         dossier = config.dossier() / "claude"
         dossier.mkdir(parents=True, exist_ok=True)  # dossier à part : aucun projet ni réglage de dossier chargé
-        consignes = dossier / "consignes.txt"      # dans un fichier : plus sûr qu'un long texte en argument
+        # Dans un fichier : plus sûr qu'un long texte en argument. Un fichier par texte : le stratège, l'ingénieur et
+        # la relecture démarrent en même temps, avec un nom commun l'un pouvait lire les consignes de l'autre.
+        consignes = dossier / f"consignes_{hashlib.sha1(texte_consignes.encode('utf-8')).hexdigest()[:10]}.txt"
         consignes.write_text(texte_consignes, encoding="utf-8")
         args = [exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json",
                 "--verbose", "--include-partial-messages", "--model", modele,

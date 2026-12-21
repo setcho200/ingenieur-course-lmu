@@ -261,17 +261,22 @@ def objectif(d):
 
 
 def texte_radio(d):
-    """Version courte, dite à la radio (on ne lit pas un rapport au pilote)."""
+    """Version courte, dite à la radio : une impression, un repère, une chose à travailler. La note sur 100 et les
+    trois virages restent à l'écran (texte_complet) : on ne lit pas un rapport au pilote."""
     if not d:
         return "Pas encore assez de tours propres pour un débrief."
-    parties = [f"Débrief : {d['note']} sur 100."]
-    parties.append(f"Meilleur {_temps_tour(d['meilleur'])}, théorique à {_dixiemes(d['ecart_meilleur_theorique'])}."
-                   if d["ecart_meilleur_theorique"] >= 0.05 else f"Meilleur {_temps_tour(d['meilleur'])}, c'est ton tour théorique.")
-    if d["virages"]:
-        noms = ["au " + v["nom"].replace(", ", " ") for v in d["virages"]]
-        liste = noms[0] if len(noms) == 1 else ", ".join(noms[:-1]) + " et " + noms[-1]
-        parties.append(f"Tu perds surtout {liste}.")
-    parties.append(f"Objectif : {d['objectif']}")
+    ouverture = ("Très beau relais" if d["note"] >= 85 else "Bon relais" if d["note"] >= 65 else
+                 "Relais correct, il y a de quoi progresser" if d["note"] >= 45 else "Relais compliqué, on va simplifier")
+    if d["regularite"] <= 0.3:
+        ouverture += ", très régulier"
+    elif d["regularite"] > 0.8:
+        ouverture += ", mais les tours bougent beaucoup"
+    parties = [ouverture + f". Ton meilleur : {_temps_tour(d['meilleur'])}"
+               + (f", et il en reste {_dixiemes(d['ecart_meilleur_theorique'])} dans la voiture."
+                  if d["ecart_meilleur_theorique"] >= 0.05 else ", et c'est ce que la voiture peut faire.")]
+    if d["virages"] and not d["objectif"].startswith(d["virages"][0]["nom"]):
+        parties.append(f"Ça se joue surtout au {d['virages'][0]['nom'].replace(', ', ' ')}.")
+    parties.append(f"Pour la suite, une seule chose : {d['objectif']}")
     return " ".join(parties)
 
 
