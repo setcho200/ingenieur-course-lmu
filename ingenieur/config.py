@@ -25,7 +25,10 @@ DEFAUTS = {
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)
     "cerveau": {"mode": "abonnement", "modele": "claude-haiku-5-5", "effort": "low", "cle_api": ""},
     # seuil_pluie_pct : humidité moyenne de la piste (%) à partir de laquelle les pneus pluie sont plus rapides
-    "telemetrie": {"source": "simulation", "seuil_pluie_pct": "5"},
+    # source : simulation (fausse course), lmu (le vrai jeu) ou rejeu (une course enregistrée, fichier dans rejeu)
+    # boite_noire : oui = chaque session du vrai jeu est enregistrée en entier dans le dossier boite_noire des
+    # réglages (telemetrie/boite_noire.py ; 2 Go au plus, les plus vieilles sont effacées)
+    "telemetrie": {"source": "simulation", "seuil_pluie_pct": "5", "boite_noire": "oui", "rejeu": ""},
     # Analyse continue de la télémétrie par Claude : arret, eco, normal ou intense (voir ingenieur/veille.py).
     # modele vide = le même que pour les questions.
     "veille": {"niveau": "arret", "modele": ""},
