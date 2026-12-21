@@ -21,6 +21,7 @@ quand une donnée manque, on ne devine pas, on laisse vide.
 import math
 import statistics
 
+from . import plan_course
 from .memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets
 
 PENALITE_TOUR_SORTIE_S = 1.5   # HYPOTHÈSE : pneus froids au tour de sortie (LMU, pneus neufs non chauffés)
@@ -457,7 +458,10 @@ def et_si(suivi, arret_au_tour=None, pneus=True, arrets=None):
 
 
 def comparer_options(suivi):
-    """Compare quelques options d'arrêt (au plus tôt, au plus tard, maintenant) avec et_si."""
+    """Compare trois options d'arrêt (au plus tôt, au plus tard, maintenant) avec et_si.
+
+    N'est plus montré à l'IA : sur le banc de courses, suivre la « meilleure » de ces options faisait perdre
+    du temps (plein à chaque arrêt, trois choix seulement). Le plan de course (plan_course.py) le remplace."""
     st = suivi.analyse_strategie()
     fen = st.get("fenetre_prochain_arret")
     if not fen or not st.get("arrets_necessaires"):
@@ -499,7 +503,7 @@ def analyse(suivi):
         "trafic": trafic(suivi),
         "freins": freins_projetes(suivi),
         "degat": cout_degat(suivi),
-        "options_arret": comparer_options(suivi),
+        "plan": plan_course.analyse(suivi),
     }
     suivi._memo["strat_av"] = res
     return res

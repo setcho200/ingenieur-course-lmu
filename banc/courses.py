@@ -13,7 +13,7 @@ Règles pour que la mesure soit honnête :
 Limites : pas de bagarre en piste ni de trafic, pas de pluie. La valeur en secondes dépend de ce simulateur ;
 elle ne remplace pas une vraie course dans LMU.
 
-    python -m banc.courses --graines 1-40 --strategies actuel,nouveau
+    python -m banc.courses --graines 1-40 --strategies plan --avec anciens.json
 """
 
 import argparse

@@ -136,6 +136,8 @@ class SuiviCourse:
         self.debut_et = None        # temps de course à la première lecture
         self.periodes_fcy = []      # [début, fin (None = en cours)] des full course yellow
         self.drapeau_a_damier = False
+        self._plan_vu = None            # dernier moment où le plan de course a été calculé pour la radio
+        self._plan_fiable = False
         self._tours_chrono_zero = None  # tours du leader quand le chrono est tombé à zéro
         self._deja_alerte = set()
         self.incidents = SurveillanceIncidents()
@@ -682,6 +684,34 @@ class SuiviCourse:
         with self._verrou:
             self.annonces_faites.append((self.dernier_et, texte))
 
+    def _annoncer_plan(self, etat, j, et, autonomie):
+        """Le plan de course à la radio : l'arrêt avec quoi remettre, et l'occasion d'un full course yellow.
+
+        Calculé une fois par tour (à mi-tour, ou dès que l'autonomie tombe à un tour) et toutes les 10 s sous FCY : 20 ms à chaque fois."""
+        fcy = bool(etat.get("drapeaux", {}).get("full_course_yellow"))
+        mi_tour = (j.get("distance_tour_m") or 0) > 0.5 * self.longueur or (autonomie is not None and autonomie <= 1.2)
+        cle = ("fcy", int(et / 10)) if fcy else ("tour", j["tours_completes"]) if mi_tour else None
+        if cle is None or cle == self._plan_vu:
+            return
+        self._plan_vu = cle
+        p = plan_course.analyse(self)
+        self._plan_fiable = bool(p) and not p["infaisable"]
+        relais = self.relais[-1]["num"] if self.relais else 0
+        if self._plan_fiable and not p["box"] and p["economie_pct"] >= 0.5:
+            self._alerte(("economie", relais), 2, "strategie",
+                         f"Lève un peu le pied : {math.ceil(p['economie_pct'])} pour cent d'économie pour tenir le plan.")
+        if not self._plan_fiable or not p["box"]:
+            return
+        if ("plan", relais) in self._deja_alerte:
+            return
+        quoi = plan_course.quoi_faire(p["arrets"][0])
+        gain = f" Tu gagnes environ {p['avantage_s']:.0f} secondes." if 5 <= p["avantage_s"] < 200 else ""
+        if fcy:
+            self._alerte(("plan_fcy", relais, len(self.periodes_fcy)), 1, "strategie",
+                         f"Si c'est encore jaune devant les stands, box : {quoi}.{gain}")
+        else:
+            self._alerte(("plan", relais), 1, "strategie", f"Box à la fin de ce tour : {quoi}.")
+
     def _suivre_evenements(self, etat, ancien, et):
         j = etat["joueur"]
         aj = ancien.get("joueur") if ancien else None
@@ -764,10 +794,13 @@ class SuiviCourse:
         if course and not j["aux_stands"]:
             st = self.analyse_carburant()
             reste = st.get("tours_restants")
+            self._annoncer_plan(etat, j, et, reste)
             if reste is not None and st.get("conso_moy") and not self.voitures_en_fin(etat):
                 limite = "d'énergie" if st.get("limitant") == "énergie virtuelle" else "d'essence"
                 relais = self.relais[-1]["num"] if self.relais else 0
-                if reste <= 1.2:
+                if reste <= 1.2 and self._plan_fiable:
+                    pass        # c'est le plan de course qui dit « box », au bon tour et avec quoi remettre
+                elif reste <= 1.2:
                     self._alerte(("carbu", relais, 1), 1, "carburant", f"Box, box, box ce tour. Plus que {reste:.1f} tour {limite}.")
                 elif reste <= 2.2:
                     self._alerte(("carbu", relais, 2), 2, "carburant", f"Deux tours {limite} restants, on prépare l'arrêt.")

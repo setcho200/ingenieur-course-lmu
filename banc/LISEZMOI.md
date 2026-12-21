@@ -63,6 +63,20 @@ l'onglet Actions > Artifacts > « Rapport-banc-essai ».
 deux réponses à la même question, dans un ordre tiré au hasard, et choisit la meilleure. Plus fiable qu'une
 note sur 100 (le bruit d'une note est d'environ 5 points par question).
 
+## Le banc de courses : juger le stratège sur l'arrivée
+
+`python -m banc.courses --graines 1-40 --strategies plan` simule des courses complètes de 2 à 6 h. Le pilote obéit
+au stratège à la lettre ; deux versions courent avec les mêmes rivaux et les mêmes full course yellow, seule la
+stratégie change. Aucun appel à une IA. Pour comparer avec une ancienne version : lancer le banc dans une copie de
+cette version avec `--sortie anciens.json`, puis ici avec `--avec anciens.json`.
+Graines 1 à 999 pour régler, 5000 et plus pour la mesure finale. Les graines 5000 à 5119 ont déjà servi (décembre
+2026) : en prendre d'autres pour juger la version suivante.
+
+Résultat du plan de course contre la v0.9.4, 120 courses de contrôle : aucune course en panne contre 2 ; tour d'arrivée juste 47 % du
+temps contre 24 % ; temps +8,6 s en moyenne [+0,8 ; +19,1], mais surtout grâce aux deux grosses pannes évitées (médiane
++1,5 s) ; 64 courses meilleures, 28 égales, 28 moins bonnes ; place à l'arrivée : pas de différence démontrée.
+Le simulateur n'a ni pluie, ni trafic, ni bagarre : à confirmer dans LMU.
+
 ## Le pré-traitement (essai, coupé par défaut)
 
 `ingenieur/pretraitement.py` classe la question (précise, générale, hors course), met en tête les chiffres
