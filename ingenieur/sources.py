@@ -2,11 +2,21 @@
 
 from ingenieur import config
 
+NON = ("non", "no", "0", "false", "off")
+
 
 def ouvrir_source(nom):
+    """« lmu » (le vrai jeu, enregistré dans la boîte noire), « rejeu » (une course enregistrée, fichier donné
+    par [telemetrie] rejeu) ou « simulation » (fausse course)."""
     if nom == "lmu":
         from telemetrie.lecteur_lmu import SourceLMU
-        return SourceLMU()
+        if config.charger().get("telemetrie", "boite_noire", fallback="oui").strip().lower() in NON:
+            return SourceLMU()
+        from telemetrie.boite_noire import SourceEnregistree
+        return SourceEnregistree(SourceLMU(), config.dossier() / "boite_noire")
+    if nom == "rejeu":
+        from telemetrie.boite_noire import SourceRejeu
+        return SourceRejeu(config.charger().get("telemetrie", "rejeu", fallback="").strip())
     from ingenieur.simulateur import SimulateurCourse
     return SimulateurCourse()  # temps réel ; le début de course est rejoué en accéléré
 
@@ -16,8 +26,10 @@ def ouvrir_suivi(nom, demarrer=True):
     Les tours du pilote sont enregistrés dans le dossier des réglages, sous « historique »."""
     from telemetrie.suivi import SuiviCourse
     cfg = config.charger()
-    memoire = ouvrir_memoire(cfg, simulation=(nom != "lmu"))
-    suivi = SuiviCourse(ouvrir_source(nom), dossier_historique=config.dossier() / "historique", memoire=memoire)
+    rejeu = nom == "rejeu"  # une course rejouée ne doit compter deux fois ni dans l'historique, ni dans la mémoire
+    memoire = None if rejeu else ouvrir_memoire(cfg, simulation=(nom != "lmu"))
+    suivi = SuiviCourse(ouvrir_source(nom), dossier_historique=None if rejeu else config.dossier() / "historique",
+                        memoire=memoire)
     try:
         suivi.seuil_pluie_pct = float(cfg.get("telemetrie", "seuil_pluie_pct", fallback="5"))
     except ValueError:
