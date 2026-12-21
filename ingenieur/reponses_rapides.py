@@ -35,19 +35,17 @@ def _temps_tour(s):
     """210.87 -> « 3 minutes 30 et 9 »."""
     if not s:
         return None
-    m, reste = divmod(round(s, 1), 60)
-    sec = int(reste)
-    dix = int(round((reste - sec) * 10)) % 10
-    return f"{int(m)} minutes {sec} et {dix}" if m else f"{sec} secondes {dix}"
+    m, reste = divmod(round(s * 10), 600)  # tout en dixièmes entiers : pas d'arrondi faux
+    sec, dix = divmod(reste, 10)
+    return f"{m} minute{'s' if m > 1 else ''} {sec} et {dix}" if m else f"{sec} secondes {dix}"
 
 
 def _ecart(s):
     """1.53 -> « 1 seconde 5 » ; 0.8 -> « 8 dixièmes »."""
-    s = abs(s)
-    if s < 1:
-        return f"{max(1, round(s * 10))} dixième{'s' if round(s * 10) > 1 else ''}"
-    sec = int(s)
-    dix = int(round((s - sec) * 10)) % 10
+    dixiemes = max(1, round(abs(s) * 10))
+    if dixiemes < 10:
+        return f"{dixiemes} dixième{'s' if dixiemes > 1 else ''}"
+    sec, dix = divmod(dixiemes, 10)
     return f"{sec} seconde{'s' if sec > 1 else ''}" + (f" {dix}" if dix else "")
 
 

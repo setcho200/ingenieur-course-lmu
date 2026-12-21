@@ -443,9 +443,16 @@ class Voix:
             time.sleep(0.02)
 
     def dire(self, texte, interrompre=None):
+        """Dit un texte déjà écrit, phrase par phrase : la première part sans attendre la fabrication des
+        suivantes, et le bouton coupe la parole à tout moment. Renvoie True si le pilote a coupé."""
         if not texte.strip():
             return False
-        return self.jouer(self.synthetiser(texte), interrompre)
+        parole = self.parole()
+        parole.tout_dire(texte)
+        coupe = parole.attendre(interrompre)
+        if parole.erreur and parole.debut_lecture_s is None and not coupe:
+            raise parole.erreur  # rien n'est sorti : aucune voix ne marche
+        return coupe
 
     def bip(self, aigu=True):
         """Son d'ouverture (aigu=True) ou de fermeture du micro : style radio F1, ou simple bip."""
@@ -482,6 +489,7 @@ class Parole:
         self.phrases = queue.Queue()
         self.sons = queue.Queue()
         self.annule = False
+        self.erreur = None
         self.debut = time.monotonic()
         self.debut_lecture_s = None  # délai entre la création et le premier son joué
         self.premiere_phrase_prete = threading.Event()
@@ -507,6 +515,13 @@ class Parole:
         self.texte_en_cours = ""
         self.phrases.put(None)
 
+    def tout_dire(self, texte):
+        """Un texte complet, connu d'avance : coupé seulement entre les phrases."""
+        finies, reste = decouper_phrases(texte)
+        for p in finies:
+            self.phrases.put(p)
+        self.terminer(reste)
+
     def _fabriquer(self):
         while True:
             phrase = self.phrases.get()
@@ -516,12 +531,19 @@ class Parole:
             try:
                 self.sons.put(self.voix.synthetiser(phrase))
             except Exception as err:
+                self.erreur = err
                 self.sons.put(("erreur", err))
 
     def attendre(self, interrompre=None):
         """Joue les phrases au fur et à mesure. Renvoie True si le pilote a coupé la parole."""
         while True:
-            element = self.sons.get()
+            try:
+                element = self.sons.get(timeout=0.02)
+            except queue.Empty:  # rien à jouer pour l'instant : le pilote peut quand même reprendre la parole
+                if interrompre and interrompre():
+                    self.annule = True
+                    return True
+                continue
             if element is None:
                 return False
             if isinstance(element, tuple) and element[0] == "erreur":
