@@ -14,3 +14,5 @@ edge-tts>=7.0
 pocket-tts>=4.0
 # Fenêtre de l application
 customtkinter>=5.2
+# Fenêtre Double Relais : page web affichée avec WebView2 (déjà présent dans Windows 11)
+pywebview>=6.0

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Double Relais</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="plateau">
+  <svg id="decor" aria-hidden="true"></svg>
+
+  <header>
+    <div id="marque">
+      <svg aria-hidden="true" width="54" height="40" viewBox="0 0 54 40"><circle cx="12" cy="20" r="11" fill="#f2583a"/><path d="M20 13L54 0V40L20 27Z" fill="#ffe48a"/></svg>
+      <span>Double Relais</span>
+    </div>
+    <div id="tour"></div>
+  </header>
+
+  <main id="preparer">
+    <div id="lampes"></div>
+    <h1 id="titre"></h1>
+  </main>
+
+  <main id="course" hidden>
+    <div id="question"></div>
+    <div id="faisceau" aria-live="polite"><span id="qui"></span><p id="reponse"></p></div>
+  </main>
+
+  <footer>
+    <div id="pied-preparer">
+      <button id="regler" class="plein"></button>
+      <button id="rouler" class="plein">Prendre la piste</button>
+      <span id="aide"></span>
+      <button id="ouvrir-reglages" class="simple">Réglages</button>
+    </div>
+    <div id="pied-course" hidden>
+      <button id="parler" class="plein">Parler</button>
+      <dl id="chiffres"></dl>
+      <button id="ouvrir-journal" class="simple">Radio</button>
+      <button id="arreter" class="simple">Rentrer</button>
+    </div>
+  </footer>
+</div>
+
+<dialog id="panneau" aria-labelledby="p-titre">
+  <h2 id="p-titre" tabindex="-1" autofocus></h2>
+  <p id="p-texte"></p>
+  <div id="p-menus"></div>
+  <div id="p-boutons"></div>
+  <details id="p-aide"><summary>Le jeu n'envoie rien ?</summary><p></p></details>
+  <ol id="p-journal"></ol>
+  <button id="p-fermer" class="simple">Fermer</button>
+</dialog>
+<script src="decor.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

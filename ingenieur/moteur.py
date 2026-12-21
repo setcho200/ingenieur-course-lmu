@@ -69,6 +69,7 @@ class Radio(threading.Thread):
         self.voix_strategie = None      # voix du stratège (la fenêtre règle son effet radio en direct)
         self.dernier_agent = None
         self.bouton_strategie_utilise = False
+        self.au_fil_ecran = None        # au_fil_ecran(agent, morceau) : la fenêtre écrit la réponse pendant qu'il parle
         self.derniers = {}              # agent -> (question, réponse) : chacun sait ce que l'autre a dit
 
     # ------------------------------------------------------------------ bouton
@@ -364,6 +365,8 @@ class Radio(threading.Thread):
             if not resultat.get("parle"):
                 resultat["parle"] = True
                 self.etat("parle")
+            if self.au_fil_ecran:
+                self.au_fil_ecran(agent, morceau)
             parole.ajouter(morceau)
 
         def demander():

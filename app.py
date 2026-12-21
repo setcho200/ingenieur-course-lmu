@@ -32,7 +32,7 @@ import customtkinter as ctk  # noqa: E402
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.9.4"
+VERSION = "0.10.0"
 # Couleurs d'état, adoucies pour un fond sombre.
 COULEURS = {"vert": "#3fb97f", "orange": "#e0a35a", "rouge": "#d9675f", "gris": "#6c7785", "bleu": "#5a9bd8"}
 
@@ -1639,10 +1639,70 @@ def verifier_installation(chemin_rapport):
     return ok
 
 
+def verifier_fenetre(chemin_rapport):
+    """Test automatique de la fenêtre Double Relais : elle s'ouvre, la page se dessine et parle avec Python,
+    puis la radio démarre sur la fausse course. Écrit un rapport et des photos de l'écran à côté."""
+    from ingenieur import fenetre
+    lignes, ok = [], []
+
+    def attendre(f, script, secondes=20):
+        fin = time.monotonic() + secondes
+        while time.monotonic() < fin:
+            resultat = f.evaluate_js(script)
+            if resultat:
+                return resultat
+            time.sleep(0.5)
+        raise TimeoutError(script)
+
+    def photo(nom):
+        try:
+            from PIL import ImageGrab
+            ImageGrab.grab().save(os.path.join(os.path.dirname(os.path.abspath(chemin_rapport)), nom))
+        except Exception as err:
+            lignes.append(f"(pas de photo {nom} : {err})")
+
+    def essai(f, pont):
+        try:
+            lampes = attendre(f, "document.querySelectorAll('#lampes button').length")
+            lignes.append(f"OK   page dessinée, {lampes} lampes")
+            attendre(f, "document.fonts.check('700 20px Josefin') && document.fonts.size")
+            time.sleep(6)
+            lignes.append("     titre : " + str(f.evaluate_js("document.getElementById('titre').textContent")))
+            photo("fenetre-preparer.png")
+            f.evaluate_js("document.getElementById('rouler').click()")
+            attendre(f, "!document.getElementById('course').hidden")
+            lignes.append("OK   écran de course affiché, radio lancée")
+            time.sleep(12)
+            lignes.append("     état : " + str(pont.etat()["radio"]) + " ; " + str(pont.journal()[-3:]))
+            photo("fenetre-course.png")
+            ok.append(True)
+        except Exception as err:
+            traceback.print_exc()
+            lignes.append(f"ECHEC {type(err).__name__}: {err}")
+
+    try:
+        fenetre.lancer(VERSION, essai)
+    except Exception as err:
+        lignes.append(f"ECHEC ouverture : {type(err).__name__}: {err}")
+    with open(chemin_rapport, "w", encoding="utf-8") as f:
+        f.write("\n".join(lignes) + "\n")
+    return bool(ok)
+
+
 def main():
     if "--verifier" in sys.argv:
         chemin = sys.argv[sys.argv.index("--verifier") + 1]
         sys.exit(0 if verifier_installation(chemin) else 1)
+    if "--verifier-fenetre" in sys.argv:
+        chemin = sys.argv[sys.argv.index("--verifier-fenetre") + 1]
+        sys.exit(0 if verifier_fenetre(chemin) else 1)
+    if "--classique" not in sys.argv:
+        try:
+            from ingenieur import fenetre
+            fenetre.lancer(VERSION)
+            return
+        except Exception:  # Windows sans WebView2, page absente... : l'ancienne fenêtre marche partout
+            traceback.print_exc()
     Application().mainloop()
 
 

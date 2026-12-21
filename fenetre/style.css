@@ -1,0 +1,71 @@
+@font-face { font-family: Josefin; font-weight: 400; src: url(polices/JosefinSans-400.ttf); }
+@font-face { font-family: Josefin; font-weight: 600; src: url(polices/JosefinSans-600.ttf); }
+@font-face { font-family: Josefin; font-weight: 700; src: url(polices/JosefinSans-700.ttf); }
+
+:root { --creme: #fff1cf; --phare: #ffe48a; --corail: #f2583a; --encre: #0a222a; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #05202b; }
+body { font: 400 20px/1.3 Josefin, "Segoe UI", sans-serif; color: var(--creme); user-select: none; }
+button, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; }
+button:disabled { opacity: .55; cursor: default; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+
+/* Le plateau est dessiné pour 800 px de haut (ou 1180 de large) puis agrandi : decor.js règle sa taille. */
+#plateau { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+#decor { position: absolute; inset: 0; }
+
+header, #lampes { color: var(--ciel); }
+header { position: absolute; left: 44px; right: 44px; top: 32px; display: flex; justify-content: space-between; }
+#marque { display: flex; align-items: center; gap: 14px; height: 40px; font-size: 30px; font-weight: 700; }
+#marque span { padding-top: 6px; }
+#tour { text-align: right; line-height: 1.35; }
+#tour b { display: block; font-size: 26px; }
+
+/* ---- avant de rouler */
+#lampes button { position: absolute; width: 200px; height: 104px; margin-left: -100px; padding: 54px 0 0; background: none;
+  font-size: 25px; font-weight: 700; border-radius: 16px; }
+#lampes button:hover { text-decoration: underline; text-underline-offset: 6px; }
+#titre { position: absolute; left: 560px; right: 40px; bottom: 170px; margin: 0; font-size: 56px; line-height: 1.02; font-weight: 700; }
+
+/* ---- en course */
+#question { position: absolute; left: 56px; width: 440px; bottom: 290px; font-size: 30px; font-weight: 600; line-height: 1.2; }
+#faisceau { position: absolute; right: 36px; width: min(47%, 640px); bottom: 118px; height: 200px; color: var(--encre);
+  display: flex; flex-direction: column; justify-content: center; align-items: flex-end; text-align: right; }
+#qui { font-size: 19px; font-weight: 600; }
+#reponse { margin: 0; font-size: 38px; line-height: 1.12; font-weight: 700; text-wrap: balance; }
+#reponse.moyen { font-size: 28px; }
+#reponse.long { font-size: 21px; }
+
+/* ---- bas de l'écran */
+footer { position: absolute; left: 0; right: 0; bottom: 0; height: 100px; padding: 0 44px; }
+footer > div { height: 100%; display: flex; align-items: center; gap: 24px; }
+.plein { flex: none; height: 60px; padding: 6px 34px 0; border-radius: 30px; background: var(--phare); color: #2a0f1e; font-size: 26px; font-weight: 700; white-space: nowrap; }
+.plein.second { background: none; color: var(--creme); box-shadow: inset 0 0 0 3px currentColor; }
+.simple { flex: none; height: 48px; padding: 5px 16px 0; border-radius: 24px; background: none; font-weight: 600; }
+.simple:hover { background: #ffffff1f; }
+#aide { flex: 1; font-size: 22px; max-height: 3.9em; overflow: hidden; }
+#parler { min-width: 170px; background: var(--corail); color: #14090a; touch-action: none; }
+#parler.ouvert { background: var(--phare); }
+#chiffres { flex: 1; display: flex; justify-content: space-between; margin: 0; gap: 14px; }
+#chiffres dt { font-size: 18px; color: #a9cfc8; white-space: nowrap; }
+#chiffres dd { margin: 0; font-size: 32px; font-weight: 700; line-height: 1.1; white-space: nowrap; }
+
+/* ---- panneau */
+dialog { width: min(620px, 92vw); max-height: 90vh; overflow: auto; padding: 34px 38px 26px; border: 0; border-radius: 24px;
+  background: #0a3a44; color: var(--creme); font-size: 20px; }
+dialog::backdrop { background: #03141bb3; }
+dialog h2:focus { outline: 0; }
+dialog h2 { margin: 0 0 8px; font-size: 38px; line-height: 1.1; }
+dialog p { margin: 0 0 18px; user-select: text; white-space: pre-line; }
+#p-menus label { display: grid; grid-template-columns: 1fr 1.3fr; align-items: center; gap: 16px; margin-bottom: 12px; font-weight: 600; }
+select { width: 100%; height: 48px; padding: 4px 12px 0; border: 0; border-radius: 10px; background: #062a33; }
+#p-boutons { display: flex; flex-wrap: wrap; gap: 12px; margin: 22px 0 14px; }
+#p-boutons button { height: 52px; padding: 5px 24px 0; border-radius: 26px; background: var(--phare); color: var(--encre); font-weight: 700; }
+#p-boutons button + button { background: #1a5a64; color: var(--creme); }
+#p-aide summary { cursor: pointer; font-weight: 600; margin-bottom: 10px; }
+#p-journal { list-style: none; margin: 0 0 16px; padding: 0; user-select: text; }
+#p-journal li { padding: 9px 0; border-bottom: 1px solid #1a5a64; }
+#p-journal b { color: var(--phare); }
+#p-journal .erreur b { color: #ff9a80; }
