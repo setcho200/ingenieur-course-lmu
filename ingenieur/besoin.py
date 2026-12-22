@@ -42,7 +42,7 @@ MOTIFS = [
     ("point", (r"\bpoint\b(?!e)", r"bilan", r"resume", r"situation", r"on en est ou", r"qu.est.ce qui se passe",
                r"quoi de neuf", r"des nouvelles", r"comment ca se passe", r"raconte", r"je suis bon\b",
                r"^(alors,? )?(ca|tout) va( bien)? ?\??$", r"comment ca va ?\??$", r"comment (je suis|on est)", r"quel(les)? sont les conditions")),
-    ("ou", (r"\bou\b.{0,30}(perd|gagne|freine|rattrap|repren|mieux|rapide)", r"(perd|rattrap|repren).{0,25}\bou\b",
+    ("ou", (r"plus (rapide|lent|vite) ou (que|ca)\b", r"\bou\b.{0,30}(perd|gagne|freine|rattrap|repren|mieux|rapide)", r"(perd|rattrap|repren).{0,25}\bou\b",
             r"quel(s)? (virage|secteur)", r"quelque part", r"des virages")),
     ("comparaison", (r"compar", r"par rapport", r"plus (rapide|lent|vite) que", r"contre l")),
     ("chiffre", (r"quel(le)?s? (est|etait|sont)? ?(l.|la|le|ma|mon|mes)? ?(ecart|temps|temperature|pression|position|"
@@ -54,22 +54,23 @@ OBJECTIF = {
     "chiffre": "il veut UNE information précise, souvent un chiffre. Donne-la tout de suite, arrondie comme on le dit à l'oral, et ce que ça change pour lui si "
                "ça change quelque chose. Rien d'autre.",
     "decision": "il veut que tu tranches à sa place. La décision d'abord, la raison en quelques mots simples ; un chiffre "
-                "seulement s'il emporte la décision. Si c'est « pas encore », dis ce qui te fera changer d'avis.",
+                "seulement s'il emporte la décision. La raison vient des données, jamais d'une supposition : si aucune n'est donnée, décide sans raison.",
     "avis": "il veut savoir s'il doit s'inquiéter. Ton verdict en mots simples ; si tout va bien, dis-le et arrête-toi là. "
             "Si quelque chose cloche, UNE chose et quoi en faire. Pas de relevé de mesures.",
-    "point": "il veut se resituer. Sa position d'abord, puis ce qui se joue autour de lui, puis le prochain arrêt ou ce "
+    "point": "il veut se resituer (à « ça va ? », réponds d'abord oui ou non). Sa position d'abord, puis ce qui se joue autour de lui, puis le prochain arrêt ou ce "
              "qui vient. Rien sur ce qui va bien. Trois idées, deux chiffres au plus, pas un inventaire.",
     "point_sujet": "il veut un point sur CE sujet, et rien que lui : où ça en est, ce qui vient, ce que ça change pour lui. "
                    "Un ou deux chiffres au plus. Ne parle pas du reste de sa course.",
     "ou": "il veut un endroit et un geste : le virage, ce qu'il y fait, ce qu'il doit essayer, d'après le diagnostic donné : "
-          "n'invente pas une autre cause ni un autre geste. Un seul virage.",
+          "n'invente pas une autre cause ni un autre geste. Un seul virage. S'il demande où il est plus rapide, "
+          "donne l'endroit où il gagne, sans geste à corriger.",
     "pourquoi": "il veut comprendre. La cause la plus probable, en une image simple, pas une liste de mesures.",
     "comparaison": "il veut savoir qui est le plus rapide et où ça se joue. UN verdict, sur une seule durée (les 3 derniers "
-                   "tours s'il n'en demande pas une autre), et un ou deux écarts arrondis au dixième.",
+                   "tours s'il n'en demande pas une autre), et un ou deux écarts arrondis au dixième. S'il demande une mesure (vitesse, temps), donne la sienne.",
     "emotion": "il se livre, il ne demande pas d'information. Réponds à LUI, en une phrase courte et vraie : réagis à ce "
                "qu'il vient de dire, avec ses mots à lui, et laisse-le rouler. S'il se juge plus durement "
                "que la réalité, dis-le-lui en mots (« ton rythme est bon ») ; jamais « calme-toi ». Pas de consigne de pilotage, pas de formule "
-               "d'encouragement toute faite. Aucun chiffre, aucune donnée. Une seule exception : un danger immédiat.",
+               "d'encouragement toute faite, pas de promesse. Aucun chiffre, aucune donnée. Une seule exception : un danger immédiat.",
     "detail": "il a demandé le détail : tu peux développer et donner les chiffres utiles, dans un ordre facile à suivre.",
 }
 OBJECTIF_MOMENT = {

@@ -484,10 +484,14 @@ def sections(suivi):
         if f.get("je_suis_plus_rapide_de_s_par_tour_5") is not None:
             d5 = f["je_suis_plus_rapide_de_s_par_tour_5"]
             ligne += f" ; sur 5 tours, moi {'plus rapide' if d5 > 0 else 'plus lent'} de {abs(d5):.2f} s/tour"
-            if f.get("rattrape_dans_tours_5"):
+            # Pas de délai tiré des 5 tours quand les derniers tours disent l'inverse : il serait faux.
+            recent = f.get("je_suis_plus_rapide_de_s_par_tour")
+            contredit = recent is not None and recent * d5 < 0
+            if f.get("rattrape_dans_tours_5") and not contredit:
                 ligne += f", rattrapé dans ≈ {f['rattrape_dans_tours_5']} tours"
             if f.get("sur_moi_dans_tours_5"):
-                ligne += f", sur moi dans ≈ {f['sur_moi_dans_tours_5']} tours"
+                ligne += (", mais en ce moment il ne me rattrape plus : aucun dépassement en vue" if contredit else
+                          f", sur moi dans ≈ {f['sur_moi_dans_tours_5']} tours")
         bloc.append(ligne)
     if bloc:
         R.rubrique = "rivaux"

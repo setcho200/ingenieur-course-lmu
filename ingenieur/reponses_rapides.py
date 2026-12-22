@@ -134,7 +134,7 @@ def _ecart_derriere(a, e):
         return f"{n} tour{'s' if n > 1 else ''}."
     texte = _ecart(r["ecart_s"])
     if v is not None and abs(v) >= 0.1:
-        texte += ", tu creuses" if v > 0 else ", ça revient"
+        texte += ", ça revient" if v < 0 else ", ça colle" if abs(r["ecart_s"]) < 0.7 else ", tu creuses"
     return texte + "."
 
 
