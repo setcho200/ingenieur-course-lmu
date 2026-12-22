@@ -278,7 +278,37 @@ def son_incoherent(x, sr, texte):
         return f"{duree:.1f} s de son pour {attendue:.1f} s de texte"
     if float(np.max(np.abs(x))) < 1e-3:
         return "silence"
+    voisees, variation = mesures_parole(x, sr)
+    if voisees < SEUIL_VOISEMENT:
+        return f"bruit au lieu de paroles (voix {voisees:.0%})"
+    if variation < SEUIL_VARIATION_DB:
+        return f"ronflement continu (variation {variation:.1f} dB)"
     return ""
+
+
+SEUIL_VOISEMENT = 0.12   # part des moments « voisés » (cordes vocales) : 25 à 80 % dans une vraie phrase
+DUREE_MIN_JUGEE_S = 1.5  # en dessous, une seule syllabe soufflée pourrait tromper la mesure
+SEUIL_VARIATION_DB = 3.0  # une phrase monte et descend (syllabes, pauses) : 6 à 9 dB ; un moteur, moins de 1
+
+
+def mesures_parole(x, sr):
+    """(part des moments voisés, variation du volume en dB) : deux signes simples qu'un son est une parole.
+    Un grésillement ou un bruit de rails n'a pas de voisement ; un ronflement de moteur ne varie pas.
+    Calcul en quelques millisecondes : la phrase n'est pas retardée."""
+    if sr != 16000:
+        x = np.interp(np.arange(0, len(x) / sr, 1 / 16000), np.arange(len(x)) / sr, x).astype(np.float32)
+    n, pas = 640, 320  # trames de 40 ms
+    if len(x) < 16000 * DUREE_MIN_JUGEE_S:
+        return 1.0, 99.0  # trop court pour juger (« Box. ») : on fait confiance
+    trames = np.lib.stride_tricks.sliding_window_view(x, n)[::pas]
+    trames = trames - trames.mean(axis=1, keepdims=True)
+    db = 10 * np.log10((trames ** 2).mean(axis=1) + 1e-10)
+    actives = db > db.max() - 30
+    spectre = np.fft.rfft(trames[actives], 2 * n, axis=1)
+    auto = np.fft.irfft(np.abs(spectre) ** 2, axis=1)[:, :n]
+    auto = auto / (auto[:, :1] + 1e-10)
+    voisees = float((auto[:, 40:224].max(axis=1) > 0.5).mean())  # hauteur de voix entre 70 et 400 Hz
+    return voisees, float(db[actives].std())
 
 
 def prechauffer_kyutai(voix):
