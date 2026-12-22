@@ -64,7 +64,7 @@ class TestIncidents(unittest.TestCase):
     def test_autre_classe_juste_le_lieu(self):
         a = [x for x in scenario(2) if x.texte]
         self.assertEqual(len(a), 1)  # la GT3 arrêtée loin devant n'est pas annoncée, seulement le jaune
-        self.assertEqual(a[0].texte, "Attention, drapeau jaune dans Arnage.")
+        self.assertEqual(a[0].texte, "Jaune dans Arnage.")
         # mais le journal du tableau de bord garde le détail
         self.assertTrue(any("BMW M4 GT3 #46" in (x.evenement or "") for x in scenario(2)))
 
@@ -86,7 +86,7 @@ class TestIncidents(unittest.TestCase):
         s = SurveillanceIncidents()
         base = [voiture(0, "Alpine A424 #36", "Hypercar", 5, 1000, joueur=True)]
         a = s.observer(etat(base, (3,)), etat(base), 10, None, 13626)
-        self.assertEqual(a[0].texte, "Attention, drapeau jaune secteur 3.")
+        self.assertEqual(a[0].texte, "Jaune secteur 3.")
 
     def test_epingle_pas_un_incident(self):
         s, carte = SurveillanceIncidents(), CarteFactice()

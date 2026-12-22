@@ -278,22 +278,17 @@ def objectif(d):
 
 
 def texte_radio(d):
-    """Version courte, dite à la radio : une impression, un repère, une chose à travailler. La note sur 100 et les
-    trois virages restent à l'écran (texte_complet) : on ne lit pas un rapport au pilote."""
+    """Version courte, dite à la radio : une impression, un repère, une chose à travailler. La note sur 100, le
+    temps à gagner et les trois virages restent à l'écran (texte_complet) : on ne lit pas un rapport au pilote."""
     if not d:
-        return "Pas encore assez de tours propres pour un débrief."
+        return "Pas assez de tours propres."
     ouverture = ("Très beau relais" if d["note"] >= 85 else "Bon relais" if d["note"] >= 65 else
-                 "Relais correct, il y a de quoi progresser" if d["note"] >= 45 else "Relais compliqué, on va simplifier")
+                 "Relais correct" if d["note"] >= 45 else "Relais compliqué")
     if d["regularite"] <= 0.3:
         ouverture += ", très régulier"
     elif d["regularite"] > 0.8:
-        ouverture += ", mais les tours bougent beaucoup"
-    parties = [ouverture + f". Ton meilleur : {_temps_tour(d['meilleur'])}"
-               + (f", et il en reste {_dixiemes(d['ecart_meilleur_theorique'])} dans la voiture."
-                  if d["ecart_meilleur_theorique"] >= 0.05 else ", et c'est ce que la voiture peut faire.")]
-    if d["virages"] and not d["objectif"].startswith(d["virages"][0]["nom"]):
-        parties.append(f"Ça se joue surtout au {d['virages'][0]['nom'].replace(', ', ' ')}.")
-    parties.append(f"Pour la suite, une seule chose : {d['objectif']}")
+        ouverture += ", tours irréguliers"
+    parties = [f"{ouverture}. Meilleur tour : {_temps_tour(d['meilleur'])}.", f"À travailler : {d['objectif']}"]
     return " ".join(parties)
 
 

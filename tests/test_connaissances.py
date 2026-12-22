@@ -45,7 +45,7 @@ class TestTon(unittest.TestCase):
     def test_consignes(self):
         self.assertIn("jamais en kilomètres", CONSIGNES)
         self.assertIn("EXACTEMENT", CONSIGNES)
-        self.assertIn("20 mots", CONSIGNES)
+        self.assertIn("CHAQUE MOT SERT", CONSIGNES)
 
     def test_prenom_rare(self):
         cfg = configparser.ConfigParser()

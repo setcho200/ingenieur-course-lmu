@@ -190,7 +190,7 @@ class SurveillanceIncidents:
                 details = self._details(inc, joueur)
                 texte = f"{details[0].upper()}{details[1:]}, {inc['lieu']}."
                 if proche:
-                    texte += " Juste devant toi, prudence."
+                    texte += " Juste devant toi."
                 priorite = 1 if proche or rival else 2
             elif proche:
                 texte, priorite = f"Attention, voiture lente {inc['lieu']}, juste devant toi.", 1
@@ -210,7 +210,7 @@ class SurveillanceIncidents:
         # 2) Full course yellow et drapeau rouge
         if nouvelle_fcy:
             inc = self._incident_pour(None, et)
-            texte = "Full course yellow, full course yellow. Ralentis."
+            texte = "Full course yellow, ralentis."
             if inc:
                 meme, _ = self._pertinence(inc["voitures"], joueur)
                 texte += (f" C'est pour {self._details(inc, joueur)}, {inc['lieu']}." if meme
@@ -221,7 +221,7 @@ class SurveillanceIncidents:
             res.append(Annonce(("fcy", round(et)), 1, texte,
                                "Full course yellow" + (f" ({self._evenement(inc)})" if inc else ".")))
         if adr.get("full_course_yellow") and not dr.get("full_course_yellow"):
-            res.append(Annonce(("fcy_fin", round(et)), 1, "Drapeau vert, vert, vert.", "Fin de la full course yellow."))
+            res.append(Annonce(("fcy_fin", round(et)), 1, "Drapeau vert.", "Fin de la full course yellow."))
         if dr.get("drapeau_rouge") and not adr.get("drapeau_rouge"):
             inc = self._incident_pour(None, et)
             res.append(Annonce(("rouge", round(et)), 1,
@@ -242,11 +242,11 @@ class SurveillanceIncidents:
                     texte = (f"Jaune {inc['lieu']}, pour {nom_parle(inc['voitures'][0])}." if inc["annonce"]
                              else f"Jaune {inc['lieu']} : {self._details(inc, joueur)}.")
                 else:
-                    texte = f"Attention, drapeau jaune {inc['lieu']}."
+                    texte = f"Jaune {inc['lieu']}."
                 priorite = 1 if proche else 2 if (vers_lui or rival) else 3
                 evenement = f"Drapeau jaune en {s} ({self._evenement(inc)})"
             else:
-                texte = f"Attention, drapeau jaune secteur {num}."
+                texte = f"Jaune secteur {num}."
                 priorite = 2 if vers_lui else 3
                 evenement = f"Drapeau jaune en {s}."
             if dr.get("full_course_yellow"):

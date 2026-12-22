@@ -12,6 +12,7 @@ from ingenieur.cerveau import message_erreur
 from ingenieur import agents, apprentissage, besoin, config, debrief, preparation, reponses_rapides
 from ingenieur.cadence import Cadence
 from ingenieur.contexte import estimer_jetons
+from ingenieur.discipline import Discipline, tenir
 from ingenieur.memoire_pilote import FiltreRetenir, MemoirePilote, lire_retenir, sans_retenir
 from ingenieur.micro import FREQUENCE, Enregistreur, trouver_micro
 from ingenieur.sources import ouvrir_suivi
@@ -83,6 +84,7 @@ class Radio(threading.Thread):
         self.radio_ecrite = None        # journal de la session, relu après coup (ingenieur/apprentissage.py)
         self.rappels = queue.Queue()    # grosses analyses finies en arrière-plan : (agent, texte, question)
         self.dernier_debrief = ""
+        self.silences = 0               # nombre de « stop » : une analyse lancée avant n'est plus dite, seulement écrite
 
     # ------------------------------------------------------------------ bouton
     def appuye_strategie(self):
@@ -193,7 +195,7 @@ class Radio(threading.Thread):
         else:
             self.journal(f"Radio prête (réponses avec {mode}). Garde le bouton appuyé pour parler.", "info")
         try:
-            voix.dire("Radio OK, je t'écoute.", interrompre=self.arret.is_set)
+            voix.dire("Radio OK.", interrompre=self.arret.is_set)
         except Exception as err:
             self.journal(f"Pas de son pour l'instant : {err}. Les réponses s'affichent ici.", "erreur")
         if voix.dernier_moteur and voix.dernier_moteur != voix.moteur:
@@ -271,15 +273,19 @@ class Radio(threading.Thread):
             question = ecoute.transcrire(son)
             if not question:
                 self.journal("(rien compris)", "info")
-                voix.dire("Pas compris, répète.")
+                voix.dire("Répète ?")
                 continue
             self.journal(f"{question}   [{time.monotonic() - debut:.1f} s]", "pilote")
 
             self.noter("pilote", question)
             # « Parle moins », « pas besoin de me dire... » : appliqué dans la seconde, sans IA, en piste ou au garage
             reaction = self.memoire.entendre(question, veille_active=self.veille is not None)
+            if reaction and reaction.silence:
+                self.tout_abandonner(cadence)
+            if reaction and reaction.note and not reaction.reponse:
+                self.journal(f"[{reaction.note}]", "info")
             if reaction and reaction.reponse:
-                self.journal(f"{reaction.reponse}   [consigne retenue]", "inge")
+                self.journal(reaction.reponse + (f"   [{reaction.note}]" if reaction.note else ""), "inge")
                 self.noter("ingenieur", reaction.reponse)
                 self.etat("parle")
                 deja_appuye = bool(voix.dire(reaction.reponse, interrompre=self.coupure))
@@ -294,7 +300,7 @@ class Radio(threading.Thread):
                 self.etat("reflexion")
                 self.jetons = estimer_jetons(tableau) + estimer_jetons(getattr(self.cerveaux[agent], "consignes", ""))
                 deja_appuye = self._repondre(question, tableau, self.voix_de(agent), self.cerveaux[agent],
-                                             agent if deux else None)
+                                             agent if deux else None, mots_max=None)
                 continue
             if debrief.est_demande(question):
                 self.dernier_agent = agents.INGENIEUR
@@ -311,8 +317,8 @@ class Radio(threading.Thread):
                 self.journal(f"{rapide}   [réponse immédiate, sans IA]", genre)
                 cerveau.echanges.append((question, rapide))
                 self.derniers[agent] = (question, rapide)
-                self.noter(genre if genre == "strategie" else "ingenieur", rapide)
                 deja_appuye = bool(voix_agent.dire(rapide, interrompre=self.coupure))
+                self.noter(genre if genre == "strategie" else "ingenieur", rapide, coupe=deja_appuye)
                 continue
             try:
                 tableau = self.tableau(suivi, q, agent if deux else None)
@@ -326,7 +332,19 @@ class Radio(threading.Thread):
                 continue
             self.etat("reflexion")
             self.jetons = estimer_jetons(tableau) + estimer_jetons(getattr(cerveau, "consignes", ""))
-            deja_appuye = self._repondre(question, tableau, voix_agent, cerveau, agent)
+            limite = besoin.comprendre(q, suivi, self.memoire.volume).mots_max
+            deja_appuye = self._repondre(question, tableau, voix_agent, cerveau, agent, mots_max=limite)
+
+    def tout_abandonner(self, cadence):
+        """« Stop » : les annonces en attente et les analyses en cours ne seront plus dites (les urgences, si)."""
+        self.silences += 1
+        cadence.attente = [a for a in cadence.attente if self.memoire.autorise(a[0], a[1])]
+        while True:
+            try:
+                agent, texte, _ = self.rappels.get_nowait()
+            except queue.Empty:
+                return
+            self.journal(texte, "strategie" if agent == agents.STRATEGIE else "inge")
 
     def dire_debrief(self, suivi):
         """Débrief calculé en local, dit par l'ingénieur, détaillé dans le journal et gardé dans l'historique.
@@ -395,9 +413,9 @@ class Radio(threading.Thread):
     def analyser_au_calme(self, question, tableau, agent, deux):
         """Grosse analyse : l'agent le dit, travaille en arrière-plan (la radio reste libre), puis rappelle le pilote."""
         voix = self.voix_de(agent)
-        attente = "Je regarde ça, je reviens vers toi."
+        attente = "Je regarde, je reviens vers toi."
         self.journal(attente, "strategie" if agent == agents.STRATEGIE else "inge")
-        echanges = list(self.cerveaux[agent].echanges)
+        echanges, silences = list(self.cerveaux[agent].echanges), self.silences
 
         def travail():
             cerveau = None
@@ -406,9 +424,13 @@ class Radio(threading.Thread):
                 cerveau = creer_ingenieur(self.cfg, agent if deux else None)
                 cerveau.echanges = echanges
                 texte = cerveau.repondre(question, tableau, au_fil=lambda morceau: None)
-                self.rappels.put((agent, self.apprendre_de(texte), question))
+                texte = self.apprendre_de(texte)
+                if self.silences != silences:  # il a dit stop entre-temps
+                    self.journal(texte, "strategie" if agent == agents.STRATEGIE else "inge")
+                    return
+                self.rappels.put((agent, texte, question))
             except Exception as err:
-                self.rappels.put((agent, "Je n'ai pas pu finir l'analyse. " + message_erreur(err), None))
+                self.rappels.put((agent, "Analyse impossible. " + message_erreur(err), None))
             finally:
                 if cerveau is not None and hasattr(cerveau, "fermer"):
                     cerveau.fermer()
@@ -505,8 +527,9 @@ class Radio(threading.Thread):
                 autre = (agents.NOMS[nom], *self.derniers[nom])
         return preparation.tableau(suivi, question, agent, memoire=self.memoire, cfg=self.cfg, autre=autre)
 
-    def _repondre(self, question, etat, voix, cerveau=None, agent=None):
-        """Claude écrit la réponse pendant que la voix lit les phrases déjà finies."""
+    def _repondre(self, question, etat, voix, cerveau=None, agent=None, mots_max=None):
+        """Claude écrit la réponse pendant que la voix lit les phrases déjà finies.
+        mots_max : au-delà, le bavardage n'est pas lu (ingenieur/discipline.py) ; None = conversation libre au garage."""
         cerveau = cerveau or self.ingenieur
         parole = voix.parole()
         resultat = {}
@@ -522,11 +545,16 @@ class Radio(threading.Thread):
             if self.au_fil_ecran:
                 self.au_fil_ecran(agent, morceau)
             parole.ajouter(morceau)
-        au_fil = FiltreRetenir(au_fil)  # la ligne [RETENIR ...] n'est jamais lue à voix haute
+        discipline = Discipline(au_fil, mots_max) if mots_max else None
+        au_fil = FiltreRetenir(discipline or au_fil)  # la ligne [RETENIR ...] n'est jamais lue à voix haute
 
         def demander():
             try:
-                resultat["texte"] = self.apprendre_de(cerveau.repondre(question, etat, au_fil=au_fil))
+                texte = self.apprendre_de(cerveau.repondre(question, etat, au_fil=au_fil))
+                if discipline:
+                    discipline.terminer()
+                    texte = discipline.dit or tenir(texte, mots_max)  # le journal garde ce qui a été dit
+                resultat["texte"] = texte
                 if cerveau.echanges:
                     cerveau.echanges[-1] = (question, resultat["texte"])
                 parole.terminer()
