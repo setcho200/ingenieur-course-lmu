@@ -103,6 +103,20 @@ class TestResterEnPiste(unittest.TestCase):
         self.assertIsNone(c.suivi.urgence.erreur)
 
 
+    def test_reference_gardee_quand_plus_aucun_tour_propre(self):
+        """Choc juste après un arrêt : les tours récents ne sont pas propres, et ceux d'après sont déjà abîmés."""
+        c = Course()
+        while not c.sim.moi.aux_stands:         # jusqu'au prochain arrêt
+            c.box()
+            c.avancer(5)
+        c.avancer(150)
+        c.sim.accident(aero=20, perte_s=9.0, reparation_s=60)
+        c.avancer(120)
+        c.sim.carrosserie["arrière"] = 1        # un petit contact de plus
+        c.avancer(330)
+        self.assertAlmostEqual(c.suivi.urgence.perte_par_tour, 9.0, delta=2.0)
+
+
 class TestBox(unittest.TestCase):
     def test_bouton_box_apres_un_choc(self):
         c = Course()
