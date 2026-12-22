@@ -33,7 +33,7 @@ def fiche_pluie(seuil=SEUIL_PNEUS_PLUIE_PCT):
 
 FICHES = {
     "carburant": """ÉNERGIE ET CARBURANT (LMU)
-- L'énergie virtuelle (affichée NRG) est le budget d'énergie par relais imposé par le règlement WEC, en Hypercar ET en LMGT3. Pas d'énergie virtuelle en LMP2 ni en LMGTE : seulement l'essence.
+- L'énergie virtuelle (affichée NRG) est le budget d'énergie par relais imposé par le règlement WEC, en Hypercar ET en LMGT3. Pas d'énergie virtuelle en LMP2, LMP3, LMGTE ni sur la Camaro du Garage 56 : seulement l'essence.
 - Énergie virtuelle à 0 % pendant un relais : stop-and-go de 100 secondes, puis 100 de plus à chaque récidive. C'est la pire chose qui puisse arriver : préviens tôt.
 - À l'arrêt, le menu des stands demande un NIVEAU à atteindre (« VIRTUAL ENERGY 82 % » = tu repars à 82 %), pas une quantité à ajouter : donne toujours le niveau. Le rapport carburant (fuel ratio) dit combien de litres pour 1 % d'énergie ; trop d'essence n'apporte que du poids. Pour un ravitaillement court (splash), on baisse l'énergie à remettre, pas le rapport carburant.
 - Économiser : lever le pied avant les gros freinages (lift and coast), passer les rapports plus tôt. Jusqu'à 2 % c'est facile, jusqu'à 5 % en lift and coast, au-delà ça coûte vraiment du temps.
@@ -45,7 +45,7 @@ FICHES = {
 - Pas de couvertures chauffantes en WEC : le tour de sortie des stands est sur des pneus froids, il faut les monter en température (le tendre vers 75 degrés environ). Les Hypercars mettent plus longtemps à chauffer depuis la mise à jour 1.2.
 - Un blocage de roue crée un plat qui reste sur le pneu. Usure plus forte avec la pluie qui sèche, les vibreurs et les glissades.
 - Températures : un pneu nettement plus chaud que les autres = il travaille trop (glisse, carrossage) ; intérieur bien plus chaud que l'extérieur = trop de carrossage ou pression basse.
-- Freins : en carbone (Hypercar, LMP2) la bonne fenêtre est environ 400 à 800 degrés ; en acier (GT3) environ 300 à 600. Batterie à 100 % = plus de récupération au freinage, freins plus chauds et blocages.""",
+- Freins : en carbone (Hypercar, LMP2, Camaro du Garage 56) la bonne fenêtre est environ 400 à 800 degrés ; en acier (GT3) environ 300 à 600. Batterie à 100 % = plus de récupération au freinage, freins plus chauds et blocages.""",
 
     "rythme": """RYTHME ET PILOTAGE
 - Compare toujours sur plusieurs tours propres (sans arrêt, sans drapeau jaune, sans tour invalidé), jamais sur un tour isolé.
@@ -54,7 +54,7 @@ FICHES = {
 - Vitesse de pointe basse : sortie du virage précédent ratée, aspiration, réglage d'aileron, ou carto moteur ou batterie vide.""",
 
     "rivaux": """MULTICLASSE ET RIVAUX (LMU)
-- Classes, de la plus rapide à la plus lente : Hypercar (LMH et LMDh), LMP2, LMGTE, LMGT3. Chaque classe fait sa propre course : seuls les rivaux de sa classe comptent pour le résultat.
+- Classes, de la plus rapide à la plus lente : Hypercar (LMH et LMDh), LMP2, LMP3, LMGTE, LMGT3 (la LMP3 est plus rapide que les GT dans les virages rapides). La Camaro du Garage 56 roule seule dans sa classe. Chaque classe fait sa propre course : seuls les rivaux de sa classe comptent pour le résultat.
 - Drapeau bleu : conseillé, pas obligatoire. C'est la voiture la plus rapide qui doit dépasser proprement ; la plus lente garde une trajectoire prévisible sans freiner sur la trajectoire.
 - Dépasser un GT3 : choisis l'endroit (ligne droite, sortie de virage lent), annonce les voitures lentes à l'approche d'une zone de freinage.
 - Rival plus rapide derrière : en endurance, se battre trop longtemps coûte du temps et des pneus à tous les deux ; souvent mieux de le laisser passer proprement et de garder son rythme, sauf en fin de course ou s'il va s'arrêter bientôt.
@@ -72,7 +72,7 @@ FICHES = {
 - Puissance totale limitée à 500 kilowatts en Hypercar : l'électrique remplace une partie du moteur thermique, il n'ajoute rien. Il sert à consommer moins d'énergie.
 - LMH (Toyota, Ferrari, Peugeot) : moteur électrique avant jusqu'à 200 kilowatts, quatre roues motrices au-dessus d'une certaine vitesse. LMDh (Porsche, Cadillac, BMW, Alpine, Lamborghini) : électrique arrière limité à 50 kilowatts.
 - Carto moteur électrique haute = batterie qui se vide plus vite ; récupération haute = freinage plus fort et recharge plus rapide. Ne jamais laisser la batterie à 100 % (plus de récupération, blocages : l'arrière sur les LMH, l'avant sur les LMDh) ni rentrer aux stands batterie vide (certaines LMDh repartent à l'électrique).
-- ABS seulement en LMGT3. Contrôle de traction réglable : plus haut sous la pluie ou pneus usés.""",
+- ABS seulement en LMGT3 (pas en Hypercar, LMP2, LMP3, LMGTE ni sur la Camaro du Garage 56). Contrôle de traction réglable : plus haut sous la pluie ou pneus usés.""",
 
     "regles": """RÈGLES ET PÉNALITÉS (LMU)
 - Limites de piste : chaque sortie donne des points. Une grosse sortie (plus de 3 points) = drive-through direct ; le cumul au-delà du seuil de la course = drive-through ; une coupe énorme = stop-and-go. En essais et qualification, la sortie annule le tour (et le suivant si elle a lieu après le dernier gros freinage).

@@ -20,7 +20,7 @@ INDICE = (
     "Combien de tours sur ce stint ? Slicks, inters ou wet ? Safety car, full course yellow, slow zone, "
     "blue flag, traffic. Le gap avec la voiture devant, mon delta, mon pace, le fuel, la virtual energy, "
     "le brake bias, le TC, l'ABS. Pneus, carburant, essence, relais, tour, écart, drapeau jaune, pluie, "
-    "température, pression, usure, position, secteur, virage, practice, qualif, course, Hypercar, LMP2, LMGT3."
+    "température, pression, usure, position, secteur, virage, practice, qualif, course, Hypercar, LMP2, LMP3, LMGT3."
 )
 MOTS_FAVORIS = ("lift, lift and coast, box, push, undercut, overcut, stint, slick, inter, wet, safety car, "
                 "gap, pace, fuel, delta")
