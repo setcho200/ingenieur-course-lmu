@@ -25,7 +25,7 @@ from pathlib import Path
 
 from ingenieur import assistant, config, diagnostic, tableau
 from telemetrie.archive import DOSSIER, Archives
-from telemetrie.circuits import trouver_circuit
+from telemetrie.circuits import identifiant
 
 ORDRE = ("claude", "jeu", "micro", "voix", "volant")
 NOMS = {"claude": "Claude", "jeu": "Le jeu", "micro": "Ton micro", "voix": "Sa voix", "volant": "Ton volant"}
@@ -252,10 +252,10 @@ class Pont:
         return None
 
     def circuits(self):
-        return tableau.liste_circuits()
+        return tableau.liste_circuits(self._archives.toutes())
 
     def preparer(self, circuit, voiture=None):
-        if circuit not in [c for c, _, _ in tableau.liste_circuits()]:
+        if circuit not in [c for c, _, _ in self.circuits()]:
             return None
         return tableau.preparer(self._archives.toutes(), circuit, voiture or None)
 
@@ -342,8 +342,9 @@ class Pont:
 
     def _equipe(self, suivi):
         """Le planning préparé pour ce circuit (le plus récent) : il dit qui prend les prochains relais."""
-        circuit = trouver_circuit(suivi.dernier["session"].get("circuit"))
-        return next((p for p in reversed(self.plans()) if circuit and p.get("circuit") == circuit), None)
+        s = suivi.dernier["session"]
+        circuit = identifiant(s.get("circuit"), s.get("longueur_circuit_m"))
+        return next((p for p in reversed(self.plans()) if p.get("circuit") == circuit), None)
 
     # ------------------------------------------------------------------ actions des panneaux
     def _agir(self, cle, action, valeur):

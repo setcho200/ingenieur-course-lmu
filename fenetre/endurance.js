@@ -66,7 +66,7 @@ function mesures() { // ce que les essais disent, ou null
 }
 function hypotheses(P) { // [valeur, d'où elle vient]
   const m = mesures(), h = P.hyp, v = (k, defaut) => (h[k] != null ? [h[k], 'réglé à la main'] : m[k] != null ? [m[k], k === 'usure' && !m[k] ? 'aucune perte vue' : 'mesuré'] : [defaut, 'à régler']);
-  return { tour: v('tour', E.prep ? Math.round(E.prep.longueur / 55) : 120), conso: v('conso', 3), usure: v('usure', 0.02), max: v('max', Math.min(14, P.T)), gomme: m.gomme };
+  return { tour: v('tour', E.prep?.longueur ? Math.round(E.prep.longueur / 55) : 120), conso: v('conso', 3), usure: v('usure', 0.02), max: v('max', Math.min(14, P.T)), gomme: m.gomme };
 }
 const PLEINS = ['Pneus neufs à chaque arrêt', 'Un train pour deux pleins', 'Un train pour trois pleins'];
 function calcul(P) {
