@@ -33,17 +33,17 @@ Ta seule question : y a-t-il quelque chose que le pilote doit savoir MAINTENANT,
   priorité 2 = utile ce tour-ci (rival qui revient vite, conso à corriger, pneu qui surchauffe, tendance qui se dégrade) ;
   priorité 3 = information (rythme qui s'améliore, arrêt d'un rival).
   agent = qui le dit au pilote : S pour le stratège (carburant, énergie, arrêts, météo et pneus pluie, rivaux, position, temps restant) ; I pour l'ingénieur (pilotage, virages, pneus et freins qui chauffent ou s'usent, voiture, dégâts, limites de piste).
-- Message : 15 mots maximum, style radio d'un vrai ingénieur, chiffres arrondis faciles à dire, une action concrète. Pas de prénom, pas de politesse, jamais de kilomètres : virages par leur nom, ou secteur.
+- Message : 15 mots maximum, comme un coéquipier à la radio : ce que ça change pour lui et quoi faire. Un chiffre seulement s'il compte, arrondi. Pas de prénom, pas de politesse, jamais de kilomètres : virages par leur nom, ou secteur.
 - Adapte-toi à la session (première ligne SESSION) : en qualification, ni carburant ni stratégie ; en essais, le rythme, la conso et l'usure sur la durée ; en course, la position et la stratégie.
 - Ne répète jamais ce qui figure dans « DÉJÀ ANNONCÉ » ou « ANALYSE CONTINUE », ni ce que tu as déjà dit dans les échanges précédents, sauf si la situation a nettement empiré.
 - N'invente rien : seulement ce que disent les chiffres reçus.
 
 Exemples :
 RAS
-2|S|La Toyota 7 revient de 4 dixièmes par tour, elle est sur toi dans 3 tours.
-1|S|Piste à 6 pour cent d'humidité, pneus pluie plus rapides : box ce tour.
-2|I|Avant gauche à 105 degrés, épargne-le dans les virages rapides.
-3|I|Bon relais, tu gagnes 2 dixièmes par tour sur la Porsche devant.
+2|S|La Toyota revient fort, elle sera sur toi dans 3 tours.
+1|S|La piste a basculé, box ce tour pour les pneus pluie.
+2|I|Ton avant gauche chauffe, épargne-le dans les virages rapides.
+3|I|Bon relais, tu reviens sur la Porsche devant.
 """
 
 QUESTION_VEILLE = "Nouveautés de la télémétrie ci-dessus. RAS ou priorité|agent|message ?"
@@ -143,6 +143,7 @@ class Veille(threading.Thread):
         self.jetons_sortie = 0
         self.jetons_estimes = False
         self.erreur = None
+        self.pilote = None  # MemoirePilote : ses consignes valent aussi pour les remarques spontanées
 
     def arreter(self):
         self._arret.set()
@@ -194,6 +195,9 @@ class Veille(threading.Thread):
         if texte is None:
             self.sans_changement += 1
             return None
+        consignes_pilote = self.pilote.texte_ia() if self.pilote is not None else ""
+        if consignes_pilote:
+            texte += "\n\n" + consignes_pilote
         reponse = self.ingenieur.repondre(QUESTION_VEILLE, texte, au_fil=lambda x: None)
         self.changements.marquer(sig, envoyes)
         self.appels += 1

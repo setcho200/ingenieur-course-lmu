@@ -45,7 +45,9 @@ DEFAUTS = {
     # Mémoire longue (telemetrie/memoire_longue.py) : ce que l'ingénieur retient d'une session à l'autre.
     # actif : oui / non. dossier_resultats : dossier des fichiers de résultats de LMU
     # (…\Le Mans Ultimate\UserData\Log\Results) ; vide = trouvé tout seul via Steam.
-    "memoire": {"actif": "oui", "dossier_resultats": ""},
+    # apprentissage : garder la radio sur le PC et la relire après la session pour retenir tes préférences
+    # (ingenieur/apprentissage.py ; un appel à l'IA par session).
+    "memoire": {"actif": "oui", "dossier_resultats": "", "apprentissage": "oui"},
 }
 
 

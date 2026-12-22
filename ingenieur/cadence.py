@@ -8,6 +8,7 @@ Règles :
 - si ligne_droite = oui, le reste attend une ligne droite (accélérateur à fond, pas de frein, vite,
   depuis 1,5 s) ;
 - dans tous les cas, [annonces] max_par_tour messages par tour au plus (10 par défaut) ;
+- ce que le pilote a demandé de taire (ingenieur/memoire_pilote.py) n'est pas dit, sauf priorité 1 ;
 - une annonce qui a trop attendu n'a plus de sens : elle est oubliée (« voiture derrière » vieille
   de 40 s, par exemple).
 Les réponses aux questions du pilote ne passent pas par ici : il a demandé, on répond tout de suite.
@@ -40,6 +41,7 @@ class Cadence:
         self._depuis = None        # début de la ligne droite en cours
         self._tour = None
         self.dits_ce_tour = 0
+        self.pilote = None         # MemoirePilote : ce qu'il a demandé de taire, et « parle moins »
 
     @classmethod
     def depuis_config(cls, cfg, suivi):
@@ -106,13 +108,15 @@ class Cadence:
             return None
         self._ramasser(niveau_max)
         maintenant = self.horloge()
-        self.attente = [a for a in self.attente if maintenant - a[3] <= PEREMPTION_S.get(a[0], 30)]
+        self.attente = [a for a in self.attente if maintenant - a[3] <= PEREMPTION_S.get(a[0], 30)
+                        and (self.pilote is None or self.pilote.autorise(a[0], a[1]))]
         if not self.attente:
             return None
         self.attente.sort(key=lambda a: (a[0], a[3]))
         self._compter_tour()
         prio = self.attente[0][0]
-        if prio > 1 and (self.dits_ce_tour >= self.max_par_tour
+        maxi = self.pilote.max_par_tour(self.max_par_tour) if self.pilote is not None else self.max_par_tour
+        if prio > 1 and (self.dits_ce_tour >= maxi
                          or (self.ligne_droite_seule and not self.ligne_droite())):
             return None
         a = self.attente.pop(0)

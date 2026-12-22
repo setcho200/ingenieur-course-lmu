@@ -74,7 +74,7 @@ FORMULES = (r"n.hesite pas", r"j.espere", r"bonne chance", r"courage", r"\bsuper
             r"\bgenial", r"tu geres", r"continue comme ca", r"je reste a ta disposition", r"si tu veux")
 INTERDITS = (r"tableau de bord", r"\bdonnees\b", r"telemetrie", r"briefing", r"\bsimulation\b", r"en tant qu.ia",
              r"\bia\b", r"modele de langage")
-HESITATIONS = (r"peut.etre", r"il semble", r"je pense que", r"il se pourrait", r"je crois", r"a priori",
+HESITATIONS = (r"il semble", r"il se pourrait", r"a priori",
                r"difficile a dire", r"je ne suis pas sur")
 EXCUSES = (r"desole", r"malheureusement", r"je ne peux pas", r"je suis navre", r"excuse")
 ABREV = (r"\bAV[GD]\b", r"\bAR[GD]\b", r"\bS[123]\b", r"(?<!Hybrid )\bV\d+\b", r"\bT\d+\b", r"\bFCY\b", r"\bTC\b(?! \d)",
@@ -98,7 +98,7 @@ def verifier_forme(reponse, question=None, agent=None, prenom=""):
     t = sans_accents(r)
     fautes = []
     n = len(mots(r))
-    maxi = MOTS_MAX_DETAIL if q.get("long_ok") else MOTS_MAX_DECISION if q.get("type") in ("decision", "libre") else MOTS_MAX
+    maxi = MOTS_MAX_DETAIL if q.get("long_ok") else MOTS_MAX_DECISION if q.get("type") in ("decision", "libre", "point") else MOTS_MAX
     if n > maxi:
         fautes.append(("trop_long", min(30, 6 + 2 * (n - maxi)), f"{n} mots (maximum {maxi} pour ce type de question)."))
     elif n > MOTS_MAX and not q.get("long_ok"):
@@ -108,7 +108,7 @@ def verifier_forme(reponse, question=None, agent=None, prenom=""):
         fautes.append(("trop_de_phrases", 5, f"{len(phrases)} phrases : le pilote n'en retient que deux."))
     if re.search(DEBUTS_INUTILES, t):
         fautes.append(("debut_inutile", 8, "Commence par un mot inutile au lieu de la réponse."))
-    for m in _cherche(t, FORMULES):
+    for m in _cherche(t, FORMULES) if q.get("type") != "emotion" else ():
         fautes.append(("formule", 5, f"Formule ou encouragement automatique (« {m.strip(chr(92) + 'b')} »)."))
     for m in _cherche(t, INTERDITS):
         fautes.append(("mot_interdit", 15, f"Parle de « {m.strip(chr(92) + 'b')} » : casse l'illusion d'un vrai ingénieur."))
@@ -131,7 +131,7 @@ def verifier_forme(reponse, question=None, agent=None, prenom=""):
             fautes.append(("hesitation", 4, f"Hésitation (« {m} ») : un ingénieur tranche."))
     for m in _cherche(t, EXCUSES):
         fautes.append(("excuse", 5, "S'excuse : dire simplement « Je n'ai pas ça » puis le plus proche."))
-    if r.endswith("?") and q.get("type") not in ("libre",):
+    if r.endswith("?") and q.get("type") not in ("libre", "point", "emotion"):
         fautes.append(("question_retour", 3, "Termine par une question : le pilote ne peut pas discuter en pleine attaque."))
     if prenom and sans_accents(prenom) in t:
         fautes.append(("prenom", 3, "Dit le prénom du pilote sans urgence ni exploit."))
@@ -141,8 +141,33 @@ def verifier_forme(reponse, question=None, agent=None, prenom=""):
         fautes.append(("hors_role", 8, "L'ingénieur décide de la stratégie d'arrêt (rôle du stratège)."))
     if q.get("type") == "combien" and not nombres(r) and not re.search(r"je n.ai pas", t):
         fautes.append(("sans_chiffre", 10, "Question « combien » sans aucun chiffre dans la réponse."))
-    if q.get("type") in ("combien", "etat", "decision") and len(nombres(r)) > 5 and not q.get("long_ok"):
-        fautes.append(("trop_de_chiffres", 5, f"{len(nombres(r))} chiffres : le pilote en retient un ou deux."))
+    fautes += _dosage(r, q)
+    return fautes
+
+
+CHIFFRES_MAX = {"emotion": 0, "etat": 1, "ou": 2, "pourquoi": 1, "decision": 2, "point": 3}
+
+
+def mesures(reponse):
+    """Les chiffres d'une réponse qui sont des MESURES : les repères (virage 10, P7, numéro 5, tour 13) ne comptent pas."""
+    t = sans_accents(reponse)
+    t = re.sub(r"(virages?|secteurs?|numero|tour|\bp) ?\d+", " ", t)
+    t = re.sub(r"\d+ minutes? \d+( et \d)?|\d+ (secondes?|litres?) \d\b", " 1 ", t)  # un temps au tour = un seul chiffre
+    return re.findall(r"\d+(?:[.,]\d+)?", t)
+
+
+def _dosage(r, q):
+    """Trop précis pour le besoin : ce dont le pilote s'est plaint (déc. 2026)."""
+    if q.get("long_ok"):
+        return []
+    fautes, n = [], len(mesures(r))
+    maxi = CHIFFRES_MAX.get(q.get("type"))
+    if maxi is not None and n > maxi:
+        fautes.append(("trop_de_chiffres", min(24, 8 * (n - maxi)), f"{n} mesures récitées ({maxi} au plus pour ce besoin)."))
+    if re.search(r"centieme", sans_accents(r)):
+        fautes.append(("centiemes", 8, "Parle en centièmes : à la radio, le dixième suffit."))
+    if re.search(r"\d,\d+ tours?\b", r):
+        fautes.append(("tours_decimaux", 8, "Des tours à virgule : on ne fait pas 6,9 tours, on en fait 6."))
     return fautes
 
 

@@ -12,6 +12,7 @@ on renvoie None et c'est l'IA qui répond.
 import re
 
 from ingenieur.contexte import _sans_accents
+from ingenieur.lecture import nom_rival
 
 # Ce qui demande du raisonnement : on laisse l'IA répondre.
 COMPLEXE = (r"pourquoi", r"comment", r"est-ce que je (dois|peux|devrais)", r"je (dois|peux|devrais)",
@@ -58,20 +59,25 @@ def _duree(s):
     return f"{m} minute{'s' if m > 1 else ''}"
 
 
-def _nom(voiture):
-    return re.sub(r"\s*#\s*(\d+)", r" numéro \1", voiture or "").strip()
+def _tours_entiers(x):
+    """6,9 tours d'autonomie = 6 tours sûrs : on arrondit toujours vers le bas, comme un ingénieur prudent."""
+    n = int(x)
+    return "moins d'un tour" if n < 1 else f"{n} tour{'s' if n > 1 else ''}"
 
 
 # ---------------------------------------------------------------------- les réponses
 def _autonomie(a, e):
     cb, st = a.get("carburant", {}), a.get("strategie", {})
-    if cb.get("tours_restants") is None:
+    reste = cb.get("tours_restants")
+    if reste is None:
         return None
-    texte = f"{_nombre(cb['tours_restants'])} tours"
-    if cb.get("tours_restants_ve") is not None and cb.get("tours_restants_essence") is not None:
-        texte += ", l'énergie limite" if cb.get("limitant", "").startswith("énergie") else ", l'essence limite"
+    if reste <= 1.2 and st.get("arrets_necessaires") != 0:
+        return "C'est le dernier. Box à la fin de ce tour."
+    texte = f"Encore {_tours_entiers(reste)}"
+    if st.get("arrets_necessaires") == 0:
+        return texte + ", ça va jusqu'au bout."
     if st.get("dernier_tour_possible"):
-        texte += f". Box au plus tard fin du tour {st['dernier_tour_possible']}"
+        return texte + f", box au tour {st['dernier_tour_possible']} au plus tard."
     return texte + "."
 
 
@@ -80,8 +86,8 @@ def _essence(a, e):
     if cb.get("litres") is None:
         return None
     texte = f"{_nombre(cb['litres'], 0)} litres"
-    if cb.get("conso_moy"):
-        texte += f", {_nombre(cb['conso_moy'])} par tour : {_nombre(cb.get('tours_restants_essence') or 0)} tours"
+    if cb.get("tours_restants_essence") is not None:
+        texte += f", de quoi faire {_tours_entiers(cb['tours_restants_essence'])}"
     return texte + "."
 
 
@@ -89,9 +95,9 @@ def _energie(a, e):
     cb = a.get("carburant", {})
     if cb.get("ve_pct") is None:
         return None
-    texte = f"{_nombre(cb['ve_pct'], 0)} pour cent d'énergie"
-    if cb.get("conso_ve_moy"):
-        texte += f", {_nombre(cb['conso_ve_moy'])} par tour : {_nombre(cb.get('tours_restants_ve') or 0)} tours"
+    texte = f"{_nombre(cb['ve_pct'], 0)} pour cent"
+    if cb.get("tours_restants_ve") is not None:
+        texte += f", de quoi faire {_tours_entiers(cb['tours_restants_ve'])}"
     return texte + "."
 
 
@@ -99,10 +105,9 @@ def _position(a, e):
     j = e.get("joueur", {})
     if not j.get("position_classe"):
         return None
-    texte = f"P{j['position_classe']} en {j.get('classe', 'classe')}"
-    if j.get("position") and j["position"] != j["position_classe"]:
-        texte += f", {j['position']}e au général"
-    return texte + "."
+    if j["position_classe"] == 1:
+        return "T'es en tête !"
+    return f"P{j['position_classe']} dans ta classe."
 
 
 def _rival(a, role):
@@ -113,12 +118,12 @@ def _ecart_devant(a, e):
     r = _rival(a, "devant")
     if not r or r.get("ecart_s") is None:
         return "Personne devant toi dans ta classe." if a.get("rivaux") and not r else None
+    nom, v = nom_rival(r["voiture"]), r.get("je_suis_plus_rapide_de_s_par_tour")
     if r.get("ecart_tours"):
-        return f"La {_nom(r['voiture'])} devant, à {r['ecart_tours']} tour{'s' if r['ecart_tours'] > 1 else ''}."
-    texte = f"{_ecart(r['ecart_s'])} sur la {_nom(r['voiture'])}"
-    v = r.get("je_suis_plus_rapide_de_s_par_tour")
+        return f"{nom[0].upper() + nom[1:]} est à {r['ecart_tours']} tour{'s' if r['ecart_tours'] > 1 else ''}."
+    texte = f"{_ecart(r['ecart_s'])} sur {nom}"
     if v is not None and abs(v) >= 0.1:
-        texte += f", tu {'reprends' if v > 0 else 'perds'} {_ecart(v)} au tour"
+        texte += ", et tu reviens" if v > 0 else ", elle s'échappe un peu"
     return texte + "."
 
 
@@ -126,12 +131,12 @@ def _ecart_derriere(a, e):
     r = _rival(a, "derri")
     if not r or r.get("ecart_s") is None:
         return "Personne derrière toi dans ta classe." if a.get("rivaux") and not r else None
+    nom, v = nom_rival(r["voiture"]), r.get("je_suis_plus_rapide_de_s_par_tour")
     if r.get("ecart_tours"):
-        return f"La {_nom(r['voiture'])} derrière, à {r['ecart_tours']} tour{'s' if r['ecart_tours'] > 1 else ''}."
-    texte = f"{_ecart(r['ecart_s'])} d'avance sur la {_nom(r['voiture'])}"
-    v = r.get("je_suis_plus_rapide_de_s_par_tour")
+        return f"{nom[0].upper() + nom[1:]} est à {r['ecart_tours']} tour{'s' if r['ecart_tours'] > 1 else ''} derrière. T'es tranquille."
+    texte = f"{_ecart(r['ecart_s'])} d'avance sur {nom}"
     if v is not None and abs(v) >= 0.1:
-        texte += f", {'tu creuses' if v > 0 else 'elle revient'} de {_ecart(v)} au tour"
+        texte += ", et tu creuses" if v > 0 else ", mais elle revient"
     return texte + "."
 
 
@@ -144,8 +149,7 @@ def _tours_restants(a, e):
     st = a.get("strategie", {})
     if st.get("tours_avant_arrivee") is None:
         return None
-    return f"Environ {round(st['tours_avant_arrivee'])} tours, arrivée au tour {st['tour_arrivee']}." \
-        if st.get("tour_arrivee") else f"Environ {round(st['tours_avant_arrivee'])} tours."
+    return f"À peu près {round(st['tours_avant_arrivee'])} tours."
 
 
 def _arrets(a, e):
@@ -154,16 +158,19 @@ def _arrets(a, e):
     if n is None:
         return None
     if n == 0:
-        return "Aucun arrêt, tu vas au bout."
-    texte = f"{n} arrêt{'s' if n > 1 else ''} d'ici l'arrivée"
-    if st.get("dernier_tour_possible"):
-        texte += f", le prochain fin du tour {st['dernier_tour_possible']} au plus tard"
-    return texte + "."
+        return "Aucun, tu vas au bout."
+    return f"Encore {n}." if n > 1 else "Plus qu'un."
 
 
 def _quand_box(a, e):
-    st = a.get("strategie", {})
-    return f"Box fin du tour {st['dernier_tour_possible']} au plus tard." if st.get("dernier_tour_possible") else None
+    st, tour = a.get("strategie", {}), (e.get("joueur") or {}).get("tours_completes")
+    dernier = st.get("dernier_tour_possible")
+    if not dernier or st.get("arrets_necessaires") == 0:
+        return None
+    dans = dernier - (tour + 1) if tour is not None else None
+    if dans is not None and dans <= 0:
+        return "Maintenant, à la fin de ce tour."
+    return f"Au tour {dernier} au plus tard" + (f", dans {dans} tour{'s' if dans > 1 else ''}." if dans else ".")
 
 
 def _dernier_tour(a, e):
@@ -194,7 +201,7 @@ def _moyenne(n):
 def _vitesse_pointe(a, e):
     v = (a.get("vitesses") or {}).get("moi") or {}
     x = v.get("dernier_tour") or v.get("meilleure")
-    return f"{round(x)} kilomètres heure au dernier tour." if x else None
+    return f"{round(x)} au dernier tour." if x else None
 
 
 MOYENNES = {n: _moyenne(n) for n in (3, 5, 10)}
