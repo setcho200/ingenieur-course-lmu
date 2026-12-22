@@ -71,7 +71,7 @@ class Radio(threading.Thread):
         self.appui_ecran = threading.Event()  # bouton « parler » de la fenêtre / barre d'espace
         self.ingenieur = None           # cerveau de l'ingénieur (gardé pour compatibilité)
         self.cerveaux = {}              # agent -> cerveau (stratège, ingénieur)
-        self.suivi = None
+        self.suivi = None               # peut être fourni déjà lancé par la fenêtre (suivi sans la voix)
         self.veille = None  # analyse continue par Claude (ingenieur/veille.py)
         self.voix = None
         self.voix_strategie = None      # voix du stratège (la fenêtre règle son effet radio en direct)
@@ -169,7 +169,7 @@ class Radio(threading.Thread):
             self.journal(f"Sortie audio « {v['sortie']} » introuvable : j'utilise celle par défaut.", "erreur")
         micro = Enregistreur(trouver_micro(c["micro"]["appareil"]), self.niveau, c["micro"]["appareil"])
         self.journal("Démarrage du suivi de course (télémétrie lue 10 fois par seconde)...", "info")
-        suivi = self.suivi = ouvrir_suivi(c["telemetrie"]["source"])
+        suivi = self.suivi = self.suivi or ouvrir_suivi(c["telemetrie"]["source"])
         # --- analyse continue par Claude (veille) : réglage [veille] niveau
         niveau_veille = c.get("veille", "niveau", fallback="arret")
         if niveau_veille != "arret":

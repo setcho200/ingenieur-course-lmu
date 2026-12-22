@@ -100,12 +100,19 @@ Les nouveautés de chaque version sont sur la page **[Toutes les versions](https
 
 ---
 
-## La fenêtre Double Relais (depuis la V0.10)
+## La fenêtre (depuis la V0.10)
 
-- **Avant de rouler** : cinq lampes (Claude, le jeu, ton micro, sa voix, ton volant). L'appli te montre seulement
-  la prochaine chose à régler. Clique sur une lampe pour la régler ou la tester.
-- **En course** : la réponse de l'ingénieur s'affiche dans le phare de la voiture, avec cinq chiffres. Le ciel suit
-  l'heure du jeu et l'arc montre où en est la course.
+- **Accueil** : cinq vérifications (Claude, le jeu, ton micro, sa voix, ton volant). L'appli te montre la prochaine
+  chose à régler. Clique sur une case pour la régler ou la tester.
+- **En course** : la réponse de l'ingénieur en grand, cinq chiffres et ta position sur le circuit.
+- **Créer** et **Préparer** : le planning des relais, les stratégies de pneus et tes essais comparés. Tout se recalcule
+  quand tu changes une hypothèse.
+- **En direct** : la course en cours (relais, classement, arrêt au stand, énergie, pneus, météo). « Suivre la course »
+  l'ouvre sans micro ni voix.
+- **Revoir** : chaque session roulée avec l'appli est gardée sur ton PC, dans le dossier `courses` des réglages.
+- **Assistant** (à droite de Préparer, En direct et Revoir) : il connaît ce que la page affiche. Il peut proposer un
+  changement de planning ; rien ne change sans ton appui sur « Appliquer ».
+- Le repère « à vérifier en jeu » signale un chiffre jamais encore comparé au vrai jeu.
 - **Tous les réglages** (bouton « Réglages », puis « Tous les réglages ») : ouvre la fenêtre classique décrite
   ci-dessous. Elle s'ouvre aussi toute seule si Windows ne peut pas afficher la nouvelle.
 
@@ -258,8 +265,9 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 | Dossier / fichier | Rôle |
 |---|---|
 | `app.py` | le lancement et la fenêtre classique (customtkinter, `--classique`) |
-| `ingenieur/fenetre.py` | la fenêtre Double Relais : lien entre la page et le moteur (pywebview, WebView2) |
-| `fenetre/` | la page affichée : décor dessiné, boutons, police Josefin Sans (licence OFL) |
+| `ingenieur/fenetre.py` | la fenêtre : lien entre la page et le moteur (pywebview, WebView2) |
+| `fenetre/` | la page affichée : écrans, tableaux, graphiques, police Saira (licence OFL) |
+| `ingenieur/tableau.py`, `ingenieur/assistant.py` | les chiffres des tableaux, et l'assistant de chaque page |
 | `ingenieur/` | cerveau, savoir LMU, écoute, voix, effet radio, micro, manettes, radio, analyse continue |
 | `telemetrie/` | lecture de la mémoire partagée `LMU_Data`, suivi de course, circuits, rangement par thèmes |
 | `texte.py` / `lancer_texte.bat` | discuter au clavier, sans micro ni voix |

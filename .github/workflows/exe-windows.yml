@@ -62,7 +62,7 @@ jobs:
           Get-Content rapport.txt
           if ($p.ExitCode -ne 0) { throw "Le test de l'exe a échoué" }
 
-      - name: Tester la fenêtre Double Relais
+      - name: Tester la fenêtre
         shell: pwsh
         run: |
           $p = Start-Process -FilePath "dist\IngenieurCourseIA\IngenieurCourseIA.exe" `
@@ -79,7 +79,7 @@ jobs:
           if (-not $p.HasExited) { $p.Kill(); throw "La fenêtre ne s'est pas fermée" }
           Get-Content fenetre-rapport.txt
           Get-Content "$env:APPDATA\IngenieurCourseIA\journal.txt" -Tail 40 -ErrorAction SilentlyContinue
-          if ($p.ExitCode -ne 0) { throw "La fenêtre Double Relais ne marche pas" }
+          if ($p.ExitCode -ne 0) { throw "La fenêtre ne marche pas" }
 
       - uses: actions/upload-artifact@v4
         if: always()

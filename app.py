@@ -1594,7 +1594,7 @@ def verifier_installation(chemin_rapport):
 
 
 def verifier_fenetre(chemin_rapport):
-    """Test automatique de la fenêtre Double Relais : elle s'ouvre, la page se dessine et parle avec Python,
+    """Test automatique de la fenêtre : elle s'ouvre, la page se dessine et parle avec Python,
     puis la radio démarre sur la fausse course. Le PC de test n'a ni son, ni micro, ni Claude : on utilise une
     sortie muette, le petit modèle d'écoute, une fausse clé et des réglages temporaires (jamais les tiens)."""
     import tempfile
@@ -1622,7 +1622,7 @@ def verifier_fenetre(chemin_rapport):
         try:
             lampes = attendre(f, "document.querySelectorAll('#lampes button').length")
             lignes.append(f"OK   page dessinée, {lampes} lampes")
-            attendre(f, "document.fonts.check('700 20px Josefin') && document.fonts.size")
+            attendre(f, "document.fonts.check('700 20px Saira') && document.fonts.size")
             time.sleep(6)
             lignes.append("     titre : " + str(f.evaluate_js("document.getElementById('titre').textContent")))
             f.evaluate_js("document.getElementById('rouler').click()")
@@ -1631,6 +1631,14 @@ def verifier_fenetre(chemin_rapport):
             attendre(f, "document.querySelectorAll('#chiffres dd').length === 5", 60)
             lignes.append("OK   chiffres : " + str(f.evaluate_js("document.getElementById('chiffres').innerText")))
             time.sleep(8)
+            for nom, repere in (("creer", ".fiche"), ("preparer", ".plan"), ("direct", ".kp"), ("revoir", ".pn")):
+                if nom == "preparer":   # une course inventée, dans les réglages temporaires
+                    f.evaluate_js("Object.assign(E.fiche, {circuit: 'le_mans', duree: '6', pil: ['Léo', 'Zoé']}); ACT.creer()")
+                else:
+                    f.evaluate_js(f"document.querySelector('#rail [data-go={nom}]').click()")
+                attendre(f, f"!document.getElementById('page').hidden && !!document.querySelector('#page {repere}')", 40)
+                lignes.append(f"OK   page {nom} affichée")
+                time.sleep(4)   # le temps que la photo de contrôle soit prise
             lignes.append("     état : " + str(pont.etat()["radio"]) + " ; " + str(pont.journal()[-3:]))
             ok.append(True)
         except Exception as err:

@@ -1,4 +1,4 @@
-"""La fenêtre « Double Relais » : une page web (dossier fenetre/) affichée dans une vraie fenêtre Windows.
+"""La fenêtre de l'appli : une page web (dossier fenetre/) affichée dans une vraie fenêtre Windows.
 
 Tout ce qui réfléchit reste en Python. La page ne fait que dessiner : plusieurs fois par seconde, elle demande
 Pont.etat() et affiche ce qu'elle reçoit ; ses boutons appellent Pont.agir(), Pont.parler()...
@@ -6,9 +6,13 @@ Pont.etat() et affiche ce qu'elle reçoit ; ses boutons appellent Pont.agir(), P
 - Avant de rouler : cinq lampes (Claude, le jeu, le micro, la voix, le volant). Une lampe éteinte = une chose à
   faire, et la page ne montre que la première.
 - En course : ce que dit l'ingénieur, et cinq chiffres.
+- Endurance : trois tableaux de bord (Préparer, En direct, Revoir), chiffres calculés par ingenieur/tableau.py,
+  et un assistant par page (ingenieur/assistant.py).
 - L'ancienne fenêtre (app.py --classique) garde tous les réglages avancés.
 """
 
+import json
+import os
 import re
 import subprocess
 import sys
@@ -18,7 +22,9 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-from ingenieur import config, diagnostic
+from ingenieur import assistant, config, diagnostic, tableau
+from telemetrie.archive import DOSSIER, Archives
+from telemetrie.circuits import trouver_circuit
 
 ORDRE = ("claude", "jeu", "micro", "voix", "volant")
 NOMS = {"claude": "Claude", "jeu": "Le jeu", "micro": "Ton micro", "voix": "Sa voix", "volant": "Ton volant"}
@@ -51,12 +57,6 @@ def dossier_page():
 def sans_details(texte):
     """« Dans deux tours.   [Claude 0.8 s, voix 1.2 s] » -> « Dans deux tours. »"""
     return re.sub(r"\s{2,}\[[^\[\]]*\]\s*$", "", texte).strip()
-
-
-def numero_voiture(nom):
-    """« Ferrari 499P #50 » -> « 50 »"""
-    m = re.search(r"#\s*(\d{1,3})\b", nom or "")
-    return m.group(1) if m else ""
 
 
 def _temps(s):
@@ -113,8 +113,9 @@ def resume_course(suivi):
     return {
         "tour": tour, "reste": reste, "fraction": fraction,
         "heure": s.get("heure_du_jour") or time.strftime("%H:%M"),
-        "numero": numero_voiture(moi.get("voiture")),
-        "simulation": bool(e.get("simulation")),
+        "numero": tableau.numero(moi.get("voiture")),
+        "simulation": bool(e.get("simulation")), "trace": suivi.plan_circuit is not None,
+        "f": round((moi.get("distance_tour_m") or 0) / suivi.longueur, 3),
         "chiffres": [
             ["Place", "1er" if place == 1 else f"{place}e"],
             ["Devant", _ecart(moi, classe[i - 1] if i else None)],
@@ -147,6 +148,12 @@ class Pont:
         self._kyutai_rate = False
         self._modele_teste = None
         self._ferme = threading.Event()
+        self._suivi_seul = None         # course suivie sans la voix (l'équipe au muret)
+        self._cerveau = None            # IA de l'assistant écrit, ouverte à la première question
+        self._cerveau_cfg = None
+        self._demande = {}              # {id, page, texte, action, fini, erreur}
+        self._archives = Archives(config.dossier() / DOSSIER)
+        self._session_vue = None        # dernière session ouverte sur Revoir, pour l'assistant
         self._diag = diagnostic.DiagnosticLMU()
         self._lampes = {c: {"ok": False, "attente": True, "texte": "Je vérifie..."} for c in ORDRE}
         if manettes is None:
@@ -173,6 +180,8 @@ class Pont:
                 "lignes": len(self._journal),
                 "capture": self._capture > time.monotonic(),
                 "course": self._course,
+                "suivi": self._suivi() is not None,
+                "demande": dict(self._demande) if self._demande else None,
             }
 
     def journal(self):
@@ -241,6 +250,7 @@ class Pont:
             radio = Radio(self._cfg, self._manettes, journal=self._ecrire, niveau=self._recevoir_niveau,
                           fin=self._radio_finie, etat=self._changer_etat)
             radio.au_fil_ecran = self._au_fil
+            radio.suivi, self._suivi_seul = self._suivi_seul, None  # la voix reprend la course déjà suivie
             self._radio = radio
         radio.start()
 
@@ -253,6 +263,130 @@ class Pont:
         radio = self._radio
         if radio:
             (radio.appui_ecran.set if appuye else radio.appui_ecran.clear)()
+
+    # ------------------------------------------------------------------ écrans d'endurance
+    def suivre(self):
+        """Suit la course sans la voix : les tableaux marchent, même sans micro ni IA."""
+        def ouvrir():
+            from ingenieur.sources import ouvrir_suivi
+            return ouvrir_suivi(self._cfg["telemetrie"]["source"])
+
+        def fin(suivi):
+            if isinstance(suivi, Exception):
+                self._erreur = f"Impossible de suivre la course : {suivi}"
+                return
+            with self._verrou:
+                if self._radio is None and self._suivi_seul is None and not self._ferme.is_set():
+                    self._suivi_seul = suivi
+                    return
+            suivi.arreter()
+
+        if self._suivi() is None and self._radio is None:
+            self._tache("suivi", ouvrir, fin)
+
+    def ne_plus_suivre(self):
+        with self._verrou:
+            suivi, self._suivi_seul = self._suivi_seul, None
+        if suivi:
+            suivi.arreter()
+
+    def direct(self):
+        suivi = self._suivi()
+        if suivi is None or not suivi.pret():
+            return None
+        return tableau.direct(suivi, self._equipe(suivi))
+
+    def sessions(self):
+        return tableau.liste_sessions(self._archives.toutes())
+
+    def revoir(self, cle):
+        self._session_vue = next((tableau.revoir(c) for n, c in self._archives.toutes() if n == cle), None)
+        return self._session_vue
+
+    def relief(self):
+        """Le tracé et la vitesse du meilleur tour connu : la course en cours, sinon la dernière session enregistrée."""
+        suivi = self._suivi()
+        if suivi is not None and suivi.plan_circuit and suivi.vitesses_relais:
+            return {"trace": suivi.plan_circuit, "v": min(suivi.vitesses_relais.values(), key=lambda x: x["temps"])["v"]}
+        for _, c in self._archives.toutes():
+            if c.get("trace") and c.get("vitesses"):
+                return {"trace": c["trace"], "v": min(c["vitesses"].values(), key=lambda x: x["temps"])["v"]}
+        return None
+
+    def circuits(self):
+        return tableau.liste_circuits()
+
+    def preparer(self, circuit, voiture=None):
+        if circuit not in [c for c, _, _ in tableau.liste_circuits()]:
+            return None
+        return tableau.preparer(self._archives.toutes(), circuit, voiture or None)
+
+    def plans(self):
+        """Les plannings enregistrés, dans l'ordre où ils ont été créés."""
+        try:
+            p = json.loads((config.dossier() / "plannings.json").read_text(encoding="utf-8"))
+            return p if isinstance(p, list) else []
+        except (OSError, ValueError):
+            return []
+
+    def enregistrer_plans(self, plans):
+        if not isinstance(plans, list):
+            return "Plannings illisibles."
+        chemin = config.dossier() / "plannings.json"
+        provisoire = chemin.with_suffix(".tmp")
+        with self._verrou:
+            provisoire.write_text(json.dumps(plans, ensure_ascii=False), encoding="utf-8")
+            os.replace(provisoire, chemin)
+
+    def demander(self, page, question, texte=""):
+        """Une question écrite à l'assistant de la page. La réponse arrive au fil de l'eau dans etat()["demande"]."""
+        question = (question or "").strip()[:1000]
+        if page not in assistant.PAGES or not question:
+            return None
+        with self._verrou:
+            if self._demande and not self._demande["fini"]:
+                return None
+            numero = self._demande.get("id", 0) + 1
+            self._demande = {"id": numero, "page": page, "texte": "", "action": None, "fini": False, "erreur": False}
+
+        def au_fil(morceau):
+            with self._verrou:
+                brut[0] += morceau
+                self._demande["texte"] = brut[0].split("PLAN:")[0].strip()
+
+        def repondre():
+            donnees = assistant.contexte(page, self._suivi(), question, self._session_vue, texte)
+            return self._ia().repondre(question, donnees, afficher=lambda *a, **k: None, au_fil=au_fil)
+
+        def fin(r):
+            rate = isinstance(r, Exception)
+            t, action = (str(r), None) if rate else assistant.separer(r or brut[0])
+            with self._verrou:
+                self._demande.update(texte=t or "Je n'ai pas de réponse.", action=action if page == "preparer" else None,
+                                     erreur=rate, fini=True)
+
+        brut = [""]
+        self._tache("assistant", repondre, fin)
+        return numero
+
+    def _ia(self):
+        """L'IA de l'assistant, rouverte si les réglages de connexion ont changé."""
+        reglages = dict(self._cfg["cerveau"])
+        if self._cerveau is None or self._cerveau_cfg != reglages:
+            from ingenieur.fournisseurs import creer
+            if hasattr(self._cerveau, "fermer"):
+                self._cerveau.fermer()
+            self._cerveau, self._cerveau_cfg = creer(self._cfg, assistant.CONSIGNES), reglages
+        return self._cerveau
+
+    def _suivi(self):
+        radio = self._radio
+        return radio.suivi if radio else self._suivi_seul
+
+    def _equipe(self, suivi):
+        """Le planning préparé pour ce circuit (le plus récent) : il dit qui prend les prochains relais."""
+        circuit = trouver_circuit(suivi.dernier["session"].get("circuit"))
+        return next((p for p in reversed(self.plans()) if circuit and p.get("circuit") == circuit), None)
 
     # ------------------------------------------------------------------ actions des panneaux
     def _agir(self, cle, action, valeur):
@@ -376,10 +510,10 @@ class Pont:
         while not self._ferme.wait(0.5):
             n += 1
             try:
-                radio = self._radio
-                course = resume_course(radio.suivi) if radio else None
+                radio, suivi = self._radio, self._suivi()
+                course = resume_course(suivi) if suivi else None
                 with self._verrou:
-                    self._course = course or (self._course if radio else None)
+                    self._course = course or (self._course if suivi else None)
                 if n % 4 == 0:
                     if self._capture and time.monotonic() > self._capture:
                         self._manettes.annuler_capture()
@@ -643,7 +777,7 @@ class Pont:
                 self._question = self._reponse = self._qui = self._erreur = ""
 
     def _au_fil(self, agent, morceau):
-        """Les mots de l'IA dès qu'ils arrivent : le phare s'allume en même temps que la voix."""
+        """Les mots de l'IA dès qu'ils arrivent : ils s'affichent en même temps que la voix."""
         with self._verrou:
             if self._reponse_finie:
                 self._reponse, self._reponse_finie = "", False
@@ -684,6 +818,9 @@ class Pont:
             for cerveau in set(radio.cerveaux.values()):
                 if hasattr(cerveau, "fermer"):
                     cerveau.fermer()  # ne pas laisser Claude Code tourner après la fermeture
+        self.ne_plus_suivre()
+        if hasattr(self._cerveau, "fermer"):
+            self._cerveau.fermer()
 
 
 def lancer(version="", essai=None):
@@ -693,8 +830,8 @@ def lancer(version="", essai=None):
     if not page.exists():
         raise FileNotFoundError(page)
     pont = Pont(version)
-    fenetre = webview.create_window("Double Relais", str(page), js_api=pont, width=1280, height=840,
-                                    min_size=(900, 600), background_color="#05202B")
+    fenetre = webview.create_window("Ingénieur de course", str(page), js_api=pont, width=1440, height=900,
+                                    min_size=(900, 600), maximized=True, background_color="#040807")
 
     def pret():
         pont._demarrer()
