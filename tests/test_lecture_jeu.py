@@ -258,7 +258,8 @@ class TestMenuStands(unittest.TestCase):
         s = SuiviCourse(j)
         s.ingerer(j.lire())
         cb = {"fraction_tour": 0.5, "conso_ve_moy": 6.0, "ve_pct": 20.0, "conso_moy": None, "litres": None}
-        plan = {"arrets": [{"dans_tours": 0, "remettre_tours": 8, "plein": False, "pneus": True},
+        plan = {"arret": {"remettre_tours": 8, "plein": False, "pneus": True, "dans_tours": 0},
+                "arrets": [{"dans_tours": 0, "remettre_tours": 8, "plein": False, "pneus": True},
                            {"dans_tours": 7, "remettre_tours": 3, "plein": False, "pneus": True}]}
         with mock.patch.object(s, "analyse_strategie", lambda: {"tours_avant_arrivee": 11.5, "tours_par_relais_plein": 16}), \
                 mock.patch.object(s, "analyse_carburant", lambda: cb), \

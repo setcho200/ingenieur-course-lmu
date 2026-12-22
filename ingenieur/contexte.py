@@ -442,6 +442,9 @@ def sections(suivi):
     source = "" if e.get("api_rest_ok") else " (détail aéro/suspension indisponible : API du jeu muette)"
     R.rubrique = "degats"
     L.append("DÉGÂTS : " + ("; ".join(deg) if deg else "aucun dégât détecté") + source + ".")
+    fm = suivi.urgence.lignes() if hasattr(suivi, "urgence") else []
+    if fm:
+        L.append("FORCE MAJEURE (déjà chiffré, prime sur le PLAN DE COURSE) :\n" + "\n".join("  " + x for x in fm))
     if v:
         R.rubrique = "voiture"
         aides = [f"{nom} {v.get(cle)}/{v[cle + '_max']}" if v.get(cle + "_max") else f"pas de {nom} sur cette voiture"
@@ -830,6 +833,9 @@ def briefing(suivi, agent=None, role=None):
         morceaux.append("DÉGÂTS : " + ", ".join(graves) + (f" aéro {dg['aero_degats_pct']} %" if dg.get("aero_degats_pct") else ""))
     elif dg.get("carrosserie") or dg.get("aero_degats_pct"):
         morceaux.append("dégâts légers")
+    fm = suivi.urgence.lignes() if hasattr(suivi, "urgence") else []
+    if fm:
+        morceaux.append("FORCE MAJEURE (prime sur le plan) : " + " / ".join(fm))
     texte = ligne_session(suivi) + "\nBRIEFING : " + " ; ".join(morceaux) + "."
     if a.get("evenements"):
         texte += "\nRÉCENT : " + " | ".join(
