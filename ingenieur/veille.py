@@ -22,6 +22,7 @@ import re
 import threading
 import time
 
+from ingenieur import voisins
 from ingenieur.discipline import tenir
 from telemetrie.themes import Changements, paquets
 
@@ -206,7 +207,7 @@ class Veille(threading.Thread):
         lu = lire_reponse_agent(reponse)
         if lu:
             priorite, agent, message = lu
-            message = tenir(message, 12)
+            message = tenir(message, 12, lambda t: voisins.corriger(t, self.suivi))
             self.remarques += 1
             try:  # la radio à deux agents fait dire la remarque par le bon agent
                 self.suivi.noter_analyse(message, priorite,

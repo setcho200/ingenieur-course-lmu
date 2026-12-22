@@ -493,7 +493,8 @@ def sections(suivi):
             if f.get("rattrape_dans_tours_5") and not contredit:
                 ligne += f", rattrapé dans ≈ {f['rattrape_dans_tours_5']} tours"
             if f.get("sur_moi_dans_tours_5"):
-                ligne += (", mais en ce moment il ne me rattrape plus : aucun dépassement en vue" if contredit else
+                ligne += (", mais en ce moment il ne me rattrape plus"
+                          + (" ; il reste juste derrière moi, à surveiller" if abs(f["ecart_s"]) <= 1.5 else "") if contredit else
                           f", sur moi dans ≈ {f['sur_moi_dans_tours_5']} tours")
         bloc.append(ligne)
     if bloc:

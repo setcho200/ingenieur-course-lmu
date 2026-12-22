@@ -9,7 +9,7 @@ import threading
 import time
 
 from ingenieur.cerveau import message_erreur
-from ingenieur import agents, apprentissage, besoin, config, debrief, preparation, reponses_rapides
+from ingenieur import agents, apprentissage, besoin, config, debrief, preparation, reponses_rapides, voisins
 from ingenieur.cadence import Cadence
 from ingenieur.contexte import estimer_jetons
 from ingenieur.discipline import Discipline, tenir
@@ -242,6 +242,7 @@ class Radio(threading.Thread):
                     if prochaine:
                         _, categorie, annonce = prochaine
                         self.coaching_dit(suivi, annonce)
+                        annonce = voisins.corriger(annonce, suivi)  # la piste a pu changer depuis qu'elle attend
                         qui = agents.agent_annonce(categorie) if deux else agents.INGENIEUR
                         self.etat("parle")
                         self.journal(annonce, "annonce_strategie" if qui == agents.STRATEGIE else "annonce")
@@ -444,6 +445,7 @@ class Radio(threading.Thread):
             agent, texte, question = self.rappels.get_nowait()
         except queue.Empty:
             return False
+        texte = voisins.corriger(texte, self.suivi)
         if question:
             self.derniers[agent] = (question, texte)
             self.cerveaux[agent].echanges.append((question, texte))
@@ -545,7 +547,10 @@ class Radio(threading.Thread):
             if self.au_fil_ecran:
                 self.au_fil_ecran(agent, morceau)
             parole.ajouter(morceau)
-        discipline = Discipline(au_fil, mots_max) if mots_max else None
+        def corriger(phrase):
+            return voisins.corriger(phrase, self.suivi)
+
+        discipline = Discipline(au_fil, mots_max, corriger) if mots_max else None
         au_fil = FiltreRetenir(discipline or au_fil)  # la ligne [RETENIR ...] n'est jamais lue à voix haute
 
         def demander():
@@ -553,7 +558,7 @@ class Radio(threading.Thread):
                 texte = self.apprendre_de(cerveau.repondre(question, etat, au_fil=au_fil))
                 if discipline:
                     discipline.terminer()
-                    texte = discipline.dit or tenir(texte, mots_max)  # le journal garde ce qui a été dit
+                    texte = discipline.dit or tenir(texte, mots_max, corriger)  # le journal garde ce qui a été dit
                 resultat["texte"] = texte
                 if cerveau.echanges:
                     cerveau.echanges[-1] = (question, resultat["texte"])
