@@ -56,7 +56,11 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 - Il cherche ce que tu veux derrière ta question : « ça va les pneus ? » reçoit un avis (« ils tiennent, tu peux
   attaquer »), pas un relevé. Tu veux les chiffres ? Demande-les, ou dis « détaille ».
 - Dis-lui comment tu veux qu'il te parle : **« parle moins »**, **« pas besoin de me parler des freins »**. C'est appliqué
-  tout de suite, y compris aux annonces, et retenu pour les prochaines courses. Les vrais dangers passent toujours.
+  tout de suite, aux annonces comme aux réponses, et retenu pour les prochaines courses. Il répond « Reçu. », rien d'autre.
+  Redis « parle moins » pour encore moins, « parle plus » pour l'inverse.
+- **« Stop »** : silence jusqu'à « tu peux parler » ou la prochaine session. Seules passent les urgences mesurées par
+  l'appli (box ce tour, crevaison, pénalité, drapeau). **« Stop les écarts »** ne coupe que ce sujet.
+- Une info demandée, une info donnée : le bavardage de l'IA est coupé avant la voix.
 - **« Qu'est-ce que tu as retenu ? »** pour l'entendre, **« oublie ça »** pour effacer la dernière consigne.
 - Après la session, il relit vos échanges et en tire des leçons, seulement à partir de phrases que tu as vraiment dites.
 
@@ -165,7 +169,7 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
 - **Deux voix à la radio** : le **stratège** (carburant, arrêts, météo, rivaux) et l'**ingénieur**
   (pilotage, pneus, freins, voiture, réglages). Chaque question va automatiquement au bon ; pour
   choisir, commence par « Stratège, … » ou « Ingé, … », ou lie un 2e bouton au stratège.
-- Les annonces arrivent **dès qu'il y a quelque chose à dire** (10 par tour au plus, sauf urgence :
+- Les annonces arrivent **dès qu'il y a quelque chose à dire** (4 par tour au plus, espacées, sauf urgence :
   box ce tour, crevaison, drapeau). Dis **« débrief »** pour ce que tu as réussi, où tu perds et un
   objectif pour le relais suivant (la note sur 100 reste à l'écran).
 

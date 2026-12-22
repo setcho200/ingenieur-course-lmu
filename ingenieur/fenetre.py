@@ -68,6 +68,13 @@ def disposition_valide(tuiles):
         and t["w"] >= 1 and t["h"] >= 1 and t["x"] + t["w"] <= 24 for t in tuiles.values())
 
 
+def dashboards_valides(liste):
+    """Les dashboards créés par l'utilisateur : [{id: "d123", nom, page}]."""
+    return isinstance(liste, list) and all(
+        isinstance(d, dict) and re.fullmatch(r"d\d+", str(d.get("id"))) and isinstance(d.get("nom"), str)
+        and 0 < len(d["nom"]) <= 40 and d.get("page") in assistant.PAGES for d in liste)
+
+
 class Pont:
     """Ce que la page peut demander. Les noms qui commencent par _ sont invisibles pour la page."""
 
@@ -278,16 +285,30 @@ class Pont:
         self._ranger("plannings.json", plans)
 
     def dispositions(self):
-        """Les tuiles de chaque tableau, telles que l'utilisateur les a placées : {page: {tuile: {x, y, w, h, off}}}."""
+        """Les tuiles de chaque dashboard, telles que l'utilisateur les a placées : {dashboard: {tuile: {x, y, w, h, off}}}."""
         try:
             d = json.loads((config.dossier() / "tuiles.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
-        return {p: t for p, t in d.items() if p in assistant.PAGES and disposition_valide(t)} if isinstance(d, dict) else {}
+        connus = {*assistant.PAGES, *(x["id"] for x in self.dashboards())}
+        d = {p: t for p, t in d.items() if p in connus and disposition_valide(t)} if isinstance(d, dict) else {}
+        return {**{x["id"]: {} for x in self.dashboards()}, **d}
+
+    def dashboards(self):
+        try:
+            d = json.loads((config.dossier() / "dashboards.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        return d if dashboards_valides(d) else []
+
+    def enregistrer_dashboards(self, liste):
+        if not dashboards_valides(liste):
+            return "Dashboards illisibles."
+        self._ranger("dashboards.json", liste)
 
     def enregistrer_disposition(self, page, tuiles):
         """tuiles = None : la page reprend sa disposition d'origine."""
-        if page not in assistant.PAGES or not (tuiles is None or disposition_valide(tuiles)):
+        if not (page in assistant.PAGES or re.fullmatch(r"d\d+", str(page))) or not (tuiles is None or disposition_valide(tuiles)):
             return "Disposition illisible."
         d = {**self.dispositions(), page: tuiles}
         self._ranger("tuiles.json", {p: t for p, t in d.items() if t})

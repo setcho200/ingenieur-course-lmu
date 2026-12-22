@@ -16,7 +16,10 @@ from dataclasses import dataclass
 
 from ingenieur.contexte import _sans_accents, sujets_question
 
-MOTS = {"bagarre": 12, "urgence": 15, "stands": 40}  # mots au plus selon le moment (20 sinon)
+MOTS = {"bagarre": 12, "urgence": 15, "stands": 30}  # mots au plus selon le moment (20 sinon)
+MOTS_NATURE = {"chiffre": 8, "avis": 8, "emotion": 8, "decision": 15, "comparaison": 14, "ou": 16, "pourquoi": 16, "point": 26}  # une info demandée = une info donnée
+# Ce que « parle moins » change aussi aux RÉPONSES (ingenieur/memoire_pilote.py)
+MOTS_VOLUME = {"urgences": 0.6, "minimum": 0.4, "moins": 0.6, "plus": 1.6}
 
 # L'ordre compte : la première nature reconnue gagne.
 MOTIFS = [
@@ -54,8 +57,8 @@ OBJECTIF = {
                 "seulement s'il emporte la décision. Si c'est « pas encore », dis ce qui te fera changer d'avis.",
     "avis": "il veut savoir s'il doit s'inquiéter. Ton verdict en mots simples ; si tout va bien, dis-le et arrête-toi là. "
             "Si quelque chose cloche, UNE chose et quoi en faire. Pas de relevé de mesures.",
-    "point": "il veut se resituer. Raconte où en est sa course comme à un ami : ce qui compte le plus maintenant, puis ce "
-             "qui vient. Deux ou trois idées, deux chiffres au plus, pas un inventaire.",
+    "point": "il veut se resituer. Sa position d'abord, puis ce qui se joue autour de lui, puis le prochain arrêt ou ce "
+             "qui vient. Rien sur ce qui va bien. Trois idées, deux chiffres au plus, pas un inventaire.",
     "point_sujet": "il veut un point sur CE sujet, et rien que lui : où ça en est, ce qui vient, ce que ça change pour lui. "
                    "Un ou deux chiffres au plus. Ne parle pas du reste de sa course.",
     "ou": "il veut un endroit et un geste : le virage, ce qu'il y fait, ce qu'il doit essayer, d'après le diagnostic donné : "
@@ -81,20 +84,27 @@ class Besoin:
     nature: str
     moment: str = "calme"
     danger: str = ""  # la phrase de lecture la plus grave, pendant une urgence
+    volume: str = "normal"  # ce qu'il a demandé : parle moins, parle plus...
     sujet: bool = False  # un « point » sur un sujet nommé (« point météo ») et non sur toute sa course
 
     @property
     def mots_max(self):
         if self.nature == "detail":
-            return 60
+            return 60  # il a demandé le détail maintenant : ça l'emporte sur « parle moins »
+        return max(4, round(self._mots() * MOTS_VOLUME.get(self.volume, 1)))
+
+    def _mots(self):
         if self.nature == "point" and self.moment in ("bagarre", "urgence"):
-            return 25  # en 12 mots, un point perdait l'essentiel
-        return MOTS.get(self.moment, 35 if self.nature == "point" else 20)
+            return MOTS_NATURE["point"]  # en 12 mots, un point perdait l'essentiel
+        normal = MOTS_NATURE.get(self.nature, 20)
+        if self.moment == "stands":
+            return max(normal, MOTS["stands"]) if self.nature != "chiffre" else normal
+        return min(normal, MOTS.get(self.moment, normal))
 
     def texte(self):
         """Les lignes envoyées à l'IA juste avant la question."""
         objectif = OBJECTIF["point_sujet" if self.nature == "point" and self.sujet else self.nature]
-        t = f"BESOIN DU PILOTE : {objectif} ({self.mots_max} mots au plus.)"
+        t = f"BESOIN DU PILOTE : {objectif} ({self.mots_max} mots au plus : au-delà, la radio coupe. Vise moins.)"
         if self.moment in OBJECTIF_MOMENT:
             t += f"\nMOMENT : {OBJECTIF_MOMENT[self.moment]}"
         if self.danger:
@@ -140,14 +150,14 @@ def moment(suivi):
     return "calme"
 
 
-def comprendre(question, suivi=None):
+def comprendre(question, suivi=None, volume="normal"):
     quand = moment(suivi) if suivi is not None else "calme"
     danger = ""
     if quand == "urgence":
         from ingenieur import lecture
         graves = [x for x in lecture.lire(suivi) if x[1] >= 3]
         danger = graves[0][2] if graves else ""
-    return Besoin(nature(question), quand, danger, bool(sujets_question(question)))
+    return Besoin(nature(question), quand, danger, volume, bool(sujets_question(question)))
 
 
 # Une grosse analyse : le vrai ingénieur dit « je regarde » et rappelle (règle du pilote, 10 déc. 2026).

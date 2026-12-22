@@ -145,7 +145,7 @@ def _pneus(e):
             return "souci", f"{nom} à {_nb(p['temp_moy_c'], '°C')}."
         if not 50 <= p["pression_kpa"] <= 400:
             return "souci", f"{nom} gonflé à {_nb(p['pression_kpa'], 'kPa')}."
-        if not 0 < p["usure_restante_pct"] <= 100.5:
+        if not 0 <= p["usure_restante_pct"] <= 100.5 or not any(x["usure_restante_pct"] for x in pneus.values()):   # un seul à 0 : vraiment usé
             return "souci", f"{nom} : {_nb(p['usure_restante_pct'], '%')} de gomme restante."
     temps, gomme = [p["temp_moy_c"] for p in pneus.values()], [p["usure_restante_pct"] for p in pneus.values()]
     return "ok", f"{_nb(min(temps))} à {_nb(max(temps), '°C')}, il reste au moins {_nb(min(gomme), '%')} de gomme"

@@ -769,7 +769,7 @@ class SuiviCourse:
         relais = self.relais[-1]["num"] if self.relais else 0
         if self._plan_fiable and not p["box"] and p["economie_pct"] >= 0.5:
             self._alerte(("economie", relais), 2, "strategie",
-                         f"Lève un peu le pied : {math.ceil(p['economie_pct'])} pour cent d'économie pour tenir le plan.")
+                         f"Lève un peu, {math.ceil(p['economie_pct'])} pour cent à économiser.")
         if not self._plan_fiable or not p["box"] or self.urgence.arret_demande \
                 or self.urgence.box_conseille == j["tours_completes"]:
             return      # il rentre déjà : ce que l'arrêt comprend lui a été dit
@@ -777,12 +777,11 @@ class SuiviCourse:
             return
         quoi = self.urgence.quoi_faire(p["arrets"][0])
         self.urgence.quoi_dit = (j["tours_completes"], quoi)
-        gain = f" Tu gagnes environ {p['avantage_s']:.0f} secondes." if 5 <= p["avantage_s"] < 200 else ""
         if fcy:
             self._alerte(("plan_fcy", relais, len(self.periodes_fcy)), 1, "strategie",
-                         f"Si c'est encore jaune devant les stands, box : {quoi}.{gain}")
+                         f"Box si c'est encore jaune : {quoi}.")
         else:
-            self._alerte(("plan", relais), 1, "strategie", f"Box à la fin de ce tour : {quoi}.")
+            self._alerte(("plan", relais), 1, "strategie", f"Box ce tour : {quoi}.")
 
     def _suivre_evenements(self, etat, ancien, et):
         j = etat["joueur"]
@@ -797,18 +796,12 @@ class SuiviCourse:
                 avant = self._position_ligne
                 self._position_ligne = j["position_classe"]
                 if avant is not None and avant != j["position_classe"]:
-                    gagne = j["position_classe"] < avant
-                    self._evenement(et, tour, f"{'Gagne' if gagne else 'Perd'} {abs(avant - j['position_classe'])} "
+                    self._evenement(et, tour, f"{'Gagne' if j['position_classe'] < avant else 'Perd'} {abs(avant - j['position_classe'])} "
                                               f"place(s) sur le dernier tour : P{j['position_classe']} en classe.")
-                    self._alerte(("pos", et), 3, "position",
-                                 _tourner(tour, f"Bien joué, t'es P{j['position_classe']}.",
-                                          f"Belle remontée, P{j['position_classe']}.",
-                                          f"Ça paie, P{j['position_classe']} maintenant.") if gagne else
-                                 _tourner(tour, f"On passe P{j['position_classe']}. Rien de grave, reste dans ton rythme.",
-                                          f"P{j['position_classe']}. On va la rechercher."))
+                    self._alerte(("pos", et), 3, "position", f"P{j['position_classe']}.")
             if j.get("penalites", 0) > aj.get("penalites", 0):
                 self._evenement(et, tour, "Pénalité reçue.")
-                self._alerte(("penalite", et), 1, "penalite", "On a pris une pénalité. Garde ton rythme, on s'en occupe.")
+                self._alerte(("penalite", et), 1, "penalite", "Pénalité.")
             if j["aux_stands"] and not aj["aux_stands"]:
                 self._evenement(et, tour, "Entrée aux stands.")
             if aj["aux_stands"] and not j["aux_stands"]:
@@ -823,7 +816,7 @@ class SuiviCourse:
         dg, adg = etat.get("degats", {}), (ancien.get("degats", {}) if ancien else {})
         self.urgence.observer(etat, ancien, et)
         if dg.get("surchauffe_moteur") and not adg.get("surchauffe_moteur"):
-            self._alerte(("surchauffe", tour), 1, "voiture", "Le moteur surchauffe ! Dégage les entrées d'air, sors de l'aspiration.")
+            self._alerte(("surchauffe", tour), 1, "voiture", "Moteur trop chaud, sors de l'aspiration.")
         # Limites de piste
         v, av = etat.get("voiture", {}), (ancien.get("voiture", {}) if ancien else {})
         if (v.get("limites_piste_points") or 0) > (av.get("limites_piste_points") or 0):
@@ -831,13 +824,12 @@ class SuiviCourse:
             self._evenement(et, tour, f"Limites de piste : {n:g} point(s).")
             par_penalite = etat["session"].get("limites_piste_points_par_penalite")
             reste = f", encore {par_penalite - n:g} avant la pénalité" if par_penalite and par_penalite > n else ""
-            self._alerte(("limites", n), 2, "limites", f"Attention aux limites de piste{reste}." if reste else
-                         _tourner(tour, "Attention aux limites de piste.", "Tu débordes un peu, garde deux roues dedans."))
+            self._alerte(("limites", n), 2, "limites", f"Limites de piste{reste}.")
         # Météo
         m, am = etat.get("meteo", {}), (ancien.get("meteo", {}) if ancien else {})
         if m.get("pluie_pct", 0) >= 5 > am.get("pluie_pct", 0):
             self._evenement(et, tour, "La pluie commence.")
-            self._alerte(("pluie", round(et / 300)), 2, "meteo", "Il commence à pleuvoir. Ça tient encore, sois doux.")
+            self._alerte(("pluie", round(et / 300)), 2, "meteo", "Il pleut, la piste tient encore.")
         if am.get("pluie_pct", 0) >= 5 > m.get("pluie_pct", 0):
             self._evenement(et, tour, "La pluie s'arrête.")
         # Rivaux proches (même classe) : arrêts aux stands
@@ -853,9 +845,7 @@ class SuiviCourse:
                     self._evenement(et, tour, f"{l['voiture']} (P{l['position_classe']} classe, "
                                               f"{'devant' if devant else 'derrière'}) rentre aux stands.")
                     self._alerte(("rival_stands", l["_id"], l.get("arrets")), 3, "rivaux",
-                                 _tourner(tour, "Celui de devant rentre aux stands, la piste est à toi.",
-                                          "Devant, ça rentre aux stands.") if devant else
-                                 _tourner(tour, "Celui de derrière rentre aux stands, tu respires.", "Derrière, ça rentre aux stands."))
+                                 f"{'Devant' if devant else 'Derrière'}, ça rentre aux stands.")
         # Carburant / énergie : alertes calculées depuis l'analyse
         if course and not j["aux_stands"]:
             st = self.analyse_carburant()
@@ -868,22 +858,21 @@ class SuiviCourse:
                 if reste <= 1.2 and self._plan_fiable:
                     pass        # c'est le plan de course qui dit « box », au bon tour et avec quoi remettre
                 elif reste <= 1.2:
-                    self._alerte(("carbu", relais, 1), 1, "carburant", f"Box, box, box. C'est ton dernier tour {limite}.")
+                    self._alerte(("carbu", relais, 1), 1, "carburant", f"Box, box. Dernier tour {limite}.")
                 elif reste <= 2.2:
-                    self._alerte(("carbu", relais, 2), 2, "carburant", f"Encore deux tours {limite}, on prépare l'arrêt.")
+                    self._alerte(("carbu", relais, 2), 2, "carburant", f"Encore deux tours {limite}.")
                 elif reste <= 3.5:
-                    self._alerte(("carbu", relais, 3), 3, "carburant", f"Trois tours {limite}, l'arrêt approche.")
+                    self._alerte(("carbu", relais, 3), 3, "carburant", f"Encore trois tours {limite}.")
             # La voiture derrière revient
             ecart = self._menace_derriere(etat)
             if ecart is not None and ecart < 1.0:
-                self._alerte(("derriere", tour // 3), 3, "rivaux", (_tourner(tour, "Il est dans tes échappements.", "Ça colle derrière, reste propre.")
-                             if ecart < 0.35 else _tourner(tour, "Ça revient derrière.", "Tu as de la compagnie derrière.")))
+                self._alerte(("derriere", tour // 3), 3, "rivaux", "Ça colle derrière." if ecart < 0.35 else "Ça revient derrière.")
         # Fin de course
         restant = etat["session"].get("temps_restant_s")
         if course and restant:
             for minutes in (30, 10, 5):
                 if restant <= minutes * 60 < restant + 3:
-                    self._alerte(("fin", minutes), 2, "course", f"Encore {minutes} minutes." + (" On ramène la voiture." if minutes == 5 else ""))
+                    self._alerte(("fin", minutes), 2, "course", f"Encore {minutes} minutes.")
 
     @staticmethod
     def _menace_derriere(etat):

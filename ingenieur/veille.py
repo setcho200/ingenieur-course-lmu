@@ -22,6 +22,7 @@ import re
 import threading
 import time
 
+from ingenieur.discipline import tenir
 from telemetrie.themes import Changements, paquets
 
 CONSIGNES_VEILLE = """Tu es l'ingénieur de course d'un pilote d'endurance sur Le Mans Ultimate. Tu SURVEILLES sa télémétrie en continu, il ne t'a rien demandé. Tu reçois un court briefing et seulement les thèmes qui viennent de changer.
@@ -33,17 +34,17 @@ Ta seule question : y a-t-il quelque chose que le pilote doit savoir MAINTENANT,
   priorité 2 = utile ce tour-ci (rival qui revient vite, conso à corriger, pneu qui surchauffe, tendance qui se dégrade) ;
   priorité 3 = information (rythme qui s'améliore, arrêt d'un rival).
   agent = qui le dit au pilote : S pour le stratège (carburant, énergie, arrêts, météo et pneus pluie, rivaux, position, temps restant) ; I pour l'ingénieur (pilotage, virages, pneus et freins qui chauffent ou s'usent, voiture, dégâts, limites de piste).
-- Message : 15 mots maximum, comme un coéquipier à la radio : ce que ça change pour lui et quoi faire. Un chiffre seulement s'il compte, arrondi. Pas de prénom, pas de politesse, jamais de kilomètres : virages par leur nom, ou secteur.
+- Message : 10 mots maximum, chaque mot sert : ce que ça change pour lui et quoi faire, sans décrire la voiture de devant ou de derrière (ni marque, ni numéro) et sans commentaire. Dans le doute, RAS : le déranger pour rien est une faute. Un chiffre seulement s'il compte, arrondi. Pas de prénom, pas de politesse, jamais de kilomètres : virages par leur nom, ou secteur.
 - Adapte-toi à la session (première ligne SESSION) : en qualification, ni carburant ni stratégie ; en essais, le rythme, la conso et l'usure sur la durée ; en course, la position et la stratégie.
 - Ne répète jamais ce qui figure dans « DÉJÀ ANNONCÉ » ou « ANALYSE CONTINUE », ni ce que tu as déjà dit dans les échanges précédents, sauf si la situation a nettement empiré.
 - N'invente rien : seulement ce que disent les chiffres reçus.
 
 Exemples :
 RAS
-2|S|La Toyota revient fort, elle sera sur toi dans 3 tours.
-1|S|La piste a basculé, box ce tour pour les pneus pluie.
-2|I|Ton avant gauche chauffe, épargne-le dans les virages rapides.
-3|I|Bon relais, tu reviens sur la Porsche devant.
+2|S|Ça revient fort derrière, sur toi dans 3 tours.
+1|S|Box ce tour, pneus pluie.
+2|I|Ton avant gauche chauffe, épargne-le.
+3|S|Arrêt devant, tu gagnes une place.
 """
 
 QUESTION_VEILLE = "Nouveautés de la télémétrie ci-dessus. RAS ou priorité|agent|message ?"
@@ -205,6 +206,7 @@ class Veille(threading.Thread):
         lu = lire_reponse_agent(reponse)
         if lu:
             priorite, agent, message = lu
+            message = tenir(message, 12)
             self.remarques += 1
             try:  # la radio à deux agents fait dire la remarque par le bon agent
                 self.suivi.noter_analyse(message, priorite,
