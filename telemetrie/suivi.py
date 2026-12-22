@@ -29,7 +29,7 @@ from bisect import bisect_left, bisect_right
 from collections import deque
 from pathlib import Path
 
-from . import muret, plan_course, strategie
+from . import archive, muret, plan_course, strategie
 from .circuits import CarteCircuit
 from .coach import Coach
 from .ecarts import classe_a_energie, ecart
@@ -165,6 +165,10 @@ class SuiviCourse:
         self.coach = Coach()             # V0.8 : coaching par virage, nourri par la lecture rapide
         self.dernier_rapide = None
         self._memoire_pret = False
+        self.debut_reel = time.strftime("%Y-%m-%d %H:%M:%S")
+        self.position_depart = None      # place dans ma classe à la première lecture, si je n'ai pas encore roulé
+        self.plan_circuit = None         # tracé vu du dessus : 400 points (x, z) régulièrement espacés
+        self.vitesses_relais = {}        # n° de relais -> {tour, temps, v : 400 vitesses} de son meilleur tour propre
         self._debut_session = None       # habitudes / références de la mémoire longue chargées ?
         self._refs_memoire = None
 
@@ -285,6 +289,8 @@ class SuiviCourse:
             self.dernier_et = et
             if self.debut_et is None:
                 self.debut_et = et
+            if self.position_depart is None and (etat.get("joueur") or {}).get("tours_completes") == 0:
+                self.position_depart = etat["joueur"].get("position_classe")
             self._noter_fcy(bool(etat.get("drapeaux", {}).get("full_course_yellow")), et)
             self._suivre_damier(etat)
             self._memo = {}
@@ -454,7 +460,7 @@ class SuiviCourse:
                 "carbu": litres, "ve": ve, "usure": dict(usure),
                 "complet": tc is not None and j["tours_completes"] == tc["base"] + 1,
                 "stands_debut": j["aux_stands"], "stands": j["aux_stands"], "jaune": False, "invalide": False,
-                "ravitaillement": False, "trace": [], "temps_pneus": {r: [] for r in ROUES},
+                "ravitaillement": False, "trace": [], "points": [], "temps_pneus": {r: [] for r in ROUES},
                 "secteur_jaune": False,
             }
         if j["aux_stands"]:
@@ -475,6 +481,8 @@ class SuiviCourse:
             tc["invalide"] = True
         if j.get("vitesse_kmh") is not None:
             tc["trace"].append((j["distance_tour_m"], j["vitesse_kmh"]))
+            if self.plan_circuit is None and j.get("x_m") is not None:
+                tc["points"].append((j["distance_tour_m"], j["x_m"], j["z_m"]))
             if not j["aux_stands"] and j["vitesse_kmh"] > tc.get("vmax", 0):
                 tc["vmax"] = j["vitesse_kmh"]
         aj = ancien.get("joueur") if ancien else None
@@ -544,8 +552,12 @@ class SuiviCourse:
             "trafic_s": _arrondi(tc.get("trafic_s"), 1),
             "age_pneus": tc["base"] - self.tour_debut_pneus + 1,
             "aero_degats_pct": etat.get("degats", {}).get("aero_degats_pct"),
+            "pilote": j.get("pilote"),
+            "ecarts": archive.ecarts_classe(etat),
             "_trace": tc["trace"],
         }
+        if self.plan_circuit is None and tc["complet"] and not tc["stands"]:
+            self.plan_circuit = archive.reechantillonner(tc["points"], self.longueur)
         self.tours_joueur.append(tour)
 
     def _completer_temps(self):
@@ -582,11 +594,25 @@ class SuiviCourse:
                         self.carte.recaler(nouvelles)
                         with self._verrou_rapide:
                             self.coach.changer_carte(self.carte)
+        self._garder_courbes(tour)
         # Garder la mémoire raisonnable : on ne garde les courbes que des derniers tours
         for t in self.tours_joueur[:-3]:
             t["_trace"] = []
         self._enregistrer(tour)
         self._memoriser(tour)
+
+    def _garder_courbes(self, tour):
+        """Pour revoir la session : temps passé dans chaque virage, et vitesse du meilleur tour de chaque relais."""
+        moi = self.voitures.get(self.dernier["joueur"]["_id"])
+        n = tour["num"] - 1
+        if moi and tour.get("propre"):
+            tour["passages"] = archive.passages(moi.cp.get(n))
+        garde = self.vitesses_relais.get(str(tour["relais"]))
+        if tour.get("propre") and (garde is None or tour["temps"] < garde["temps"]):
+            v = archive.reechantillonner(tour["_trace"], self.longueur)
+            if v:
+                self.vitesses_relais[str(tour["relais"])] = {"tour": tour["num"], "temps": tour["temps"],
+                                                             "v": [x[0] for x in v]}
 
     # ------------------------------------------------------------------ mémoire longue (V1.0)
     def contexte_memoire(self, etat=None):
@@ -675,6 +701,7 @@ class SuiviCourse:
             ligne = {k: v for k, v in tour.items() if not k.startswith("_")}
             with open(self._fichier, "a", encoding="utf-8") as f:
                 f.write(json.dumps(ligne, ensure_ascii=False) + "\n")
+            archive.enregistrer(self, self.dossier_historique.parent / archive.DOSSIER)
         except OSError:
             pass
 

@@ -89,6 +89,13 @@ def profil():
     return _PROFIL
 
 
+def position_xz(d):
+    """Position (x, z) en mètres à la distance d : un circuit imaginaire, juste pour avoir un plan à dessiner."""
+    a = 2 * math.pi * d / LONGUEUR
+    r = 1900 * (1 + 0.32 * math.cos(2 * a + 0.5) + 0.13 * math.cos(3 * a - 1.1) + 0.07 * math.cos(7 * a))
+    return round(1.35 * r * math.cos(a), 1), round(0.8 * r * math.sin(a), 1)
+
+
 def _temps_tour(vitesses):
     return sum(3.6 / max(x, 1.0) for x in vitesses[:-1])
 
@@ -534,9 +541,11 @@ class SimulateurCourse:
         jaunes = {f"S{k}": fin > self.et for k, fin in self.jaunes.items()}
         fcy = self.et < self.fcy_jusqua
         rapport = 1 if m.vitesse < 5 else min(7, 1 + int(m.vitesse / 48))
+        xz = position_xz(moi["distance_tour_m"])
         joueur = {
             **{k: moi[k] for k in ("_id", "pilote", "voiture", "classe", "position", "position_classe")},
             "tours_completes": m.tours,
+            "x_m": xz[0], "z_m": xz[1],
             "secteur_actuel": moi["secteur"],
             "distance_tour_m": moi["distance_tour_m"],
             "dernier_tour_s": m.dernier,

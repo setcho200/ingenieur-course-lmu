@@ -545,6 +545,8 @@ class SourceLMU:
 
         res = {
             "_id": j.mID,
+            # Vu du dessus, repère main gauche : x vers la droite, z vers le haut (dessiner x, z sans miroir)
+            "x_m": arrondi(j.mPos.x, 1), "z_m": arrondi(j.mPos.z, 1),
             "pilote": ligne["pilote"],
             "voiture": ligne["voiture"],
             "classe": ligne["classe"],

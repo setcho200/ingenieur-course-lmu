@@ -1,4 +1,4 @@
-"""La fenêtre Double Relais, sans fenêtre : ce que la page reçoit et ce qu'elle peut demander."""
+"""La fenêtre, sans fenêtre : ce que la page reçoit et ce qu'elle peut demander."""
 
 import json
 import tempfile
@@ -125,7 +125,7 @@ class TestFenetre(unittest.TestCase):
 
     def test_page_complete(self):
         page = fenetre.dossier_page()
-        for nom in ("index.html", "style.css", "decor.js", "page.js", "polices/JosefinSans-700.ttf"):
+        for nom in ("index.html", "style.css", "outils.js", "endurance.js", "page.js", "polices/Saira.woff2"):
             self.assertTrue((page / nom).exists(), nom)
 
     def test_tache_en_echec_ne_bloque_pas(self):
