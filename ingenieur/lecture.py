@@ -103,6 +103,11 @@ def _rival(a, role):
     return next((r for r in (a.get("rivaux") or {}).get("classe") or [] if r.get("role", "").startswith(role)), None)
 
 
+def _arret_avant_moi(a, r):
+    """Le rival doit s'arrêter avant le pilote (calcul du muret) : souvent la vraie raison d'attendre ou de laisser passer."""
+    return bool(r.get("voiture")) and r["voiture"] in ((a.get("muret") or {}).get("s_arretent_avant_moi") or [])
+
+
 def _devant(a, e):
     r = _rival(a, "devant")
     if not r or (r.get("ecart_s") is None and not r.get("ecart_tours")):
@@ -112,13 +117,14 @@ def _devant(a, e):
     if r.get("ecart_tours"):
         return "devant", 0, f"la voiture devant a {_tours(abs(r['ecart_tours']))} d'avance, pas la peine de la regarder"
     ecart, v, tours = abs(r["ecart_s"]), r.get("je_suis_plus_rapide_de_s_par_tour"), r.get("rattrape_dans_tours")
+    arret = " ; elle s'arrête avant lui" if _arret_avant_moi(a, r) else ""
     if ecart < 0.7:
-        return "devant", 1, "le pilote est dans les roues de la voiture devant"
+        return "devant", 1, f"le pilote est dans les roues de la voiture devant, à portée d'attaque{arret}"
     if v is not None and v >= 0.1 and tours and tours <= 15:
-        return "devant", 0, f"le pilote revient sur la voiture devant, au contact dans {_tours(max(1, round(tours)))} environ"
+        return "devant", 0, f"le pilote revient sur la voiture devant, au contact dans {_tours(max(1, round(tours)))} environ : trop loin pour attaquer maintenant{arret}"
     if v is not None and v <= -0.1:
-        return "devant", 0, "la voiture devant s'éloigne doucement, inutile que le pilote s'épuise"
-    return "devant", 0, "même rythme, écart stable"
+        return "devant", 0, f"la voiture devant s'éloigne doucement, inutile que le pilote s'épuise{arret}"
+    return "devant", 0, f"même rythme, écart stable{arret}"
 
 
 def _derriere(a, e):
@@ -131,8 +137,14 @@ def _derriere(a, e):
         return "derrière", 0, "personne ne le menace derrière"
     ecart, v, tours = abs(r["ecart_s"]), r.get("je_suis_plus_rapide_de_s_par_tour"), r.get("sur_moi_dans_tours")
     if ecart < 0.7:
-        plus = " et elle a plus de rythme que lui" if v is not None and v <= -0.1 else ""
-        return "derrière", 2, f"la voiture derrière colle le pilote{plus}"
+        # Sans le rythme, l'IA en inventait un (« laisse-le passer, il va plus vite » alors qu'il est plus lent).
+        plus = ("" if v is None else ", et elle a plus de rythme que lui" if v <= -0.1 else
+                ", mais elle est plus lente que lui sur les derniers tours" if v >= 0.1 else ", au même rythme que lui")
+        arret = " ; elle s'arrête avant lui" if _arret_avant_moi(a, r) else ""
+        # La décision est prise ici : laissée à l'IA, elle changeait d'une réponse à l'autre.
+        avis = ("" if v is None else " : à garder derrière, sans s'user" if v > -0.1 else
+                " : la laisser passer coûte peu" if arret else "")
+        return "derrière", 2, f"la voiture derrière colle le pilote{plus}{arret}{avis}"
     if ecart <= 1.5:  # à portée d'une erreur ou d'un arrêt anticipé : jamais « tranquille derrière »
         if v is not None and v <= -0.1:
             return "derrière", 1, "une voiture juste derrière le pilote, et elle revient"

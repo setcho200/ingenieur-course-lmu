@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from banc import regles, scenarios
-from ingenieur import apprentissage, besoin, lecture, preparation
+from ingenieur import apprentissage, besoin, lecture, preparation, reponses_rapides
 from ingenieur.cadence import Cadence
 from ingenieur.cerveau import construire_message
 from ingenieur.discipline import Discipline, tenir
@@ -51,6 +51,30 @@ class TestLecture(unittest.TestCase):
         self.assertIn("rentrer à la fin de ce tour", lecture.bloc(scenarios.construire("fin_de_relais")[0]))
         self.assertIn("MAINTENANT : pneus, crevaison avant gauche", lecture.bloc(scenarios.construire("crevaison")[0]))
         self.assertNotIn("LE PLUS IMPORTANT", lecture.bloc(scenarios.construire("course")[0]))
+
+    def test_rival_colle_sans_inventer_son_rythme(self):
+        """« Laisse-le passer, il va plus vite » était faux : la lecture dit maintenant qui est le plus rapide."""
+        def derriere(v, avant_moi=()):
+            r = {"role": "derrière", "voiture": "Porsche 963 #5", "ecart_s": 0.2, "je_suis_plus_rapide_de_s_par_tour": v}
+            return lecture._derriere({"rivaux": {"classe": [r]}, "muret": {"s_arretent_avant_moi": list(avant_moi)}}, {})[2]
+        self.assertIn("plus lente que lui", derriere(0.5))
+        self.assertIn("plus de rythme que lui", derriere(-0.5))
+        self.assertIn("même rythme", derriere(0.0))
+        self.assertNotIn("rythme", derriere(None))
+        self.assertIn("s'arrête avant lui", derriere(0.5, ["Porsche 963 #5"]))
+        self.assertNotIn("s'arrête", derriere(0.5))
+        self.assertIn("à garder derrière", derriere(0.5, ["Porsche 963 #5"]))
+        self.assertIn("laisser passer", derriere(-0.5, ["Porsche 963 #5"]))
+
+    def test_vieille_moyenne_contredite(self):
+        """Plus rapide sur 3 tours : « sur moi dans 1 tour », tiré des 5 tours, ne doit plus être envoyé."""
+        from banc.ia import tableau
+        s, _ = scenarios.construire("bagarre")
+        self.assertNotIn(", sur moi dans", tableau(s, "Il va me doubler dans combien de tours ?", "strategie"))
+        self.assertIn("ça colle", reponses_rapides.repondre("Écart avec celui derrière ?", s))
+
+    def test_ou_suis_je_plus_rapide(self):
+        self.assertEqual(besoin.nature("Je suis plus rapide où que lui ?"), "ou")
 
     def test_rien_ne_casse_sans_donnees(self):
         class Vide:
