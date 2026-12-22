@@ -175,6 +175,9 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
 - « Mes pneus tiennent un double relais ? » · « Il va pleuvoir ? On passe en pluie quand ? »
 - « La voiture derrière revient ? » · « Quand est-ce que la voiture devant s'arrête ? »
 - « J'ai des dégâts ? » · « Combien de temps il reste ? »
+- « Je rentre » · « Je reste en piste » · « Je rentre ou je reste ? » · « Je perds combien au tour ? » : après un choc,
+  réponse immédiate, sans IA. Si tu appuies sur la demande d'arrêt du jeu, il te dit aussitôt ce que l'arrêt comprend,
+  le temps perdu et la place où tu ressors.
 - « Et si je rentre maintenant ? » · « Et s'il y a une Full Course Yellow ? » · « Ça sous-vire en entrée, je règle quoi ? »
 
 ---

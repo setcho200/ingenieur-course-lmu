@@ -77,7 +77,8 @@ class Urgence:
         self._annonce = None           # (choix, perte) de la dernière décision dite
         self._reparation_promise = False
         self._raz_mesure(None)
-        self._reference = None
+        self._reference = None         # ses temps d'avant le choc, gardés pendant toute la mesure
+        self._saine, self._saine_tour = None, None
 
     # ================================================================== appelé à chaque lecture
     def observer(self, etat, ancien, et):
@@ -93,6 +94,7 @@ class Urgence:
         stands = bool(j.get("aux_stands"))
         if aj.get("aux_stands") and not stands:
             self._sortie_des_stands(etat, et)
+        self._garder_reference()
         self._suivre_dommages(etat, ancien, et, stands)
         if not stands:
             self._causes_immediates(etat, et)
@@ -163,7 +165,7 @@ class Urgence:
             if self._choc is None:
                 self._choc = {"et": et, "force": force, "avant": avant}
                 if self._reference is None:
-                    self._reference = self._temps_de_reference()
+                    self._reference = self._saine
             else:
                 self._choc["force"] = max(force, self._choc["force"])
             self._raz_mesure(et + MESURE_APRES_S)
@@ -232,8 +234,18 @@ class Urgence:
         self._trafic_vu = 0.0
         self._controle = 0.0
 
+    def _garder_reference(self):
+        """Voiture saine : on retient son rythme à chaque tour propre. Le chercher au moment du choc ne suffit pas,
+        après un arrêt ou un full course yellow il n'y a plus de tour propre récent. Voiture abîmée : on n'y touche plus."""
+        if self._choc or self._mesure_des is not None or self.degats_notables() or (self._perte or 0) >= PERTE_MINI_S:
+            return
+        num = next((t["num"] for t in reversed(self.suivi.tours_joueur[-3:]) if t.get("propre")), None)
+        if num is not None and num != self._saine_tour:
+            self._saine_tour = num
+            self._saine = self._temps_de_reference() or self._saine
+
     def _temps_de_reference(self):
-        """Temps habituel (médiane des derniers tours propres) sur chaque tranche de 50 m, juste avant le choc."""
+        """Temps habituel (médiane des derniers tours propres) sur chaque tranche de 50 m."""
         s = self.suivi
         moi = s.voitures.get(s.dernier["joueur"]["_id"])
         propres = {t["num"] - 1 for t in s.tours_joueur if t.get("propre")}
