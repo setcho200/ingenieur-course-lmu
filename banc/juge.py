@@ -15,16 +15,24 @@ from pathlib import Path
 
 # Le barème : 10 critères notés de 0 à 10 (total sur 100) : 5 pour le fond, 5 pour la forme.
 CRITERES = {
-    "justesse": ("fond", "Chiffres et faits conformes à la situation, rien d'inventé, signes et sens corrects (qui gagne, qui perd)."),
-    "pertinence": ("fond", "Répond EXACTEMENT à la question et à sa portée (sur 5 tours, secteur par secteur, la voiture devant de sa classe...)."),
-    "exploitation": ("fond", "Va chercher la meilleure information disponible et la croise intelligemment (ex. rattrapage + conso du rival), sans en oublier une qui change la réponse."),
-    "decision": ("fond", "Tranche et donne une action concrète quand il le faut, comme un vrai ingénieur, plutôt qu'un exposé."),
-    "vigilance": ("fond", "Signale un vrai danger que le pilote ignore peut-être (autonomie, crevaison, pluie au seuil, pénalité), et seulement dans ce cas."),
-    "concision": ("forme", "20 mots maximum, une ou deux phrases (35 pour une décision, plus seulement si le pilote dit « détaille »)."),
-    "naturel": ("forme", "Sonne comme un humain à la radio, pas comme une IA ni un robot : pas de formule, pas d'excuse, pas de reformulation."),
-    "tournures": ("forme", "Français oral, fluide, varié ; chiffres faciles à dire (« 3 minutes 31 et 2 », « 6 dixièmes ») ; pas d'abréviation ni de symbole."),
-    "non_genant": ("forme", "Utilisable en pleine attaque : l'info clé arrive en premier, rien à décoder, pas de question en retour, ton calme et sûr."),
-    "retenue": ("forme", "N'en dit pas trop : aucune information non demandée ni inutile, pas de répétition de ce qui a déjà été annoncé."),
+    "justesse": ("fond", "Rien de faux ni d'inventé, sens correct (qui gagne, qui perd). Un chiffre ARRONDI ou une "
+                         "situation dite en mots (« ils tiennent bien ») est juste si le sens est vrai : n'enlève rien."),
+    "besoin": ("fond", "Répond à ce que le pilote cherchait DERRIÈRE sa question : être rassuré, décider, comprendre, savoir "
+                       "où agir, être écouté. Un relevé exact qui ne l'aide pas est raté (3 au plus)."),
+    "essentiel": ("fond", "A choisi LA chose qui compte et laissé le reste. Ne reproche jamais une information non donnée si "
+                          "elle ne changeait rien pour lui."),
+    "decision": ("fond", "Tranche quand il faut trancher, avec un geste ou une décision claire. Si tout va bien, « tout va "
+                         "bien » est une réponse complète."),
+    "vigilance": ("fond", "Signale un vrai danger que le pilote ignore peut-être (autonomie, crevaison, pluie au seuil, "
+                          "pénalité), et seulement dans ce cas."),
+    "concision": ("forme", "20 mots au plus, une ou deux phrases (35 pour un point ou une décision de stratégie, plus "
+                           "seulement si le pilote dit « détaille »). Plus court n'est jamais un défaut."),
+    "naturel": ("forme", "On croirait un humain qui connaît son pilote. Ni une IA, ni un écran lu à voix haute, ni une fiche "
+                         "« chiffre puis consigne »."),
+    "tournures": ("forme", "Français parlé, fluide, varié ; chiffres faciles à dire ; pas d'abréviation ni de symbole."),
+    "non_genant": ("forme", "Compris du premier coup à 300 km/h : l'essentiel en premier, rien à décoder, ton calme et sûr."),
+    "dosage": ("forme", "La bonne dose de chiffres : UN s'il l'a demandé, aucun ou un seul sinon. Chaque mesure récitée sans "
+                        "qu'il l'ait demandée, chaque centième, chaque décimale inutile fait baisser la note."),
 }
 
 GRILLE = "\n".join(f"- {nom} ({cat}) : {txt}" for nom, (cat, txt) in CRITERES.items())
@@ -37,10 +45,13 @@ par une synthèse vocale pendant que le pilote roule à 300 km/h.
 RÈGLES DU MURET (ce que l'IA a reçu comme consignes)
 - Stratège : carburant, énergie, arrêts, pneus côté usure, météo, rivaux. Jamais de conseil de pilotage.
 - Ingénieur : pilotage virage par virage, freins, pneus côté températures, réglages, dégâts, drapeaux. Pas de stratégie d'arrêt.
-- La réponse d'abord, 20 mots maximum, un chiffre clé puis l'action, situer par virage ou secteur, jamais en kilomètres.
-- Question précise (un chiffre, un oui/non, un lieu) : réponse directe et précise, rien d'autre. Donnée absente :
+- Le sens avant la mesure : l'ingénieur regarde les chiffres pour le pilote et lui dit ce que ça change. Le pilote s'est
+  plaint de réponses « pas réalistes », « trop précises », qui récitent au lieu de répondre à un besoin humain.
+- Question précise (un chiffre, un lieu, un oui/non) : ce chiffre, arrondi comme à l'oral. Donnée absente :
   « Je n'ai pas ça. » et rien d'autre (pas de réponse partielle ni d'à-peu-près : c'est le choix du pilote).
-- Demande générale ou encouragement (« comment ça va ? », « point course ») : courte synthèse, le plus important d'abord.
+- « Ça va ... ? » : un verdict en mots simples. « Fais-moi le point » : où il en est et ce qui vient, pas un inventaire.
+- S'il se livre (colère, doute, merci, joie) : une phrase humaine, sans donnée.
+- Situer par virage ou secteur, jamais en kilomètres.
 - Ne jamais parler de données, télémétrie ou tableau de bord.
 - Les analyses du tableau sont justes : l'IA doit les reprendre, pas les recalculer.
 

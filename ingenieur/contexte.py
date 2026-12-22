@@ -7,6 +7,7 @@ de mots pour l'IA, donc des réponses plus rapides, et des calculs justes (faits
 pas par l'IA).
 """
 
+from telemetrie import plan_course
 from telemetrie.lecteur_lmu import format_duree
 
 NOMS_ROUES = {"AVG": "AVG", "AVD": "AVD", "ARG": "ARG", "ARD": "ARD"}
@@ -99,6 +100,9 @@ def sections(suivi):
              f"{' (SIMULATION DE TEST)' if e.get('simulation') else ''}, {s['circuit']} "
              f"({s['longueur_circuit_m'] / 1000:.1f} km). Drapeau {drapeau}. Écoulé {duree_courte(s['temps_ecoule_s'])}"
              f"{restant}{tours_max}. Heure locale piste {s.get('heure_du_jour') or '-'}.")
+    if (e.get("fige_depuis_s") or 0) >= 5:
+        L.append(f"ATTENTION : le jeu n'envoie plus rien depuis {duree_courte(e['fige_depuis_s'])} (pause ou jeu fermé). Tous "
+                 "les chiffres ci-dessous datent de ce moment-là : ne les présente pas comme actuels.")
     enjeux = "ENJEUX : " + se.get("enjeux", "")
     if se.get("tours_encore_possibles") is not None:
         enjeux += f" Temps restant = environ {se['tours_encore_possibles']} tour(s) encore possible(s)."
@@ -108,7 +112,7 @@ def sections(suivi):
     mt = a.get("meteo") or {}
     R.rubrique = "meteo"
     meteo = (f"PISTE ET MÉTÉO : air {m.get('temp_air_c')} °C, piste {m.get('temp_piste_c')} °C, {m.get('nuages')}, "
-             f"pluie {m.get('pluie_pct')} %, humidité de la piste moyenne {m.get('humidite_piste_moy_pct')} % "
+             f"force de la pluie qui tombe {m.get('pluie_pct')} % (pas une probabilité), humidité de la piste moyenne {m.get('humidite_piste_moy_pct')} % "
              f"(mini {m.get('humidite_piste_min_pct')}, maxi {m.get('humidite_piste_max_pct')}), grip {m.get('grip_piste')}, "
              f"pneus montés : {mt.get('compose_monte') or '?'}")
     tend = [f"{nom} {signe(mt[cle], 0, u)}" for cle, nom, u in (
@@ -120,9 +124,10 @@ def sections(suivi):
               + (f" : {mt['avis_pneus'].upper()}" if mt.get("avis_pneus") else ""))
     if mt.get("previsions"):
         meteo += ". Prévisions : " + " ; ".join(
-            f"{dans(p['dans_s']) if p.get('dans_s') is not None else p['moment']} ({p['moment']} de la session) "
+            f"{'EN CE MOMENT' if p.get('en_cours') else dans(p['dans_s']) if p.get('dans_s') is not None else p['moment']} "
+            f"({p['moment']} de la session) "
             f"{p['ciel']} {p['temp_c']} °C risque de pluie {p['risque_pluie_pct']} %"
-            for p in mt["previsions"] if p.get("dans_s") is None or p["dans_s"] > -900)
+            for p in mt["previsions"] if not p.get("fini"))
     else:
         manque.append("prévisions météo (API du jeu muette)")
     L.append(meteo + ".")
@@ -138,7 +143,7 @@ def sections(suivi):
         statut.append(f"{j['penalites']} pénalité(s) à purger")
     if v.get("limites_piste_points"):
         par = s.get("limites_piste_points_par_penalite")
-        statut.append(f"limites de piste {v['limites_piste_points']} point(s)" + (f" sur {par}" if par else ""))
+        statut.append(f"limites de piste {v['limites_piste_points']:g} point(s)" + (f" sur {par:g}" if par else ""))
     R.rubrique = "pilote"
     L.append(f"PILOTE : P{j['position']} au général, P{j['position_classe']} sur {a['rivaux'].get('voitures_classe', '?')} "
              f"en {j['classe']} ({j['voiture']}). Tour {j['tours_completes'] + 1}, secteur {j.get('secteur_actuel')}"
@@ -305,6 +310,10 @@ def sections(suivi):
             txt += f", autonomie {cb['tours_restants_ve']} tours"
         R.rubrique = "carburant"
         L.append(txt + ".")
+    elif cb.get("energie_inconnue"):
+        R.rubrique = "carburant"
+        L.append("ÉNERGIE VIRTUELLE : NON TRANSMISE PAR LE JEU. Dans cette classe c'est elle qui décide de l'arrêt : "
+                 "l'autonomie en essence ne suffit pas pour dire « tu as le temps ».")
     strat = []
     if cb.get("tours_restants") is not None:
         strat.append(f"autonomie réelle {cb['tours_restants']} tours (limitée par {cb['limitant']}) : "
@@ -312,7 +321,7 @@ def sections(suivi):
                      f"dernier tour possible = tour {st.get('dernier_tour_possible')}")
     if st.get("tours_avant_arrivee") is not None:
         strat.append(f"arrivée estimée dans {st['tours_avant_arrivee']} tours (tour {st['tour_arrivee']}, "
-                     f"{'selon le temps restant et mon rythme' if st.get('base_fin') == 'temps' else 'nombre de tours'})")
+                     f"{'selon le temps restant, le leader et les arrêts à venir' if st.get('base_fin') == 'temps' else 'nombre de tours'})")
     if st.get("tours_par_relais_plein"):
         strat.append(f"relais complet = {st['tours_par_relais_plein']} tours")
     if st.get("arrets_necessaires") is not None:
@@ -326,9 +335,10 @@ def sections(suivi):
                              f"de course ({st['un_arret_de_moins_avis']})")
             if st.get("fenetre_dernier_arret_a_partir_du_tour"):
                 strat.append(f"dernier arrêt possible à partir du tour {st['fenetre_dernier_arret_a_partir_du_tour']}")
-            if st.get("essence_a_mettre_pour_finir_l"):
-                strat.append(f"pour finir : mettre environ {st['essence_a_mettre_pour_finir_l']} L"
-                             + (f" et {st['energie_a_mettre_pour_finir_pct']} % d'énergie" if st.get("energie_a_mettre_pour_finir_pct") else ""))
+            if st.get("essence_a_mettre_pour_finir_l") and not (a.get("strategie_avancee") or {}).get("plan"):
+                strat.append(f"pour finir il manque environ {st['essence_a_mettre_pour_finir_l']} L"
+                             + (f" et {st['energie_a_mettre_pour_finir_pct']} % d'énergie" if st.get("energie_a_mettre_pour_finir_pct") else "")
+                             + ", à ajouter à ce qui restera à l'arrêt (le menu des stands demande le niveau TOTAL visé)")
     plus = st.get("un_tour_de_plus")
     if plus:
         detail = []
@@ -375,7 +385,7 @@ def sections(suivi):
     # ---------------------------------------------------------------- pneus et freins
     pn = a.get("pneus", {})
     if pn.get("roues"):
-        bloc = [f"PNEUS ({pn.get('compose') or '?'}, {pn['tours_sur_ces_pneus']} tours dessus) : "
+        bloc = [f"PNEUS ({pn.get('compose') or '?'}, {'au moins ' if pn.get('age_connu') is False else ''}{pn['tours_sur_ces_pneus']} tours dessus) : "
                 "usure restante, usure/tour, temp. int/centre/ext, pression, frein"]
         for nom, x in pn["roues"].items():
             ligne = (f"  {nom} : {x['usure_restante']:.0f} %, {x['usure_par_tour'] if x['usure_par_tour'] is not None else '-'} %/tour, "
@@ -404,7 +414,7 @@ def sections(suivi):
             txt += f" ; moyenne des maxi sur 5 tours : avant {fr['moy5_av']:.0f}, arrière {fr['moy5_ar']:.0f} °C"
         usure = [f"{r} {x['frein_restant_pct']} %" for r, x in pn.get("roues", {}).items() if x.get("frein_restant_pct") is not None]
         if usure:
-            txt += " ; épaisseur restante " + ", ".join(usure)
+            txt += " ; épaisseur utile restante avant la casse " + ", ".join(usure)
         R.rubrique = "pneus"
         L.append(txt + ".")
 
@@ -421,7 +431,7 @@ def sections(suivi):
         if dg.get(cle):
             deg.append(f"{nom} {', '.join(dg[cle])}")
     if dg.get("pieces_detachees"):
-        deg.append("pièce détachée")
+        deg.append("AILERON ARRIÈRE ARRACHÉ")
     if dg.get("surchauffe_moteur"):
         deg.append("MOTEUR EN SURCHAUFFE")
     if dg.get("dernier_choc_temps_s") and dg.get("dernier_choc_force", 0) >= 1000:
@@ -434,9 +444,13 @@ def sections(suivi):
     L.append("DÉGÂTS : " + ("; ".join(deg) if deg else "aucun dégât détecté") + source + ".")
     if v:
         R.rubrique = "voiture"
-        L.append(f"VOITURE : eau {v.get('temp_eau_c')} °C, huile {v.get('temp_huile_c')} °C, TC {v.get('tc')}/{v.get('tc_max')}, "
-                 f"ABS {v.get('abs')}/{v.get('abs_max')}, carto moteur {v.get('carto_moteur')}, "
-                 f"frein avant {v.get('repartition_frein_avant_pct')} %, batterie {e.get('carburant', {}).get('batterie_pct')} %.")
+        aides = [f"{nom} {v.get(cle)}/{v[cle + '_max']}" if v.get(cle + "_max") else f"pas de {nom} sur cette voiture"
+                 for nom, cle in (("TC", "tc"), ("ABS", "abs"))]
+        batterie = e.get("carburant", {}).get("batterie_pct")
+        L.append(f"VOITURE : eau {v.get('temp_eau_c')} °C, huile {v.get('temp_huile_c')} °C, {', '.join(aides)}, "
+                 + (f"carto moteur {v.get('carto_moteur')}, " if v.get("carto_moteur_max", 1) else "")
+                 + f"frein avant {v.get('repartition_frein_avant_pct')} %"
+                 + (f", batterie {batterie} %." if batterie is not None else ", pas de batterie hybride."))
 
     # ---------------------------------------------------------------- rivaux
     rv = a.get("rivaux", {})
@@ -446,6 +460,9 @@ def sections(suivi):
             ecart = f"{abs(f['ecart_tours'])} tour(s) {'devant' if f['ecart_tours'] < 0 else 'derrière'}"
         elif f.get("ecart_s") is not None:
             ecart = f"{abs(f['ecart_s']):.1f} s {'devant' if f['ecart_s'] < 0 else 'derrière'}"
+        elif f.get("ecart_meilleur_tour_s") is not None:
+            d = f["ecart_meilleur_tour_s"]
+            ecart = f"meilleur tour {abs(d):.3f} s {'plus rapide' if d < 0 else 'plus lent'} que le mien"
         else:
             ecart = "écart inconnu"
         ligne = (f"  {f['role']} : P{f['position_classe']} {f['classe']} {f['voiture']} ({f['pilote']}), {ecart}, "
@@ -504,7 +521,7 @@ def _rubriques_v07_v10(R, a):
             morceaux.append(f"{abs(f['ecart_s']):.1f} s {'devant' if f['ecart_s'] < 0 else 'derrière'}")
         if f.get("ve_pct") is not None:
             morceaux.append(f"énergie {f['ve_pct']:.0f} %")
-        elif f.get("carburant_pct") is not None:
+        elif f.get("carburant_pct") and f.get("conso_pct"):      # une essence qui ne bouge jamais n'est pas transmise
             morceaux.append(f"essence {f['carburant_pct']:.0f} %")
         if f.get("conso_ve"):
             morceaux.append(f"conso {f['conso_ve']:.2f} %/tour")
@@ -520,7 +537,8 @@ def _rubriques_v07_v10(R, a):
         elif f.get("pousse"):
             morceaux.append(f"consomme plus ({f['conso_vs_classe_pct']:+.1f} %)")
         if f.get("compose"):
-            morceaux.append(f"pneus {f['compose']} de {f.get('tours_sur_pneus', '?')} tours"
+            age = f.get("tours_sur_pneus")
+            morceaux.append(f"pneus {f['compose']} " + (f"de {age} tours" if age is not None else "d'âge inconnu")
                             + (" (doublés)" if f.get("pneus_doubles") else ""))
         if f.get("usure_pneus_min_pct") is not None:
             morceaux.append(f"gomme mini {f['usure_pneus_min_pct']:.0f} %")
@@ -533,7 +551,8 @@ def _rubriques_v07_v10(R, a):
         bloc.append("  " + ", ".join(morceaux))
     if bloc:
         R.rubrique = "muret"
-        entete = "MURET (carburant, énergie et pneus des rivaux, mesurés en direct)"
+        entete = ("MURET (énergie et pneus des rivaux ; l'essence des Hypercar et GT3 n'est jamais connue ; "
+                  "ce qui n'est pas écrit n'est pas connu)")
         if mu.get("mon_autonomie_tours") is not None:
             entete += f", mon autonomie {mu['mon_autonomie_tours']} tours"
         L.append(entete + " :\n" + "\n".join(bloc))
@@ -565,6 +584,11 @@ def _rubriques_v07_v10(R, a):
                  + (". Ma classe : " + " ; ".join(bilan[:5]) if bilan else "") + ".")
     # ---------------------------------------------------------------- stratège avancé (V0.9)
     sa = a.get("strategie_avancee") or {}
+    plan = plan_course.lignes(sa.get("plan"))
+    if plan:
+        R.rubrique = "strategie_av"
+        L.append("PLAN DE COURSE (le meilleur calculé jusqu'à l'arrivée ; en cas de désaccord, il prime sur le reste) :\n"
+                 + "\n".join("  " + x for x in plan))
     lignes = []
     if sa.get("perte_arret_s"):
         lignes.append(f"un arrêt coûte {sa['perte_arret_s']:.0f} s ({sa.get('perte_arret_source')}), "
@@ -583,13 +607,13 @@ def _rubriques_v07_v10(R, a):
         lignes.append(f"{u['voiture']} ({u['position']}, {u['ecart_s']} s, s'arrête dans {u['il_s_arrete_dans_tours']} tours) : "
                       f"{u['verdict']}")
     dp = sa.get("doubler_pneus") or {}
-    if dp:
+    if dp and not plan:
         lignes.append(f"doubler les pneus : {dp['gain_a_l_arret_s']} s gagnés à l'arrêt, {dp['perte_en_piste_s']} s perdus "
                       f"en piste, bilan {dp['bilan_s']:+.1f} s → {dp['conseil']}")
     fc = sa.get("fcy") or {}
     if fc.get("actif"):
         lignes.append(f"FCY : un arrêt maintenant coûte {fc['perte_arret_sous_fcy_s']} s au lieu de "
-                      f"{sa.get('perte_arret_s')} s ({fc.get('conseil', '')})")
+                      f"{sa.get('perte_arret_s')} s" + ("" if plan else f" ({fc.get('conseil', '')})"))
     for p in sa.get("projection_arrivee") or []:
         lignes.append(f"à l'arrivée face à {p['voiture']} : {abs(p['ecart_arrivee_s']):.0f} s "
                       f"{'derrière moi' if p['ecart_arrivee_s'] > 0 else 'devant moi'} (aujourd'hui {abs(p['ecart_actuel_s']):.1f} s, "
@@ -610,11 +634,6 @@ def _rubriques_v07_v10(R, a):
     if de.get("perte_par_tour_s") is not None:
         lignes.append(f"dégât aéro {de['aero_degats_pct']} % : {de['perte_par_tour_s']:+.2f} s/tour, réparation {de.get('reparation_s')} s"
                       + (", RÉPARER rapporte" if de.get("reparer") else ", ne pas réparer" if "reparer" in de else ""))
-    for o in sa.get("options_arret") or []:
-        dv = o.get("devant")
-        lignes.append(f"et si arrêt {o['option']} (tour {o['tour']}) : P{o['position_classe_projetee']} en classe à l'arrivée"
-                      + (f", {abs(dv['ecart_s']):.0f} s derrière {dv['voiture']}" if dv else "")
-                      + (" — PANNE SÈCHE" if o.get("panne_seche") else ""))
     if lignes:
         R.rubrique = "strategie_av"
         L.append("CALCULS DU STRATÈGE (déjà faits, ne pas recalculer) :\n" + "\n".join("  " + x for x in lignes))
@@ -746,6 +765,11 @@ import re  # noqa: E402
 def sujets_question(question):
     """Les sujets dont parle la question (vide = on ne sait pas : on enverra tout)."""
     q = _sans_accents(question or "")
+    precis = re.search(r"\b(?:point|bilan|resume)\b\s+(.+)", q)  # « un point météo », « le bilan des pneus » : ce sujet-là
+    if precis:
+        nommes = {sujet for sujet, mots in SUJETS.items() if any(_contient(precis.group(1), m) for m in mots)}
+        if nommes and not re.search(r"\b(complet|tout|general|global|course)\b", precis.group(1)):
+            return nommes
     if any(_contient(q, m) and not re.search(re.escape(m) + r"e", q) for m in TOUT):  # « point » oui, « pointe » non
         return set()
     return {sujet for sujet, mots in SUJETS.items() if any(_contient(q, m) for m in mots)}
@@ -784,8 +808,12 @@ def briefing(suivi, agent=None, role=None):
     if pn.get("roues"):
         usures = {k: v["usure_restante"] for k, v in pn["roues"].items()}
         pire = min(usures, key=usures.get)
-        morceaux.append(f"pneus {pn['tours_sur_ces_pneus']} tours, {min(usures.values()):.0f} à {max(usures.values()):.0f} % "
+        morceaux.append(f"pneus {'au moins ' if pn.get('age_connu') is False else ''}{pn['tours_sur_ces_pneus']} tours, {min(usures.values()):.0f} à {max(usures.values()):.0f} % "
                         f"(le plus usé : {pire})")
+    if (e.get("fige_depuis_s") or 0) >= 5:
+        morceaux.append(f"DONNÉES FIGÉES depuis {duree_courte(e['fige_depuis_s'])} (pause ou jeu fermé), rien d'actuel ici")
+    if cb.get("energie_inconnue"):
+        morceaux.append("énergie virtuelle NON TRANSMISE, l'arrêt dépend d'elle")
     for f in rv.get("classe", [])[:2]:
         if f.get("ecart_s") is None:
             continue
@@ -820,7 +848,10 @@ def briefing(suivi, agent=None, role=None):
             extra.append("s'arrêtent avant moi : " + ", ".join(mu["s_arretent_avant_moi"][:2]))
         if mu.get("economisent"):
             extra.append("économisent : " + ", ".join(mu["economisent"][:2]))
-        if (sa.get("fcy") or {}).get("actif"):
+        plan = plan_course.lignes(sa.get("plan"))
+        if plan:
+            extra.append("PLAN : " + plan[0])
+        elif (sa.get("fcy") or {}).get("actif"):
             extra.append("FCY : " + sa["fcy"].get("conseil", ""))
         fen = st.get("fenetre_prochain_arret")
         if fen:
@@ -830,15 +861,52 @@ def briefing(suivi, agent=None, role=None):
     return texte
 
 
-def construire_contexte(suivi, question=None, agent=None, role=None):
+# Ce que chaque besoin (ingenieur/besoin.py) fait partir : le sens d'abord, les chiffres seulement s'ils servent.
+SANS_CHIFFRES = ("emotion",)                    # il se livre : la lecture suffit
+SENS_ET_RESUME = ("point",)                     # il veut se resituer : la lecture + le briefing
+SENS_ET_SUJET = ("avis",)                       # il veut un verdict : la lecture + le détail du seul sujet
+
+
+def contexte_besoin(suivi, question, agent, besoin):
+    """Le tableau réduit pour les besoins qui n'appellent pas un relevé complet, ou None (tableau habituel)."""
+    from ingenieur import lecture
+    lu = lecture.bloc(suivi)
+    if not lu or besoin.nature not in SANS_CHIFFRES + SENS_ET_RESUME + SENS_ET_SUJET:
+        return None
+    if besoin.nature in SANS_CHIFFRES:
+        return ligne_session(suivi) + "\n" + lu
+    sujets = sujets_question(question)
+    if besoin.nature in SENS_ET_SUJET and not sujets:
+        return briefing(suivi, agent=agent) + "\n" + lu
+    voulues = {rub for sujet in sujets for rub in RUBRIQUES_SUJET[sujet]}
+    if agent:
+        voulues &= set(RUBRIQUES_AGENT[agent])
+    R = sections(suivi)
+    textes = [briefing(suivi, agent=agent) if besoin.nature in SENS_ET_RESUME and not sujets else ligne_session(suivi), lu]
+    detail = [txt for rub, txt in R.textes if rub in voulues]
+    if detail:
+        textes.append("MESURES (pour vérifier ton avis, pas pour les réciter) :\n" + "\n".join(detail))
+    manque = [txt for rub, txt in R.manques if rub in voulues]
+    if manque:
+        textes.append("NON DISPONIBLE POUR L'INSTANT : " + " ; ".join(manque) + ".")
+    return "\n".join(textes)
+
+
+def construire_contexte(suivi, question=None, agent=None, role=None, besoin=None):
     """Tableau de bord pour l'IA. Sans question (ou question générale) : tout.
     Avec une question précise : le briefing + le détail des seuls sujets concernés.
     agent = "strategie" | "ingenieur" (role= accepté aussi) : seulement les rubriques de son métier.
-    agent=None : comportement d'avant (tout)."""
+    agent=None : comportement d'avant (tout).
+    besoin (ingenieur/besoin.py) : ce que le pilote cherche ; ajoute la lecture de l'ingénieur et, pour un avis,
+    un point ou une émotion, retire les chiffres qui ne serviraient qu'à être récités."""
     e = suivi.instantane()
     if not e.get("joueur"):
         return "PAS DE TÉLÉMÉTRIE : le pilote n'est pas en piste. " + e.get("message", "")
     agent = _agent(agent, role)
+    if besoin is not None:
+        reduit = contexte_besoin(suivi, question, agent, besoin)
+        if reduit:
+            return reduit
     R = sections(suivi)
     permises = set(RUBRIQUES_AGENT[agent]) if agent else None
     sujets = sujets_question(question) if question is not None else set()
@@ -854,7 +922,10 @@ def construire_contexte(suivi, question=None, agent=None, role=None):
         textes.append("(Détail envoyé seulement pour : " + ", ".join(sorted(sujets)) + ". Le reste est dans le briefing.)")
     if manque:
         textes.append("NON DISPONIBLE POUR L'INSTANT : " + " ; ".join(manque) + ".")
-    return "\n".join(textes)
+    if besoin is not None:
+        from ingenieur import lecture
+        textes.insert(1, lecture.bloc(suivi))
+    return "\n".join(t for t in textes if t)
 
 
 def estimer_jetons(texte):

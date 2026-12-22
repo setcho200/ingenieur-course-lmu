@@ -37,7 +37,7 @@ def faux_appeler(systeme, message, modele):
         ids = [l[1:l.index("]")] for l in message.splitlines() if l.startswith("[")]
         return json.dumps([{"id": i, "notes": {c: 6 for c in juge.CRITERES}, "critique": "Trop vague.",
                             "ideale": "Quatre tours.", "ignore": ""} for i in ids])
-    return json.dumps([{"bloc": "STYLE_RADIO", "ancien": "Ton calme, sûr, factuel", "nouveau": "Ton calme et sûr",
+    return json.dumps([{"bloc": "STYLE_RADIO", "ancien": "Ton calme et sûr", "nouveau": "Ton posé",
                         "raison": "plus court"}])
 
 
@@ -88,17 +88,17 @@ class TestJugeOptimiseur(unittest.TestCase):
 
     def test_retouches(self):
         blocs, gardees, refusees = optimiser.appliquer([
-            {"bloc": "STYLE_RADIO", "ancien": "Ton calme, sûr, factuel", "nouveau": "Ton calme"},
+            {"bloc": "STYLE_RADIO", "ancien": "Ton calme et sûr", "nouveau": "Ton posé"},
             {"bloc": "ROLE_STRATEGE", "ancien": "texte qui n'existe pas", "nouveau": "x"}])
         self.assertEqual((len(gardees), len(refusees)), (1, 1))
-        self.assertIn("Ton calme ;", blocs["STYLE_RADIO"])
-        self.assertEqual(agents.STYLE_RADIO.count("Ton calme, sûr, factuel"), 1)  # l'original n'a pas bougé
+        self.assertIn("Ton posé", blocs["STYLE_RADIO"])
+        self.assertEqual(agents.STYLE_RADIO.count("Ton calme et sûr"), 1)  # l'original n'a pas bougé
 
     def test_ecrire_dans_agents(self):
         with tempfile.TemporaryDirectory() as d:
             copie = Path(d) / "agents.py"
             copie.write_text(optimiser.AGENTS_PY.read_text(encoding="utf-8"), encoding="utf-8")
-            blocs, _, _ = optimiser.appliquer([{"bloc": "STYLE_RADIO", "ancien": "Ton calme, sûr, factuel",
+            blocs, _, _ = optimiser.appliquer([{"bloc": "STYLE_RADIO", "ancien": "Ton calme et sûr",
                                                 "nouveau": "Ton calme et posé"}])
             optimiser.ecrire_dans_agents(blocs, copie)
             self.assertIn("Ton calme et posé", copie.read_text(encoding="utf-8"))
