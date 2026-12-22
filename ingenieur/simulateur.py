@@ -216,7 +216,7 @@ class SimulateurCourse:
         self.moi = self.voitures[0]
         self.moi.pilote = "Toi"
         # Ordre de départ réaliste : Hypercars, LMP2, GT3 (toi en 6e position)
-        ordre = sorted(self.voitures, key=lambda v: (["Hypercar", "LMP2", "LMGT3"].index(v.classe), TOUR_REF[v.classe] + PILOTES[v.id - 1][3]))
+        ordre = sorted(self.voitures, key=lambda v: (list(TOUR_REF).index(v.classe), TOUR_REF[v.classe] + PILOTES[v.id - 1][3]))
         ordre.remove(self.moi)
         ordre.insert(5, self.moi)
         for i, v in enumerate(ordre):
@@ -732,7 +732,7 @@ class SimulateurCourse:
                 # Sortie au ralenti à cause du patinage : l'écart (en v²) se résorbe sur 1200 m,
                 # donc la perte continue dans la ligne droite suivante (effet en chaîne).
                 ecart = base[a] ** 2 * (1 - 0.90 ** 2)
-                for d in range(a, a + 1201):
+                for d in range(a, min(n, a + 1201)):
                     poser(d, math.sqrt(max(1.0, base[d] ** 2 - ecart * (1 - (d - a) / 1200))), cle)
             elif cle == "herbe":
                 for d in range(a + 20, a + 251):

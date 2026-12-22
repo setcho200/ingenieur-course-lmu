@@ -34,7 +34,7 @@ class TestCircuits(unittest.TestCase):
         c = CarteCircuit("Circuit inconnu", 3000)
         self.assertEqual(c.virages, [])
         c.recaler([(100, 400, 300, 90), (800, 1200, 1000, 120)])
-        self.assertEqual([v["nom"] for v in c.virages], ["virage 1", "virage 2"])
+        self.assertEqual([v["nom"] for v in c.virages], ["1er freinage", "2e freinage"])
 
     def test_enregistrement(self):
         import tempfile
