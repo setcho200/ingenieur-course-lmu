@@ -32,7 +32,7 @@ import customtkinter as ctk  # noqa: E402
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.9.4"
+VERSION = "0.9.5"
 # Couleurs d'état, adoucies pour un fond sombre.
 COULEURS = {"vert": "#3fb97f", "orange": "#e0a35a", "rouge": "#d9675f", "gris": "#6c7785", "bleu": "#5a9bd8"}
 
@@ -99,7 +99,6 @@ ANNONCES = {
     "Annonces : critiques seulement": "critiques",
     "Annonces : aucune": "aucune",
 }
-SONS_RADIO = {"Radio F1": "f1", "Bip": "bip"}
 AGENTS = {"Ingénieur + stratège (conseillé)": "deux", "Ingénieur seul": "ingenieur_seul"}
 NIVEAUX_VEILLE = {"Arrêt": "arret", "Éco": "eco", "Normale": "normal", "Intense": "intense"}
 PAR_DEFAUT = "Par défaut de Windows"
@@ -874,8 +873,8 @@ class Application(ctk.CTk):
     # ================================================================== 5. voix
     def creer_voix(self, parent):
         c = self.carte_voix = self.carte("voix", parent, "5. Sortie audio et voix",
-                                         "Choisis ton casque puis clique sur « Tester ». Le choix de la voix, l'effet "
-                                         "radio et le volume sont dans « Mes réglages ».")
+                                         "Choisis ton casque puis clique sur « Tester ». Le choix de la voix et le volume "
+                                         "sont dans « Mes réglages ».")
         self.choix_sortie = c.menu([PAR_DEFAUT], lambda x: self.modifier("voix", "sortie", "" if x == PAR_DEFAUT else x),
                                    largeur=300)
         self.bouton_test_voix = c.bouton("Tester", self.tester_voix, width=80)
@@ -984,20 +983,6 @@ class Application(ctk.CTk):
                                               command=lambda x: self.modifier("voix", "volume", x.split()[0]))
         self.choix_volume.set(f"{v['volume']} %" if f"{v['volume']} %" in VOLUMES else "100 %")
         self.choix_volume.pack(side="left")
-        z = self.reglage(s, "Effet radio", "0 % : voix propre. 100 % : vraie radio de stand. Le stratège a "
-                                           "toujours une radio un peu plus propre.")
-        self.curseur_effet = ctk.CTkSlider(z, from_=0, to=100, number_of_steps=20, width=240,
-                                           command=self.changer_effet)
-        self.curseur_effet.set(float(v["effet_radio"]))
-        self.curseur_effet.pack(side="left", padx=(0, 8))
-        self.texte_effet = ctk.CTkLabel(z, text="", width=150, anchor="w")
-        self.texte_effet.pack(side="left")
-        self.changer_effet(float(v["effet_radio"]), enregistrer=False)
-        z = self.reglage(s, "Bruit d'ouverture du micro")
-        self.choix_son_radio = ctk.CTkSegmentedButton(z, values=list(SONS_RADIO),
-                                                      command=lambda x: self.modifier("voix", "son_radio", SONS_RADIO[x]))
-        self.choix_son_radio.set(inverse(SONS_RADIO, v["son_radio"], "Radio F1"))
-        self.choix_son_radio.pack(side="left")
 
         # ---------------------------------------------------------- équipe : ingénieur + stratège
         s = self.section(page, "Ton équipe à la radio", "Deux agents IA, chacun avec sa voix : l'INGÉNIEUR (pilotage, "
@@ -1037,26 +1022,6 @@ class Application(ctk.CTk):
     def changer_taille(self, libelle):
         ctk.set_widget_scaling(TAILLES[libelle])
         self.modifier("interface", "taille", TAILLES[libelle])
-
-    def changer_effet(self, valeur, enregistrer=True):
-        """Curseur d'effet radio (réglages ou panneau radio) : les deux restent synchronisés,
-        et la radio en marche l'applique dès la phrase suivante."""
-        valeur = int(round(float(valeur)))
-        nom = "voix propre" if valeur == 0 else "léger" if valeur <= 30 else "radio" if valeur <= 70 else "radio franche"
-        for curseur, texte in ((getattr(self, "curseur_effet", None), getattr(self, "texte_effet", None)),
-                               (getattr(self, "curseur_effet_radio", None), getattr(self, "texte_effet_radio", None))):
-            if curseur is not None and int(round(curseur.get())) != valeur:
-                curseur.set(valeur)
-            if texte is not None:
-                texte.configure(text=f"{valeur} %  ({nom})")
-        voix = getattr(self.radio, "voix", None) if self.radio else None
-        if voix is not None:
-            voix.effet_radio = float(valeur)
-        if enregistrer:
-            # On enregistre quand le curseur s'arrête (pas à chaque pixel).
-            if getattr(self, "_effet_en_attente", None):
-                self.after_cancel(self._effet_en_attente)
-            self._effet_en_attente = self.after(400, lambda: self.modifier("voix", "effet_radio", valeur))
 
     def lister_sorties(self):
         def fin(noms):
@@ -1109,7 +1074,11 @@ class Application(ctk.CTk):
 
     def preparer_kyutai(self):
         """Premier lancement : télécharge Kyutai tout seul, en arrière-plan (≈ 500 Mo, une seule fois)."""
-        from ingenieur.voix import kyutai_par_defaut, telecharger_kyutai
+        from ingenieur.voix import kyutai_incompatible, kyutai_par_defaut, preparer_kyutai_isole
+        if kyutai_incompatible():
+            self.carte_voix.afficher("orange", "La voix Kyutai ne marche pas sur ce PC : l'ingénieur parle avec la "
+                                               "voix en ligne (Rémy), puis Windows sans Internet.")
+            return
         if getattr(self, "_kyutai_rate", False):
             self.carte_voix.afficher("orange", "La voix Kyutai n'a pas pu se télécharger : en attendant, voix en "
                                                "ligne (Rémy). Vérifie Internet puis relance l'appli.")
@@ -1123,7 +1092,7 @@ class Application(ctk.CTk):
                 self._kyutai_rate = True
             self.verifier_voix()
 
-        self.tache("telecharger_kyutai", lambda: telecharger_kyutai(voix), fin)
+        self.tache("telecharger_kyutai", lambda: preparer_kyutai_isole(voix), fin)
 
     def tester_voix(self, agent="ingenieur"):
         if self.radio:
@@ -1131,7 +1100,6 @@ class Application(ctk.CTk):
         self.bouton_test_voix.configure(state="disabled")
         self.carte_voix.afficher("gris", "Test en cours...")
         v = dict(self.cfg["voix"])
-        v["effet_radio"] = str(int(self.curseur_effet.get())) if hasattr(self, "curseur_effet") else v["effet_radio"]
         phrase = ("Radio check. Les pneus sont en température, on rentre dans deux tours. Tu m'entends bien ?"
                   if agent == "ingenieur" else
                   "Ici la stratégie. On vise un arrêt au tour 14, carburant et pneus. Je surveille la pluie.")
@@ -1392,17 +1360,6 @@ class Application(ctk.CTk):
         self.barre_radio = ctk.CTkProgressBar(parent, height=10)
         self.barre_radio.set(0)
         self.barre_radio.grid(row=3, column=0, sticky="we", padx=16, pady=6)
-        effet = ctk.CTkFrame(parent, fg_color=PANNEAU_2, corner_radius=10)
-        effet.grid(row=4, column=0, sticky="we", padx=16, pady=(4, 4))
-        ctk.CTkLabel(effet, text="Effet radio", font=ctk.CTkFont(size=13, weight="bold")).pack(
-            side="left", padx=(12, 8), pady=8)
-        self.curseur_effet_radio = ctk.CTkSlider(effet, from_=0, to=100, number_of_steps=20, width=150,
-                                                 command=self.changer_effet)
-        self.curseur_effet_radio.set(float(self.cfg["voix"]["effet_radio"]))
-        self.curseur_effet_radio.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        self.texte_effet_radio = ctk.CTkLabel(effet, text="", width=130, anchor="w", text_color=TEXTE_2)
-        self.texte_effet_radio.pack(side="left", padx=(0, 10))
-        self.changer_effet(float(self.cfg["voix"]["effet_radio"]), enregistrer=False)
         self.compteur = ctk.CTkLabel(parent, text="", anchor="w", text_color=TEXTE_2)
         self.compteur.grid(row=5, column=0, sticky="we", padx=16)
         self.maj_compteur()
@@ -1581,8 +1538,8 @@ def verifier_installation(chemin_rapport):
 
     def voix_kyutai():
         import time as t
-        from ingenieur.voix import catalogue, fichier_voix_livree, synthese_kyutai, telecharger_kyutai, voix_livrees
-        telecharger_kyutai(("marius", "estelle"))
+        from ingenieur.voix import catalogue, fichier_voix_livree, preparer_kyutai_isole, synthese_kyutai, voix_livrees
+        preparer_kyutai_isole(("marius", "estelle"))  # comme au premier lancement : dans un processus à part
         resultats = []
         for nom in ("marius", "estelle"):
             debut = t.monotonic()
@@ -1608,7 +1565,6 @@ def verifier_installation(chemin_rapport):
         import numpy as np
         import pygame
 
-        from ingenieur import radio_fx
         from ingenieur.voix import synthese_edge
         os.environ["SDL_AUDIODRIVER"] = "dummy"  # pas de carte son sur le serveur de test
         pygame.mixer.init(44100, -16, 2)
@@ -1617,12 +1573,9 @@ def verifier_installation(chemin_rapport):
             mp3 = asyncio.run(synthese_edge("Radio check", nom, "+10%"))
             x = pygame.sndarray.array(pygame.mixer.Sound(file=mp3)).astype(np.float32).mean(axis=1) / 32768
             resume.append(f"{nom.split('-')[2][:6]} {len(x) / 44100:.1f} s")
-        y = radio_fx.appliquer_effet(x, 44100, 60)
-        assert np.isfinite(y).all() and len(y) == len(x)
-        resume.append(f"effet radio OK, bruits {len(radio_fx.son_ouverture(44100))}/{len(radio_fx.son_fermeture(44100))}")
         return ", ".join(resume)
 
-    etape("effet radio", chaine_son)
+    etape("chaîne du son (voix en ligne décodée)", chaine_son)
     etape("voie abonnement", lambda: __import__("ingenieur.claude_code", fromlist=["x"]).etat_connexion()[1])
     etape("abonnement ChatGPT (Codex)", lambda: __import__("ingenieur.codex_cli", fromlist=["x"]).etat_connexion()[1])
 
@@ -1641,6 +1594,10 @@ def verifier_installation(chemin_rapport):
 
 
 def main():
+    if "--essai-kyutai" in sys.argv:  # premier lancement : Kyutai essayée dans un processus à part
+        from ingenieur.voix import essai_kyutai
+        i = sys.argv.index("--essai-kyutai")
+        sys.exit(essai_kyutai(sys.argv[i + 1] if len(sys.argv) > i + 1 else ""))
     if "--verifier" in sys.argv:
         chemin = sys.argv[sys.argv.index("--verifier") + 1]
         sys.exit(0 if verifier_installation(chemin) else 1)

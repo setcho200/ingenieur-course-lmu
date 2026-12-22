@@ -39,8 +39,8 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 - Comprend le **franglais du sim racing** : « lift and coast », « box box », « push », « undercut »,
   « stint », « safety car »...
 - **Voix gratuites et réalistes**, une par agent, choisies dans un seul menu : voix Kyutai sur ton PC (les plus
-  réalistes, sans Internet), voix naturelles en ligne (Rémy, Vivienne), ou voix Windows. **Effet radio réglable**
-  de 0 à 100 % et bruits d'ouverture et de fermeture du micro façon F1.
+  réalistes, sans Internet), voix naturelles en ligne (Rémy, Vivienne), ou voix Windows. Si une voix plante ou
+  déraille, une voix de secours prend le relais tout de suite : l'ingénieur ne reste jamais muet.
 
 **📊 Il connaît ta course**
 - Télémétrie lue **10 fois par seconde** : temps et secteurs (les tiens et ceux des rivaux),
@@ -142,7 +142,6 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
   arrive dans le casque, phrase par phrase. Si ton bouton est difficile à garder enfoncé, choisis
   « Appuyer pour parler, rappuyer pour envoyer » dans Mes réglages.
 - Appuyer pendant qu'il parle **lui coupe la parole**.
-- Le curseur **Effet radio** du panneau de droite se règle même pendant qu'il parle.
 - **Deux voix à la radio** : le **stratège** (carburant, arrêts, météo, rivaux) et l'**ingénieur**
   (pilotage, pneus, freins, voiture, réglages). Chaque question va automatiquement au bon ; pour
   choisir, commence par « Stratège, … » ou « Ingé, … », ou lie un 2e bouton au stratège.
@@ -243,7 +242,7 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
 ### Comment ça marche
 
 ```
-Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétrie LMU ─► Voix + effet radio ─► Casque
+Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétrie LMU ─► Voix ─► Casque
  (pygame-ce) (sounddevice) (faster-whisper, sur le PC) (Claude, ChatGPT, Gemini...)  (Kyutai, en ligne, Windows)
 ```
 
