@@ -1,5 +1,6 @@
 """La boucle de la radio de bout en bout, sans micro, sans carte son et sans IA : ce que le pilote dit, ce qu'il entend."""
 
+import json
 import sys
 import tempfile
 import threading
@@ -12,7 +13,7 @@ from unittest import mock
 sys.modules.setdefault("sounddevice", types.ModuleType("sounddevice"))
 
 from banc import scenarios  # noqa: E402
-from ingenieur import agents, config  # noqa: E402
+from ingenieur import agents, config, recolte  # noqa: E402
 
 
 class Parole:
@@ -116,6 +117,8 @@ class TestBoucle(unittest.TestCase):
                 time.sleep(0.05)
             erreurs = [t for g, t in journal if g == "erreur"]
             self.assertEqual(erreurs, [])
+            recolte.recolter(Path(d), cfg)
+            self.reactions = [json.loads(f.read_text(encoding="utf-8")) for f in (Path(d) / "recolte" / "reactions").glob("*.json")]
             journaux = "".join(f.read_text(encoding="utf-8") for f in (Path(d) / "radio").glob("*.jsonl"))
         return dits, radio, journaux
 
@@ -126,6 +129,11 @@ class TestBoucle(unittest.TestCase):
         self.assertIn("CE QUE TON PILOTE T'A DEMANDÉ", Cerveau.recus[0][1])
         self.assertEqual(radio.memoire.volume, "moins")
         self.assertIn("Où je perds du temps", ecrit)
+        r, = self.reactions    # la même radio, telle que la récolte la range
+        pilote = [f for f in r["faits"] if f["genre"] == "pilote"]
+        self.assertEqual(pilote[0]["consigne"]["volume"], "moins")
+        self.assertGreaterEqual(pilote[0]["situation"]["tour"], 1)
+        self.assertTrue(r["appli"]["ia"])
 
     def test_consigne_reperee_par_l_ia(self):
         dits, radio, _ = self.jouer(["Les vibreurs c'est voulu, t'inquiète."])

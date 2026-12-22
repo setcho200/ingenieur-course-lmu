@@ -246,6 +246,9 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
 - Ta voix est transcrite **sur ton PC** : aucun enregistrement n'est envoyé sur Internet.
 - Seuls le texte de ta question et un résumé de la télémétrie partent vers l'IA que tu as choisie.
 - L'historique de tes tours est enregistré dans `%APPDATA%\IngenieurCourseIA\historique` pour les analyses.
+- Pour améliorer l'IA un jour, l'appli range aussi tes sessions et tes réactions à l'ingénieur dans le dossier `recolte`
+  des réglages : sans ton nom ni ta voix, les phrases de la radio à part. **Rien n'est envoyé.** Dans Réglages, tu peux
+  les voir, les effacer ou arrêter. Les effacer ne touche ni à la page Revoir ni aux dernières radios (dossier `radio`).
 
 ---
 
@@ -273,6 +276,7 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 | `fenetre/` | la page affichée : écrans, tableaux, graphiques, police Saira (licence OFL) |
 | `ingenieur/tableau.py`, `ingenieur/assistant.py` | les chiffres des tableaux, et l'assistant de chaque page |
 | `ingenieur/` | cerveau, savoir LMU, écoute, voix, effet radio, micro, manettes, radio, analyse continue |
+| `ingenieur/recolte.py` | les données rangées sur le PC pour améliorer l'IA plus tard (aucun envoi) |
 | `telemetrie/` | lecture de la mémoire partagée `LMU_Data`, suivi de course, circuits, rangement par thèmes |
 | `texte.py` / `lancer_texte.bat` | discuter au clavier, sans micro ni voix |
 | `telemetrie_lmu.py` / `lmu_*.bat` | afficher la télémétrie, imiter le jeu, serveur local |
