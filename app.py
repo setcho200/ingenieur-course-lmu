@@ -32,7 +32,7 @@ import customtkinter as ctk  # noqa: E402
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.9.4"
+VERSION = "0.9.5"
 # Couleurs d'état, adoucies pour un fond sombre.
 COULEURS = {"vert": "#3fb97f", "orange": "#e0a35a", "rouge": "#d9675f", "gris": "#6c7785", "bleu": "#5a9bd8"}
 
@@ -1109,7 +1109,11 @@ class Application(ctk.CTk):
 
     def preparer_kyutai(self):
         """Premier lancement : télécharge Kyutai tout seul, en arrière-plan (≈ 500 Mo, une seule fois)."""
-        from ingenieur.voix import kyutai_par_defaut, telecharger_kyutai
+        from ingenieur.voix import kyutai_incompatible, kyutai_par_defaut, preparer_kyutai_isole
+        if kyutai_incompatible():
+            self.carte_voix.afficher("orange", "La voix Kyutai ne marche pas sur ce PC : l'ingénieur parle avec la "
+                                               "voix en ligne (Rémy), puis Windows sans Internet.")
+            return
         if getattr(self, "_kyutai_rate", False):
             self.carte_voix.afficher("orange", "La voix Kyutai n'a pas pu se télécharger : en attendant, voix en "
                                                "ligne (Rémy). Vérifie Internet puis relance l'appli.")
@@ -1123,7 +1127,7 @@ class Application(ctk.CTk):
                 self._kyutai_rate = True
             self.verifier_voix()
 
-        self.tache("telecharger_kyutai", lambda: telecharger_kyutai(voix), fin)
+        self.tache("telecharger_kyutai", lambda: preparer_kyutai_isole(voix), fin)
 
     def tester_voix(self, agent="ingenieur"):
         if self.radio:
@@ -1580,8 +1584,8 @@ def verifier_installation(chemin_rapport):
 
     def voix_kyutai():
         import time as t
-        from ingenieur.voix import catalogue, fichier_voix_livree, synthese_kyutai, telecharger_kyutai, voix_livrees
-        telecharger_kyutai(("marius", "estelle"))
+        from ingenieur.voix import catalogue, fichier_voix_livree, preparer_kyutai_isole, synthese_kyutai, voix_livrees
+        preparer_kyutai_isole(("marius", "estelle"))  # comme au premier lancement : dans un processus à part
         resultats = []
         for nom in ("marius", "estelle"):
             debut = t.monotonic()
@@ -1640,6 +1644,10 @@ def verifier_installation(chemin_rapport):
 
 
 def main():
+    if "--essai-kyutai" in sys.argv:  # premier lancement : Kyutai essayée dans un processus à part
+        from ingenieur.voix import essai_kyutai
+        i = sys.argv.index("--essai-kyutai")
+        sys.exit(essai_kyutai(sys.argv[i + 1] if len(sys.argv) > i + 1 else ""))
     if "--verifier" in sys.argv:
         chemin = sys.argv[sys.argv.index("--verifier") + 1]
         sys.exit(0 if verifier_installation(chemin) else 1)

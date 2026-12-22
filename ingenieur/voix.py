@@ -44,6 +44,10 @@ VOIX_EN_LIGNE = {
 }
 DELAI_EDGE_S = 6
 PAUSE_EDGE_S = 120  # après deux échecs de suite, on laisse la voix en ligne de côté pendant 2 min
+ATTENTE_KYUTAI_S = 4  # en radio, Kyutai occupée (chargement, autre agent) plus longtemps : voix de secours
+PAUSE_KYUTAI_S = 300  # Kyutai en panne ou trop lente : mise de côté 5 min
+LENTEUR_KYUTAI = 1.5  # calcul plus de 1,5 fois plus long que la phrase = trop lente pour ce PC
+DELAI_WINDOWS_S = 15
 
 # Voix Kyutai Pocket TTS du catalogue (gratuites, sur le PC). Estelle est une vraie voix française ; les autres
 # timbres parlent français avec le modèle français (voix d'origine anglophone : léger accent possible).
@@ -173,8 +177,18 @@ def dossier_kyutai():
 
 
 def kyutai_presente():
-    """Vrai quand le modèle Kyutai a déjà été téléchargé (et a parlé une fois)."""
-    return (dossier_kyutai() / "pret.txt").exists()
+    """Vrai quand le modèle Kyutai a déjà été téléchargé, a parlé une fois, et marche sur ce PC."""
+    return (dossier_kyutai() / "pret.txt").exists() and not kyutai_incompatible()
+
+
+def kyutai_incompatible():
+    """Raison pour laquelle Kyutai ne marche pas sur ce PC (essai planté), ou ""."""
+    f = dossier_kyutai() / "incompatible.txt"
+    return f.read_text(encoding="utf-8").strip() or "essai raté" if f.exists() else ""
+
+
+class KyutaiOccupee(RuntimeError):
+    """Kyutai se charge ou parle déjà pour l'autre agent : on prend une voix de secours pour cette phrase."""
 
 
 _kyutai = {}
@@ -199,17 +213,23 @@ def etat_voix_kyutai(nom):
     return _kyutai["voix"][nom]
 
 
-def synthese_kyutai(texte, voix="estelle", expressivite="normal", lettres=True):
+def synthese_kyutai(texte, voix="estelle", expressivite="normal", lettres=True, attente=None):
     """Phrase -> (échantillons float mono, fréquence) avec Kyutai Pocket TTS.
     Les nombres sont d'abord écrits en lettres : Kyutai bafouille sur les chiffres."""
     if lettres:
         from ingenieur.nombres import en_toutes_lettres
         texte = en_toutes_lettres(texte)
-    with _verrou_kyutai:
+    # attente : en radio, on n'attend pas le modèle plus de quelques secondes (il se charge, ou parle pour
+    # l'autre agent) : mieux vaut une voix de secours tout de suite qu'un silence.
+    if not _verrou_kyutai.acquire(timeout=-1 if attente is None else attente):
+        raise KyutaiOccupee("Kyutai est occupée")
+    try:
         etat = etat_voix_kyutai(voix)
         modele = _kyutai["modele"]
         modele.temp = EXPRESSIVITES.get(expressivite, EXPRESSIVITES["normal"])
         audio = modele.generate_audio(etat, texte)
+    finally:
+        _verrou_kyutai.release()
     return audio.detach().cpu().numpy().astype(np.float32).reshape(-1), modele.sample_rate
 
 
@@ -227,6 +247,49 @@ def telecharger_kyutai(voix=("marius", "estelle")):
         synthese_kyutai("Radio check.", nom)
     dossier_kyutai().mkdir(parents=True, exist_ok=True)
     (dossier_kyutai() / "pret.txt").write_text("ok", encoding="utf-8")
+
+
+DELAI_PREPARATION_S = 1800  # 500 Mo sur une connexion lente
+
+
+def commande_appli(*arguments):
+    """Commande qui relance l'appli elle-même (l'exe une fois installée, sinon python app.py)."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, *arguments]
+    return [sys.executable, str(Path(__file__).resolve().parent.parent / "app.py"), *arguments]
+
+
+def preparer_kyutai_isole(voix=("marius", "estelle"), delai=DELAI_PREPARATION_S, commande=None):
+    """Premier lancement : téléchargement et premier essai de Kyutai dans un processus À PART.
+    Si Kyutai plante sur ce PC (processeur trop ancien, mémoire, fichier abîmé), seul ce processus tombe :
+    l'appli continue avec la voix en ligne, et ne réessaie plus Kyutai (fichier incompatible.txt)."""
+    dossier_kyutai().mkdir(parents=True, exist_ok=True)
+    commande = commande or commande_appli("--essai-kyutai", ",".join(dict.fromkeys(voix)))
+    try:
+        r = subprocess.run(commande, timeout=delai, capture_output=True, text=True, errors="replace",
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("téléchargement trop long : vérifie Internet, on réessaiera au prochain lancement")
+    if r.returncode == 0 and (dossier_kyutai() / "pret.txt").exists():
+        return
+    fin = (r.stdout + r.stderr).strip().splitlines()[-1:] or [""]
+    if r.returncode == 2:  # erreur propre (souvent Internet) : on réessaiera au prochain lancement
+        raise RuntimeError(fin[0][:200] or "échec du téléchargement")
+    raison = f"Kyutai a planté sur ce PC (code {r.returncode}) {fin[0][:200]}".strip()
+    (dossier_kyutai() / "incompatible.txt").write_text(raison, encoding="utf-8")
+    raise RuntimeError(raison)
+
+
+def essai_kyutai(arguments):
+    """Mode « --essai-kyutai marius,estelle » : appelé par preparer_kyutai_isole, dans son propre processus.
+    Code 0 = prête ; 2 = erreur propre (Internet...) ; tout autre code = plantage."""
+    voix = [v for v in (arguments or "marius,estelle").split(",") if v]
+    try:
+        telecharger_kyutai(voix)
+    except Exception as err:
+        print(f"{type(err).__name__} : {err}")
+        return 2
+    return 0
 
 
 # ---------------------------------------------------------------------- utilitaires
@@ -304,7 +367,7 @@ def synthese_windows(texte):
         script = modele.replace("{chemin}", chemin).replace("{b64}", b64)
         try:
             subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                           check=True, timeout=30, capture_output=True,
+                           check=True, timeout=DELAI_WINDOWS_S, capture_output=True,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             with open(chemin, "rb") as f:
                 donnees = f.read()
@@ -314,6 +377,22 @@ def synthese_windows(texte):
         except Exception as err:
             derniere = err
     raise RuntimeError(f"voix Windows : {derniere}")
+
+
+def ouvrir_sortie(appareil=None):
+    """Ouvre la sortie audio (casque choisi, sinon celle par défaut). Renvoie (fréquence, canaux).
+    Un casque débranché ne doit pas empêcher la radio de démarrer : on retombe sur la sortie par défaut."""
+    derniere = None
+    for nom in ([appareil] if appareil else []) + [None]:
+        try:
+            with _verrou_son:
+                pygame.mixer.quit()
+                pygame.mixer.init(frequency=FREQUENCE_SORTIE, size=-16, channels=2, devicename=nom)
+                frequence, _, canaux = pygame.mixer.get_init()
+            return frequence, canaux
+        except Exception as err:
+            derniere = err
+    raise RuntimeError(f"aucune sortie audio utilisable ({derniere}) : branche un casque ou des haut-parleurs")
 
 
 class Voix:
@@ -331,14 +410,17 @@ class Voix:
         self.volume = max(0.2, min(2.0, float(volume or 100) / 100))
         self.echecs_edge = 0
         self.edge_en_pause_jusqua = 0.0
+        self.echecs_kyutai = 0
+        self.lenteurs_kyutai = 0
+        self.kyutai_en_pause_jusqua = 0.0
         self.dernier_moteur = ""
         appareil = None
         if sortie:
-            appareil = next((n for n in sorties_audio() if sortie.lower() in n.lower()), None)
-        with _verrou_son:
-            pygame.mixer.quit()
-            pygame.mixer.init(frequency=FREQUENCE_SORTIE, size=-16, channels=2, devicename=appareil)
-            self.frequence, _, self.canaux = pygame.mixer.get_init()
+            try:
+                appareil = next((n for n in sorties_audio() if sortie.lower() in n.lower()), None)
+            except Exception:
+                appareil = None
+        self.frequence, self.canaux = ouvrir_sortie(appareil)
         self.sortie_trouvee = appareil is not None or not sortie
         if "kyutai" in self.moteurs() and kyutai_presente():
             # Le modèle met quelques secondes à se charger : on le prépare tout de suite, en arrière-plan,
@@ -358,13 +440,16 @@ class Voix:
                    v.get("son_radio", "f1"), v.get("volume", "100"), v.get("expressivite", "normal"))
 
     def moteurs(self):
-        """Ordre des voix à essayer : la voix choisie, puis les secours."""
+        """Ordre des voix à essayer : la voix choisie, puis les secours. Une voix qui vient d'échouer
+        deux fois de suite (ou qui est trop lente pour ce PC) est mise de côté quelques minutes."""
         if self.moteur == "windows":
             return ["windows"]
-        en_ligne = [] if time.monotonic() < getattr(self, "edge_en_pause_jusqua", 0) else ["edge"]
+        maintenant = time.monotonic()
+        en_ligne = [] if maintenant < getattr(self, "edge_en_pause_jusqua", 0) else ["edge"]
+        kyutai = [] if maintenant < getattr(self, "kyutai_en_pause_jusqua", 0) else ["kyutai"]
         if self.moteur == "edge":
-            return en_ligne + ["kyutai", "windows"]
-        return ["kyutai"] + en_ligne + ["windows"]
+            return en_ligne + kyutai + ["windows"]
+        return kyutai + en_ligne + ["windows"]
 
     # ------------------------------------------------------------------ fabrication du son
     def synthetiser(self, texte):
@@ -385,7 +470,10 @@ class Voix:
                 elif moteur == "kyutai":
                     if not kyutai_presente():
                         continue  # pas encore téléchargée (elle se télécharge toute seule au lancement)
-                    son = synthese_kyutai(texte, self.voix_kyutai, self.expressivite)
+                    debut = time.monotonic()
+                    son = synthese_kyutai(texte, self.voix_kyutai, self.expressivite, attente=ATTENTE_KYUTAI_S)
+                    self.echecs_kyutai = 0
+                    self._noter_vitesse_kyutai(time.monotonic() - debut, len(son[0]) / son[1])
                 else:
                     son = lire_wav(synthese_windows(texte))
                 self.dernier_moteur = moteur
@@ -396,7 +484,21 @@ class Voix:
                     self.echecs_edge += 1
                     if self.echecs_edge >= 2:
                         self.edge_en_pause_jusqua = time.monotonic() + PAUSE_EDGE_S
+                if moteur == "kyutai" and not isinstance(err, KyutaiOccupee):
+                    self.echecs_kyutai += 1
+                    if self.echecs_kyutai >= 2:
+                        self.kyutai_en_pause_jusqua = time.monotonic() + PAUSE_KYUTAI_S
         raise RuntimeError(f"aucune voix disponible ({derniere_erreur})")
+
+    def _noter_vitesse_kyutai(self, duree_calcul, duree_son):
+        """Kyutai plus lente que la parole (PC chargé par le jeu) : trois fois de suite, on la met de côté."""
+        if duree_calcul > max(LENTEUR_KYUTAI * duree_son, 2.0):
+            self.lenteurs_kyutai += 1
+            if self.lenteurs_kyutai >= 3:
+                self.lenteurs_kyutai = 0
+                self.kyutai_en_pause_jusqua = time.monotonic() + PAUSE_KYUTAI_S
+        else:
+            self.lenteurs_kyutai = 0
 
     def _decoder(self, fichier):
         """mp3 (ou autre) -> échantillons, en passant par le lecteur de pygame."""
