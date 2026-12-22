@@ -1482,8 +1482,9 @@ class Application(ctk.CTk):
         if radio:
             radio.arreter()
             radio.join(timeout=2)
-            if radio.ingenieur is not None and hasattr(radio.ingenieur, "fermer"):
-                radio.ingenieur.fermer()  # ne pas laisser Claude Code tourner après la fermeture
+            for cerveau in list(radio.cerveaux.values()):
+                if hasattr(cerveau, "fermer"):
+                    cerveau.fermer()  # ne pas laisser Claude Code tourner après la fermeture
         self.destroy()
 
 

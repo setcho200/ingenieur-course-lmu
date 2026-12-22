@@ -595,7 +595,7 @@ class SimulateurCourse:
             "session": {
                 "type": "course 1", "est_course": True, "circuit": "Circuit de la Sarthe (simulation)",
                 "phase": "full course yellow / safety car" if fcy else "drapeau vert",
-                "temps_ecoule_s": round(self.et, 2), "temps_restant_s": round(restant, 1) if restant else None,
+                "temps_ecoule_s": round(self.et, 2), "temps_restant_s": round(restant, 1),
                 "tours_max": None, "longueur_circuit_m": LONGUEUR, "nb_voitures": len(self.voitures),
                 "heure_du_jour": time.strftime("%H:%M", time.gmtime(14 * 3600 + self.et)),
                 "limites_piste_points_par_penalite": 5,
