@@ -23,6 +23,7 @@ Les limites de secteur sont apprises en direct, quand le jeu signale le changeme
 """
 
 import json
+import re
 import unicodedata
 from pathlib import Path
 
@@ -36,7 +37,7 @@ from pathlib import Path
 CIRCUITS = {
     "le_mans": {
         "nom": "Circuit des 24 Heures du Mans",
-        "cles": ("sarthe", "le mans", "lemans", "24 heures", "24h"),
+        "cles": ("sarthe", "le mans", "lemans", "24 heures", "24h", "24 hours"),
         "longueur": 13626,
         "celebres": ("courbe Dunlop", "chicane Dunlop", "Tertre Rouge", "Mulsanne", "Indianapolis", "Arnage", "virages Porsche", "chicane Ford"),
         "virages": [
@@ -121,7 +122,7 @@ CIRCUITS = {
     },
     "imola": {
         "nom": "Autodromo Enzo e Dino Ferrari",
-        "cles": ("imola", "enzo e dino", "ferrari"),
+        "cles": ("imola", "enzo e dino"),
         "longueur": 4909,
         "celebres": ("Tamburello", "Villeneuve", "Tosa", "Piratella", "Acque Minerali", "Variante Alta", "Rivazza"),
         "virages": [
@@ -193,6 +194,53 @@ CIRCUITS = {
     },
 }
 
+# Circuits dont les virages n'ont pas encore été relevés : le nom et la longueur suffisent pour préparer une
+# course ; les virages se découvrent en roulant et portent leur ordre de passage, sans nom inventé.
+CIRCUITS.update({cle: {"nom": nom, "cles": cles, "longueur": longueur, "celebres": (), "virages": [], "lignes_droites": []}
+                 for cle, nom, cles, longueur in (
+    ("barcelone", "Circuit de Barcelona-Catalunya", ("barcelona", "barcelone", "catalunya", "montmelo"), 4657),
+    ("daytona", "Daytona, circuit routier", ("daytona",), 5729),
+    ("laguna_seca", "Laguna Seca", ("laguna seca", "laguna"), 3602),
+    ("road_atlanta", "Road Atlanta", ("road atlanta", "atlanta"), 4088),
+    ("long_beach", "Long Beach", ("long beach",), 3167),
+    ("watkins_glen", "Watkins Glen", ("watkins",), 5435),
+    ("indianapolis", "Indianapolis, circuit routier", ("indianapolis",), 3925),
+)})
+
+
+def _variante(famille, suffixe, nom, mots, longueur, sans=None):
+    """Un autre tracé du même circuit. « mots » : ce qui le désigne dans le nom donné par le jeu.
+    « sans » : les virages supprimés quand le reste du tour ne change pas ; sinon les virages sont à découvrir."""
+    ref = CIRCUITS[famille]
+    memes = sans is not None
+    CIRCUITS[f"{famille}_{suffixe}"] = {
+        "nom": f"{ref['nom']}, {nom}", "famille": famille, "mots": mots, "longueur": longueur,
+        "celebres": ref["celebres"] if memes else (),
+        "virages": [v for v in ref["virages"] if v[1] not in sans] if memes else [],
+        "lignes_droites": ref["lignes_droites"] if memes else []}
+
+
+# Les autres tracés de LMU (version 1.5). Longueur None : proche du tracé principal et pas trouvée, seul le nom
+# du jeu les distingue. Un tracé absent d'ici reste utilisable : voir identifiant().
+_variante("le_mans", "sans_chicanes", "sans les chicanes", ("mulsanne", "no chicanes"), None,
+          sans=("première chicane des Hunaudières", "deuxième chicane des Hunaudières"))
+_variante("monza", "curva_grande", "Curva Grande", ("curva grande", "grande"), None, sans=("première chicane",))
+_variante("fuji", "classic", "sans la chicane", ("classic", "no chicane"), None, sans=("chicane Dunlop",))
+_variante("bahrain", "endurance", "tracé Endurance", ("endurance",), 6299)
+_variante("bahrain", "outer", "tracé Outer", ("outer",), 3543)
+_variante("bahrain", "paddock", "tracé Paddock", ("paddock",), 3705)
+_variante("cota", "national", "tracé National", ("national",), 3702)
+_variante("lusail", "short", "tracé court", ("short",), 3701)
+_variante("sebring", "school", "tracé School", ("school",), 3219)
+_variante("silverstone", "national", "tracé National", ("national",), 2639)
+_variante("silverstone", "international", "tracé International", ("international",), 2979)
+_variante("watkins_glen", "short", "tracé court", ("short",), 3943)
+_variante("paul_ricard", "1a_v2_short", "tracé 1A-V2 court", ("1a v2 short",), None)
+_variante("paul_ricard", "1a_v2", "tracé 1A-V2", ("1a v2",), None, sans=())
+_variante("paul_ricard", "1a", "tracé 1A", ("1a",), None, sans=("chicane Nord",))
+_variante("paul_ricard", "3a", "tracé 3A", ("3a",), None)
+
+MEME_TRACE = 0.03   # deux longueurs à moins de 3 % : le même tracé
 TOLERANCE = 0.06    # écart max (fraction du tour) pour donner le nom d'un virage de référence
 
 
@@ -203,16 +251,65 @@ def _normaliser(texte):
 
 def _le(court):
     """« virage 7 » -> « le virage 7 » (pour « dans le virage 7 », « entre le virage 7 et... »)."""
-    return f"le {court}" if court.startswith(("virage", "petit virage")) else court
+    return f"le {court}" if court.startswith(("virage", "petit virage")) or court.endswith(" freinage") else court
 
 
-def trouver_circuit(nom_jeu):
-    """La clé de la table pour le nom de circuit donné par le jeu, ou None (circuit inconnu)."""
-    n = _normaliser(nom_jeu)
-    for cle, c in CIRCUITS.items():
-        if any(k in n for k in c["cles"]):
-            return cle
-    return None
+def rang(n):
+    """« 3e freinage » : sur un circuit sans table, on ne connaît pas le numéro officiel (deux virages proches n'en
+    font qu'un dans la courbe de vitesse), on compte donc les freinages depuis la ligne."""
+    return f"{n}{'er' if n == 1 else 'e'} freinage"
+
+
+def _mots(texte):
+    return " " + " ".join(re.sub(r"[^a-z0-9]+", " ", _normaliser(texte)).split()) + " "
+
+
+def _famille(mots):
+    """Le tracé principal du circuit cité (mots entiers : « spa » n'est pas dans « Spain »), ou None."""
+    return next((cle for cle, c in CIRCUITS.items() if any(f" {k} " in mots for k in c.get("cles", ()))), None)
+
+
+def trouver_circuit(nom_jeu, longueur=None):
+    """La clé de la table pour ce circuit, ou None. Le nom donne le circuit ; le tracé vient du nom s'il le dit,
+    sinon de la longueur mesurée par le jeu. None aussi quand le tracé ne ressemble à aucun de ceux connus."""
+    mots = _mots(nom_jeu)
+    cle = _famille(mots)
+    if cle is None:
+        return None
+
+    def ecart(c):
+        return abs(longueur / c["longueur"] - 1) if longueur and c["longueur"] else None
+    autres = [(k, c) for k, c in CIRCUITS.items() if c.get("famille") == cle]
+    for k, c in autres:
+        if any(f" {m} " in mots for m in c["mots"]) and (ecart(c) is None or ecart(c) <= 2 * MEME_TRACE):
+            return k
+    if not longueur or ecart(CIRCUITS[cle]) <= MEME_TRACE:
+        return cle
+    proches = [(ecart(c), k) for k, c in autres if ecart(c) is not None]
+    return min(proches)[1] if proches and min(proches)[0] <= MEME_TRACE else None
+
+
+def identifiant(nom_jeu, longueur=None):
+    """Une clé stable pour TOUT circuit, même absent de la table : ses sessions ne se mélangent à aucune autre.
+    Accepte aussi une clé déjà calculée."""
+    if nom_jeu in CIRCUITS or re.fullmatch(r"[a-z_]+_\d+m", nom_jeu or ""):
+        return nom_jeu
+    famille = _famille(_mots(nom_jeu))
+    return (trouver_circuit(nom_jeu, longueur) or (f"{famille}_{round(longueur)}m" if famille else None)
+            or _mots(nom_jeu).strip().replace(" ", "_") or "inconnu")
+
+
+def nom_circuit(cle, nom_jeu=None):
+    """Le nom à afficher. Un tracé inconnu garde celui que le jeu lui donne."""
+    if cle in CIRCUITS:
+        return CIRCUITS[cle]["nom"]
+    return nom_jeu if nom_jeu and nom_jeu != cle else "Circuit inconnu"
+
+
+def longueur_circuit(cle):
+    """La longueur connue (celle du tracé principal quand le tracé n'en change presque pas), ou None."""
+    c = CIRCUITS.get(cle, {})
+    return c.get("longueur") or (CIRCUITS[c["famille"]]["longueur"] if c.get("virages") else None)
 
 
 def aligner(detectes, references, longueur, tolerance=TOLERANCE):
@@ -260,7 +357,7 @@ class CarteCircuit:
     def __init__(self, nom_jeu, longueur, dossier=None):
         self.nom_jeu = nom_jeu or "?"
         self.longueur = float(longueur or 0) or 1.0
-        self.cle = trouver_circuit(nom_jeu)
+        self.cle = trouver_circuit(nom_jeu, longueur)
         self.ref = CIRCUITS.get(self.cle)
         self.dossier = Path(dossier) if dossier else None
         self.bornes_secteurs = [None, None]   # fin S1, fin S2 (m), apprises en direct
@@ -273,7 +370,7 @@ class CarteCircuit:
         if not self.ref:
             return 1.0
         # Même circuit mais longueur légèrement différente (version du jeu) : on met à l'échelle.
-        r = self.longueur / self.ref["longueur"]
+        r = self.longueur / (self.ref["longueur"] or CIRCUITS[self.ref["famille"]]["longueur"])
         return r if 0.9 < r < 1.1 else 1.0
 
     def _depuis_reference(self):
@@ -311,7 +408,7 @@ class CarteCircuit:
                 fiche = self._fiche(i, z[2], z[0], z[1], r["nom"], r["numero"], True, z[3])
                 dernier_nom = f"virage {r['numero']}" if r["numero"] else r["nom"]
             else:
-                nom = f"petit virage après le {dernier_nom}" if dernier_nom else f"virage {i + 1}"
+                nom = f"petit virage après le {dernier_nom}" if dernier_nom else f"virage {i + 1}" if refs else rang(i + 1)
                 fiche = self._fiche(i, z[2], z[0], z[1], nom, None, True, z[3])
             res.append(fiche)
         self.virages = res

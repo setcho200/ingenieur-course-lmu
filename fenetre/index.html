@@ -22,6 +22,7 @@
       <div id="lampes"></div>
       <div id="relief-accueil" class="relief"></div>
     </main>
+    <nav id="dashs" aria-label="Dashboards de la course" hidden></nav>
     <section id="voix" aria-label="La radio" hidden>
       <div><b id="qui"></b><small id="quand"></small></div>
       <div><small id="question"></small><p id="dit" aria-live="polite"></p></div>
@@ -32,10 +33,12 @@
     </section>
     <div id="modif" role="toolbar" aria-label="Modifier mon dashboard" hidden>
       <p><b>Glisse une tuile</b> pour la déplacer. <b>Tire son coin</b> pour l'agrandir ou la réduire.</p>
-      <div id="masquees"></div>
-      <button class="bt" data-a="origine">Remettre comme à l'origine</button>
+      <input id="nom-dash" maxlength="30" aria-label="Nom du dashboard" autocomplete="off">
+      <button id="jeter-dash" class="bt" data-a="jeter-dash">Supprimer ce dashboard</button>
+      <button id="retour-origine" class="bt" data-a="origine">Remettre comme à l'origine</button>
       <button class="bt" data-a="annuler-modif">Annuler</button>
       <button id="fini" class="bt" data-a="fini">Terminé</button>
+      <div id="masquees"></div>
     </div>
     <main id="page" hidden></main>
   </div>
@@ -53,12 +56,14 @@
   <p id="p-texte"></p>
   <div id="p-menus"></div>
   <div id="p-boutons"></div>
+  <section id="p-controle" hidden><p role="status"></p><dl></dl></section>
   <details id="p-aide"><summary>Le jeu n'envoie rien ?</summary><p></p></details>
   <ol id="p-journal"></ol>
   <button id="p-fermer" class="sec">Fermer</button>
 </dialog>
 <script src="outils.js"></script>
 <script src="endurance.js"></script>
+<script src="courses.js"></script>
 <script src="tuiles.js"></script>
 <script src="page.js"></script>
 </body>

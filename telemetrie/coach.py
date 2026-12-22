@@ -326,8 +326,8 @@ class Coach:
         if not zones:
             return []
         noms = None
+        from .circuits import aligner, rang
         if carte is not None and carte.virages:
-            from .circuits import aligner
             idx = aligner([z[2] * PAS_M for z in zones], [v["apex"] for v in carte.virages], self.longueur)
             noms = [carte.virages[j] if j is not None else None for j in idx]
         res = []
@@ -342,7 +342,7 @@ class Coach:
                     n = 100 + i
                     nom = f"petit virage après le {precedent}" if precedent else f"virage {i + 1}"
             else:
-                n, nom = i + 1, f"virage {i + 1}"
+                n, nom = i + 1, rang(i + 1) if carte is not None else f"virage {i + 1}"
             res.append((n, nom, deb, fin, apex))
         return res
 

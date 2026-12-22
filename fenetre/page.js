@@ -7,17 +7,18 @@ let etat = null, page = 'accueil', ouvert = null, derniereReponse = '', depuis =
 const texte = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const cacher = (el, oui) => { if (el.hidden !== oui) el.hidden = oui; };
 const abreger = (t) => (t.length <= 260 ? t : t.slice(0, 255).replace(/\s+\S*$/, '') + '…'); // le reste se lit dans « Tout ce qui s'est dit »
-const RAIL = [['accueil', 'Accueil', 'maison'], ['creer', 'Créer', 'plus'], ['preparer', 'Préparer', 'plan'], ['direct', 'En direct', 'direct'], ['revoir', 'Revoir', 'revoir']];
-const VUES = { creer: pageCreer, preparer: pagePreparer, direct: pageDirect, revoir: pageRevoir };
+const RAIL = [['accueil', 'Accueil', 'maison'], ['courses', 'Courses', 'plan']];
+const VUES = { courses: pageCourses, creer: pageCreer, preparer: pagePreparer, direct: pageDirect, revoir: pageRevoir };
 
 // ---------------------------------------------------------------- navigation
 async function aller(p) {
   if (enModif()) ACT.fini();
   page = p; E.sel = null; E.choix = false; E.avant = null; souris = null;
-  $('rail').innerHTML = RAIL.map(([k, n, i]) => `<button data-go="${k}" ${k === p ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `${SUGGESTIONS[p] ? `<button class="fin" data-a="modifier">${ic('tuiles')}Modifier mon dashboard</button>` : ''}<button class="${SUGGESTIONS[p] ? '' : 'fin'}" data-ouvrir="reglages">${ic('reglages')}Réglages</button>`;
+  $('rail').innerHTML = RAIL.map(([k, n, i]) => `<button data-go="${k}" ${k === (p === 'accueil' ? p : 'courses') ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `<button class="fin" data-ouvrir="reglages">${ic('reglages')}Réglages</button>`;
   cacher($('accueil'), p !== 'accueil'); cacher($('page'), !VUES[p]);
   const assiste = !!SUGGESTIONS[p]; cacher(document.querySelector('aside'), !assiste); $('app').className = assiste ? 'assiste' : '';
-  if (VUES[p]) rendre(); if (assiste) discussion(); $('page').scrollTop = 0;
+  E.assorti = null; $('dashs').dataset.cle = ''; onglets(); if (VUES[p]) rendre(); if (assiste) discussion(); $('page').scrollTop = 0;
+  if (p === 'courses') await chargerCourses();
   if (p === 'preparer') await chargerPreparation();
   if (p === 'revoir') await chargerSessions();
   if (p === 'direct') await chargerDirect();
@@ -38,17 +39,26 @@ const enSaisie = () => $('page').contains(document.activeElement) && /^(INPUT|SE
 // ---------------------------------------------------------------- données
 async function chargerPreparation() {
   const P = plan(); if (!P) return;
-  if (E.prep?.circuit !== P.circuit || E.prep.fraiche !== P.id) { E.prep = null; const p = await pont().preparer(P.circuit, null); if (!p) return; p.fraiche = P.id; E.prep = p; E.ess = [p.essais[0]?.id ?? null, p.essais[1]?.id ?? null]; }
+  await chargerEssais(P);
   if (etat?.suivi) E.direct = await pont().direct();
+}
+async function chargerEssais(P) {
+  if (E.prep?.circuit !== P.circuit || E.prep.fraiche !== P.id) { E.prep = null; const p = await pont().preparer(P.circuit, null); if (!p) return; p.fraiche = P.id; E.prep = p; E.ess = [p.essais[0]?.id ?? null, p.essais[1]?.id ?? null]; }
+}
+async function assortir(P) { // le planning de la course ouverte : ses tuiles peuvent aller sur le dashboard
+  if (!P) { E.assorti = null; return; }
+  E.i = E.plans.indexOf(P); await chargerEssais(P); E.assorti = P;
 }
 async function chargerSessions() {
   E.sessions = await pont().sessions();
   if (!E.sessions.some((s) => s.id === E.revId)) E.revId = (E.sessions.find((s) => s.course) || E.sessions[0])?.id ?? null;
   E.rev = E.revId && await pont().revoir(E.revId);
+  const s = E.sessions.find((x) => x.id === E.revId); await assortir(s && (planDe(s) || plansDe(s.circuit).at(-1)));
 }
 async function chargerDirect() {
   const D = E.direct = etat?.suivi ? await pont().direct() : null, relais = D && D.circuit + D.blocs.filter((b) => b.etat !== 'prévu').length;
   if (relais !== E.tb.relais) Object.assign(E.tb, { relais, msg: 0, niveau: null, releve: null, neufs: null, pluie: null, cible: null }); // l'arrêt est fait : les choix repartent du plan
+  await assortir(D && plansDe(D.circuit).at(-1));
 }
 async function chargerRelief() {
   const r = await pont().relief();
@@ -61,7 +71,7 @@ const cloner = (x) => JSON.parse(JSON.stringify(x));
 function modifier(f) { const P = plan(), avant = cloner(P); if (f(P) === false) return; E.avant = avant; E.choix = false; sauver(); rendre(); }
 const regler = (k, min, max) => (v) => { const P = plan(), d = +v; P.hyp[k] = +borne(hypotheses(P)[k][0] + d, min, max).toFixed(4); sauver(); rendre(); };
 const ACT = {
-  ...ACT_TUILES,
+  ...ACT_TUILES, ...ACT_COURSES,
   retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
   ajouter() { const n = $('nv').value.trim(); if (n && !E.fiche.pil.includes(n)) E.fiche.pil.push(n); rendre(); $('nv')?.focus(); },
   creer() { E.plans.push(nouveauPlan(E.fiche)); E.i = E.plans.length - 1; sauver(); aller('preparer'); },
@@ -74,7 +84,7 @@ const ACT = {
   annuler() { E.plans[E.i] = E.avant; E.avant = null; E.sel = null; sauver(); rendre(); },
   async supprimer(v, b) { // un deuxième appui confirme : le planning ne revient pas
     if (b.dataset.sur !== '1') { b.dataset.sur = '1'; b.textContent = 'Appuie encore pour confirmer'; return; }
-    E.plans.splice(E.i, 1); E.i = Math.max(0, E.plans.length - 1); await sauver(); aller('preparer');
+    E.plans.splice(E.i, 1); E.i = Math.max(0, E.plans.length - 1); await sauver(); E.onglet = 'venir'; aller('courses');
   },
   'h-tour': regler('tour', 40, 600), 'h-conso': regler('conso', 0.3, 40), 'h-usure': regler('usure', 0, 1), 'h-max': regler('max', 0.5, 24),
   strat(v) { modifier((P) => { P.strat = +v; }); },
@@ -100,8 +110,7 @@ $('page').addEventListener('keydown', (ev) => {
 });
 $('page').addEventListener('change', async (ev) => {
   const f = ev.target.dataset.f, v = ev.target.value; if (!f) return;
-  if (f === 'plan') { E.i = +v; ev.target.blur(); return aller('preparer'); }
-  if (f === 'session') { E.revId = v; E.foc = 0; E.filtre = null; ev.target.blur(); E.rev = await pont().revoir(v); return rendre(); }
+  if (f === 'quand') { plan().jour = v; sauver(); return; }
   E.fiche[f] = v; if (ev.target.tagName === 'SELECT') rendre();
 });
 $('page').addEventListener('pointermove', (ev) => { souris = { clientX: ev.clientX, clientY: ev.clientY }; survol(souris); });
@@ -155,6 +164,7 @@ function suivreReponse() {
   if (change && page === p) discussion();
 }
 function repondre(oui) { const m = fils[page].find((x) => x.q === 'p' && !x.fait); if (!m) return; m.fait = oui ? 'C\'est fait.' : 'Laissé de côté.'; if (oui && proposition(m.action)) appliquer(m.action); discussion(); }
+$('nom-dash').addEventListener('input', () => { const P = perso(); if (P) { P.nom = $('nom-dash').value.trim() || 'Mon dashboard'; garderPerso(); onglets(); } });
 $('poser').addEventListener('submit', (ev) => { ev.preventDefault(); const q = $('q').value.trim(); if (q && !attendue) { $('q').value = ''; demander(q); } });
 
 // ---------------------------------------------------------------- accueil et bandeau de la voix
@@ -216,11 +226,23 @@ async function remplir() {
     l.append(nom, s); return l;
   }));
   $('p-boutons').replaceChildren(...p.boutons.map(([action, nom]) => { const b = document.createElement('button'); b.className = 'bt'; b.textContent = nom; b.onclick = () => agir(ouvert, action); return b; }));
+  controle();
   cacher($('p-journal'), !radio);
   if (radio) {
     const noms = { pilote: 'Toi', inge: 'Ingénieur', annonce: 'Ingénieur', strategie: 'Stratège', annonce_strategie: 'Stratège', erreur: 'Problème', info: 'Appli' };
     $('p-journal').replaceChildren(...(await pont().journal()).reverse().map(([h, genre, t]) => { const li = document.createElement('li'), b = document.createElement('b'); li.className = genre; b.textContent = `${noms[genre] || genre} `; li.append(b, t); li.title = h; return li; }));
   }
+}
+
+// Autodiagnostic de la télémétrie, dans le panneau du jeu : une phrase, puis une ligne par famille de données.
+const ETATS_CONTROLE = { ok: 'Bien lu', souci: 'Mal lu', attente: 'Pas encore', absent: 'Non reçu' };
+let controleTournait = false;
+function controle() {
+  const c = ouvert === 'jeu' ? etat?.controle : null, P = $('p-controle');
+  cacher(P, !c); if (!c) return;
+  texte(P.querySelector('p'), c.phrase); P.className = c.etat;
+  const cle = JSON.stringify(c.lignes); if (P.dataset.cle === cle) return; P.dataset.cle = cle;
+  P.querySelector('dl').innerHTML = c.lignes.map((l) => `<div class="${l.etat}"><dt>${esc(l.nom)}</dt><dd><b>${ETATS_CONTROLE[l.etat]}</b>${esc(l.lu)}</dd></div>`).join('');
 }
 
 // ---------------------------------------------------------------- parler : bouton à l'écran ou barre d'espace
@@ -245,20 +267,25 @@ async function lire() {
   etat = await pont().etat();
   afficher();
   if ($('panneau').open && etat.lampes.some((l) => l.cle === ouvert)) texte($('p-texte'), etat.lampes.find((l) => l.cle === ouvert).texte);
+  if ($('panneau').open && ouvert === 'jeu') {
+    const tourne = !!etat.controle?.en_cours; controle();
+    if (controleTournait && !tourne) await remplir(); // il a fini tout seul : le bouton redevient « Vérifier »
+    controleTournait = tourne;
+  }
 }
 let prochainDirect = 0;
 async function boucle() {
   try {
     if (!document.hidden) {
       await lire();
-      if (page === 'direct' && Date.now() > prochainDirect && !enSaisie() && !TU.geste) { prochainDirect = Date.now() + DIRECT_MS; await chargerDirect(); if (page === 'direct' && !TU.geste) rendre(); }
+      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste) rendre(); }
     }
   } catch (err) { console.error(err); }
   setTimeout(boucle, 150);
 }
 let redim; addEventListener('resize', () => { clearTimeout(redim); redim = setTimeout(dessiner, 80); });
 async function demarrer() {
-  [E.circuits, E.plans, TU.pages] = [await pont().circuits(), await pont().plans(), await pont().dispositions()]; E.i = Math.max(0, E.plans.length - 1);
+  [E.circuits, E.plans, TU.pages, TU.perso] = [await pont().circuits(), await pont().plans(), await pont().dispositions(), await pont().dashboards()]; E.i = Math.max(0, E.plans.length - 1);
   await aller('accueil'); boucle();
   document.fonts?.ready.then(dessiner);
 }
