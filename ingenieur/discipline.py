@@ -6,11 +6,13 @@ réponse s'écrit et sans la retarder :
 - la première phrase passe toujours en entier : c'est la réponse ;
 - les phrases suivantes passent tant qu'on reste dans le nombre de mots prévu pour ce besoin (ingenieur/besoin.py),
   plus court si le pilote a demandé de parler moins ;
-- une phrase qui parle d'un danger ou d'un arrêt à faire passe toujours.
+- une phrase qui parle d'un danger ou d'un arrêt à faire passe toujours ;
+- « personne derrière » est corrigé si une voiture est là (ingenieur/voisins.py).
 """
 
 import re
 
+from ingenieur import voisins
 from ingenieur.contexte import _sans_accents
 
 MARGE = 1.15    # on ne coupe pas pour deux mots de trop
@@ -33,10 +35,11 @@ def _contient(phrase, motifs):
 
 
 class Discipline:
-    """Filtre au fil de l'eau : Discipline(sortie, mots_max)(morceau)..., puis terminer(). `dit` = ce qui est passé."""
+    """Filtre au fil de l'eau : Discipline(sortie, mots_max)(morceau)..., puis terminer(). `dit` = ce qui est passé.
+    corriger : phrase -> phrase vraie, appliqué avant la voix."""
 
-    def __init__(self, sortie, mots_max):
-        self.sortie, self.limite = sortie, mots_max * MARGE
+    def __init__(self, sortie, mots_max, corriger=None):
+        self.sortie, self.limite, self.corriger = sortie, mots_max * MARGE, corriger
         self.dit = ""
         self._attente = ""
         self._debut = True      # on n'a encore rien laissé passer
@@ -55,6 +58,9 @@ class Discipline:
         self._avancer(True)
         self.dit = self.dit.strip()
 
+    def _verifier(self, phrase):
+        return self.corriger(phrase) if self.corriger else phrase
+
     def _avancer(self, fini):
         if self._debut:
             if not fini and len(self._attente) < ENTREE_MAX:
@@ -68,7 +74,12 @@ class Discipline:
             if self._premiere:
                 # un point tout au bout : on attend la suite pour savoir s'il finit la phrase (« 1.5 »)
                 fin = m.end() if m else len(self._attente) if fini else len(self._attente.rstrip(".!?…"))
-                self._passer(self._attente[:fin])       # au fil de l'eau : la voix part sans attendre le point
+                if self.corriger and not m and not fini:
+                    # une phrase qui parle peut-être des voisins attend son point, pour être vérifiée en entier
+                    fin = voisins.sur(self._attente[:fin])
+                    self._passer(self._attente[:fin])
+                else:
+                    self._passer(self._verifier(self._attente[:fin]))  # la voix part sans attendre le point
                 self._attente = self._attente[fin:]
                 if not m:
                     return
@@ -80,14 +91,15 @@ class Discipline:
                 phrase, self._attente = self._attente, ""
             else:
                 return
+            phrase = self._verifier(phrase)
             if _contient(phrase, DANGER) or (not _contient(phrase, POLITESSE)
                                              and nombre_mots(self.dit + " " + phrase) <= self.limite):
                 self._passer(phrase)
 
 
-def tenir(texte, mots_max):
+def tenir(texte, mots_max, corriger=None):
     """La même règle pour un texte déjà complet."""
-    d = Discipline(lambda x: None, mots_max)
+    d = Discipline(lambda x: None, mots_max, corriger)
     d(texte or "")
     d.terminer()
     return d.dit
