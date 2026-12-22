@@ -104,6 +104,7 @@ select{min-height:30px;border:1px solid var(--trait);border-radius:4px;padding:2
 #modif p{flex:1 1 300px;font-size:15px}#modif .bt{min-height:36px;font-size:13px}#masquees{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#masquees:empty{display:none}#fini{background:var(--acte);border-color:var(--acte);color:#0a1a18;font-weight:700}#modif #fini:hover{background:#dcff94}
 .modif .pn{position:relative;cursor:grab;touch-action:none;border-color:var(--trait);overflow:hidden}.modif .pn.prise{border-color:var(--acte);box-shadow:0 0 0 1px var(--acte);cursor:grabbing;z-index:6}
 .pn>.oter{position:absolute;right:6px;top:4px;margin:0;z-index:7;background:#0b1715}.pn>.coin{position:absolute;right:0;bottom:0;width:30px;height:30px;margin:0;z-index:7;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,var(--acte) 50%);border-bottom-right-radius:6px}
+.modif .pn>:not(.oter,.coin){opacity:.55;filter:grayscale(.7);pointer-events:none}.modif .pn{background:#070c0b}.modif .pn.prise>:not(.oter,.coin){opacity:.75;filter:none}
 .modif .pn>header{padding-right:92px}.modif .pn header .c{display:none}
 #rail button:disabled{opacity:.45}
 
