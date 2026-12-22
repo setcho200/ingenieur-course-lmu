@@ -15,6 +15,7 @@ const mmss = (s) => { const t = Math.round(s); return t < 60 ? t + ' s' : Math.f
 const hh = (h0, t) => { const m = ((Math.round((h0 + t) * 60) % 1440) + 1440) % 1440; return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
 const duree = (d) => { const m = Math.round(d * 60); return Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''); };
 const jour = (d) => { const m = /^(\d+)-(\d+)-(\d+) (\d+):(\d+)/.exec(d || ''); return m ? `${+m[3]}/${m[2]} à ${+m[4]} h ${m[5]}` : ''; };
+const deA = (a, b) => (a === b ? String(a) : `${a} à ${b}`);
 const moy = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 const borne = (x, a, b) => Math.min(b, Math.max(a, x));
 const quant = (a, q) => { const s = [...a].sort((x, y) => x - y), i = (s.length - 1) * q, k = Math.floor(i); return s[k] + (s[Math.min(k + 1, s.length - 1)] - s[k]) * (i - k); };
@@ -25,19 +26,20 @@ const pas = (min, max, n) => { // graduations rondes : 1, 2 ou 5 fois une puissa
 };
 
 // ---------------------------------------------------------------- morceaux d'écran
-const IC = { maison: 'M3 11l9-8 9 8M6 9v11h12V9', plus: 'M12 5v14M5 12h14', plan: 'M3 6h11M8 12h12M4 18h9', direct: 'M3 12h4l3-8 4 16 3-8h4', revoir: 'M4 12a8 8 0 1 0 3-6.2M4 4v4h4M12 8v5l3 2', jour: 'M12 7v5l4 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18', volant: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3.5 11h17M12 13v8', courbe: 'M3 20h18M4 15l5-6 4 4 7-8', liste: 'M4 6h16M4 12h16M4 18h16', pneu: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8', eclair: 'M13 2L5 14h6l-1 8 8-12h-6z', pluie: 'M7 15a4 4 0 0 1 0-8 5 5 0 0 1 10 1 3.5 3.5 0 0 1 0 7M8 18l-1 3M13 18l-1 3', piste: 'M6 20c-5-4 0-8 4-8s4-8 8-8 4 7 0 9-3 7-12 7', stand: 'M5 21V4h14l-3 4 3 4H5', podium: 'M7 4h10v5a5 5 0 0 1-10 0zM12 14v4M8 21h8', compare: 'M8 4v16M16 4v16M4 8l4-4 4 4M12 16l4 4 4-4', pilote: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21c1-5 4-7 8-7s7 2 8 7', reglages: 'M4 7h10M18 7h2M14 4v6M4 17h2M10 17h10M10 14v6' };
+const IC = { maison: 'M3 11l9-8 9 8M6 9v11h12V9', plus: 'M12 5v14M5 12h14', plan: 'M3 6h11M8 12h12M4 18h9', direct: 'M3 12h4l3-8 4 16 3-8h4', revoir: 'M4 12a8 8 0 1 0 3-6.2M4 4v4h4M12 8v5l3 2', jour: 'M12 7v5l4 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18', courbe: 'M3 20h18M4 15l5-6 4 4 7-8', liste: 'M4 6h16M4 12h16M4 18h16', pneu: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8', eclair: 'M13 2L5 14h6l-1 8 8-12h-6z', pluie: 'M7 15a4 4 0 0 1 0-8 5 5 0 0 1 10 1 3.5 3.5 0 0 1 0 7M8 18l-1 3M13 18l-1 3', piste: 'M6 20c-5-4 0-8 4-8s4-8 8-8 4 7 0 9-3 7-12 7', stand: 'M5 21V4h14l-3 4 3 4H5', podium: 'M7 4h10v5a5 5 0 0 1-10 0zM12 14v4M8 21h8', compare: 'M8 4v16M16 4v16M4 8l4-4 4 4M12 16l4 4 4-4', pilote: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21c1-5 4-7 8-7s7 2 8 7', tuiles: 'M3 3h8v11H3zM14 3h7v6h-7zM14 12h7v9h-7zM3 17h8v4H3z', reglages: 'M4 7h10M18 7h2M14 4v6M4 17h2M10 17h10M10 14v6' };
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 const kp = (l) => `<div class="kp">${l.map(([n, v, s, c]) => `<div class="${c || ''}"><span>${n}</span><b>${v}${s ? `<small>${s}</small>` : ''}</b></div>`).join('')}</div>`;
 // Une carte : largeur sur 24, icône, titre, précision, contenu ; droite = légende ou boutons, large = toute la ligne sur petit écran
 const tete = (icone, titre, plus = '', droite = '') => `<header>${ic(icone)}<h2>${titre}</h2>${plus ? `<span>${plus}</span>` : ''}${droite ? `<div class="c">${droite}</div>` : ''}</header>`;
-const pn = (w, icone, titre, plus, corps, droite = '', large = false) => `<section class="pn ${large ? 'lar' : ''}" style="--w:${w}">${tete(icone, titre, plus, droite)}${corps}</section>`;
+// Son titre est aussi son nom dans la disposition choisie (tuiles.js) : Essence et Énergie sont la même carte.
+const pn = (w, icone, titre, plus, corps, droite = '', large = false) => `<section class="pn ${large ? 'lar' : ''}" data-k="${titre === 'Essence' ? 'Énergie' : titre}" style="--w:${w}">${tete(icone, titre, plus, droite)}${corps}</section>`;
 const vide = (t) => `<div class="vd">${t}</div>`;
 const gf = (n, h, t) => `<div class="gf" data-g="${n}" data-t="${esc(t)}" style="--h:${h}px"></div>`;
 const lg = (k, t) => `<span class="lg" style="--k:${k}"><i></i>${t}</span>`;
 const verifier = (t) => `<em class="av_" title="${esc(t)}">à vérifier en jeu</em>`;
 const dt = (t, l, c = '') => `<div class="tw"><table class="dt ${c}"><thead><tr>${t.map((x) => (x[0] === '<' ? `<th class="l">${x.slice(1)}</th>` : `<th>${x}</th>`)).join('')}</tr></thead><tbody>${l.join('')}</tbody></table></div>`;
 const td = (x, c = '') => `<td class="${c}">${su(x)}</td>`;
-const quiT = (d, n) => `<td class="l"><i class="pt" style="--k:${coul(d)}"></i>${esc(n)}</td>`;
+const quiT = (d, n) => `<td class="l nom" title="${esc(n)}"><i class="pt" style="--k:${coul(d)}"></i>${esc(n)}</td>`;
 const chaud = (v, m) => `style="background:rgba(255,150,60,${(borne(v / m, 0, 1) * 0.62).toFixed(2)})"`;
 const compteur = (a, d, v, nom) => `<div class="sg"><button class="bt" data-a="${a}" data-v="-${d}" aria-label="${nom} : moins">−</button><output>${v}</output><button class="bt" data-a="${a}" data-v="${d}" aria-label="${nom} : plus">+</button></div>`;
 const segments = (a, o, v) => `<div class="sg">${o.map(([k, x]) => `<button class="bt" data-a="${a}" data-v="${k}" aria-pressed="${k === v}">${x}</button>`).join('')}</div>`;
@@ -87,8 +89,8 @@ function planCircuit(P, w, h, m = 28) {
   const k = Math.min((w - 2 * m) / (X1 - X0), (h - 2 * m) / (Y1 - Y0)), N = P.length;
   return (i) => { const p = R[((Math.round(i) % N) + N) % N]; return [w / 2 + (p[0] - (X0 + X1) / 2) * k, h / 2 - (p[1] - (Y0 + Y1) / 2) * k]; };
 }
-// Le circuit en relief : plus c'est haut, plus on va vite. f : où est la voiture (0 à 1).
-function relief(P, V, f) {
+// Le circuit en relief : plus c'est haut, plus on va vite.
+function relief(P, V) {
   if (!P || !V || P.length !== V.length) return '';
   const R = tourner(P), N = R.length, large = Math.max(...R.map((p) => Math.abs(p[0]))), k = 560 / large, haut = Math.max(...V), bas = Math.min(...V);
   const pr = ([x, y], z) => { const v = y * k, d = 1500 / (1500 + v * 0.72); return [x * k * d, -v * 0.6 * d - z * d]; }, H = (v) => 8 + (v - bas) / ((haut - bas) || 1) * 92;
@@ -98,8 +100,7 @@ function relief(P, V, f) {
     bx[0] = Math.min(bx[0], A[0]); bx[1] = Math.max(bx[1], A[0]); bx[2] = Math.min(bx[2], E[1]); bx[3] = Math.max(bx[3], A[1]);
     return [(A[1] + B[1]) / 2, `<path d="M${w(A)}L${w(B)}L${w(C)}L${w(E)}Z" fill="rgb(${mix(mix([15, 110, 80], [63, 224, 160], (V[i] - bas) / ((haut - bas) || 1)), [8, 40, 34], 0.35 * (1 - nx))})"/><path d="M${w(E)}L${w(C)}" stroke="#e9fff5" stroke-width="3" stroke-linecap="round"/>`];
   }).sort((a, b) => a[0] - b[0]).map((x) => x[1]).join('');
-  const i = f == null ? -1 : Math.floor(f * N) % N, p = i < 0 ? null : pr(R[i], H(V[i]));
-  return `<svg viewBox="${bx[0] - 30} ${bx[2] - 30} ${bx[1] - bx[0] + 60} ${bx[3] - bx[2] + 60}" role="img" aria-label="Le circuit en relief : plus c'est haut, plus tu vas vite">${murs}${p ? `<circle cx="${p[0]}" cy="${p[1]}" r="13" fill="#fff" stroke="#040807" stroke-width="4"/>` : ''}</svg>`;
+  return `<svg viewBox="${bx[0] - 30} ${bx[2] - 30} ${bx[1] - bx[0] + 60} ${bx[3] - bx[2] + 60}" role="img" aria-label="Le circuit en relief : plus c'est haut, plus tu vas vite">${murs}</svg>`;
 }
 
 function dessiner() {

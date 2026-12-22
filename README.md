@@ -104,12 +104,16 @@ Les nouveautés de chaque version sont sur la page **[Toutes les versions](https
 
 - **Accueil** : cinq vérifications (Claude, le jeu, ton micro, sa voix, ton volant). L'appli te montre la prochaine
   chose à régler. Clique sur une case pour la régler ou la tester.
-- **En course** : la réponse de l'ingénieur en grand, cinq chiffres et ta position sur le circuit.
+- **En piste**, tu n'as que la voix : aucun écran n'est fait pour le pilote. « Prendre la piste » lance la radio et
+  ouvre En direct, pour l'équipier qui regarde.
 - **Créer** et **Préparer** : le planning des relais, les stratégies de pneus et tes essais comparés. Tout se recalcule
   quand tu changes une hypothèse.
 - **En direct** : la course en cours (relais, classement, arrêt au stand, énergie, pneus, météo). « Suivre la course »
   l'ouvre sans micro ni voix.
+  En haut, ce que l'ingénieur vient de dire au pilote ; radio éteinte, une phrase qu'un équipier peut lui dire.
 - **Revoir** : chaque session roulée avec l'appli est gardée sur ton PC, dans le dossier `courses` des réglages.
+- **Modifier mon dashboard** (Préparer, En direct, Revoir) : glisse une tuile pour la déplacer, tire son coin pour
+  changer sa taille, masque celles qui ne te servent pas. L'appli s'en souvient, page par page.
 - **Assistant** (à droite de Préparer, En direct et Revoir) : il connaît ce que la page affiche. Il peut proposer un
   changement de planning ; rien ne change sans ton appui sur « Appliquer ».
 - Le repère « à vérifier en jeu » signale un chiffre jamais encore comparé au vrai jeu.

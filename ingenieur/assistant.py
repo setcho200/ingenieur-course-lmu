@@ -59,6 +59,9 @@ def resume_revoir(r):
     """La session affichée sur Revoir, sans les courbes, pour l'IA."""
     sans = ("trace", "tours", "ecart", "meilleurs", "h0", "virages", "noms_virages", "pilotes")
     c = {k: v for k, v in r.items() if k not in sans and v is not None}
+    for liste in ("pertes", "relais", "arrets"):   # le prénom plutôt que son numéro de couleur
+        c[liste] = [{**{k: v for k, v in x.items() if k != "d"}, "pilote": None if x.get("d") is None else r["pil"][x["d"]]}
+                    for x in c.get(liste) or []]
     c["pilotes"] = [{"nom": n, **{k: v for k, v in p.items() if k != "v"}} for n, p in zip(r["pil"], r["pilotes"])]
     c["perte_par_virage_s"] = {n: dict(zip(r["noms_virages"], v)) for n, v in zip(r["pil"], r["virages"])}
     c["ecart_avec_la_voiture_comparee_s"] = [[n, round(s)] for n, s in r["ecart"][::5]]
@@ -70,6 +73,8 @@ def contexte(page, suivi=None, question="", session=None, texte=""):
     if page == "direct" and suivi is not None and suivi.pret():
         from ingenieur.contexte import construire_contexte
         corps = construire_contexte(suivi, question, agent="strategie")
+        if texte:
+            corps += "\n\nCE QUE LA PAGE AFFICHE EN PLUS :\n" + texte[:20000]
     elif page == "revoir" and session:
         corps = resume_revoir(session)
     else:
