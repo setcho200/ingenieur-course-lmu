@@ -113,6 +113,61 @@ class TestSecours(DossierTemporaire):
         self.assertFalse(V._verrou_kyutai.locked())
 
 
+class FauxAudio:
+    def __init__(self, x):
+        self.x = x
+
+    def detach(self):
+        return self
+
+    def cpu(self):
+        return self
+
+    def numpy(self):
+        return self.x
+
+
+class TestKyutaiQuiDeraille(unittest.TestCase):
+    SR = 24000
+
+    def son(self, secondes):
+        t = np.arange(int(self.SR * secondes)) / self.SR
+        return (0.3 * np.sin(2 * np.pi * 150 * t)).astype(np.float32)
+
+    def test_reconnaitre_un_son_incoherent(self):
+        texte = "Box box, on rentre ce tour."  # ≈ 2 s de parole
+        self.assertEqual(V.son_incoherent(self.son(2.0), self.SR, texte), "")
+        self.assertIn("s de son", V.son_incoherent(self.son(12.0), self.SR, texte))  # ronflement sans fin
+        self.assertEqual(V.son_incoherent(np.zeros(0, np.float32), self.SR, texte), "son vide ou abîmé")
+        self.assertEqual(V.son_incoherent(np.zeros(self.SR, np.float32), self.SR, texte), "silence")
+        abime = self.son(1.0)
+        abime[10] = np.nan
+        self.assertEqual(V.son_incoherent(abime, self.SR, texte), "son vide ou abîmé")
+
+    def generer(self, *sons):
+        modele = mock.Mock(sample_rate=self.SR)
+        temperatures = []
+        reponses = iter(sons)
+
+        def generer(etat, texte):
+            temperatures.append(modele.temp)
+            return FauxAudio(next(reponses))
+
+        modele.generate_audio.side_effect = generer
+        with mock.patch.object(V, "etat_voix_kyutai", return_value={}), mock.patch.dict(V._kyutai, {"modele": modele}):
+            return V.synthese_kyutai("Box box, on rentre ce tour.", "marius", "vivant"), temperatures
+
+    def test_deuxieme_essai_plus_calme(self):
+        (x, sr), temperatures = self.generer(self.son(15.0), self.son(2.0))
+        self.assertAlmostEqual(len(x) / sr, 2.0)
+        self.assertEqual(temperatures, [V.EXPRESSIVITES["vivant"], V.TEMPERATURE_SECOURS])
+
+    def test_deux_rates_voix_de_secours(self):
+        with self.assertRaises(V.KyutaiIncoherente):
+            self.generer(self.son(15.0), self.son(15.0))
+        self.assertFalse(V._verrou_kyutai.locked())
+
+
 class TestSortieAudio(unittest.TestCase):
     def test_casque_debranche_sortie_par_defaut(self):
         appels = []
@@ -126,6 +181,14 @@ class TestSortieAudio(unittest.TestCase):
                 mock.patch.object(V.pygame.mixer, "get_init", return_value=(44100, -16, 2)):
             self.assertEqual(V.ouvrir_sortie("HyperX Cloud III"), (44100, 2))
         self.assertEqual(appels, ["HyperX Cloud III", None])
+
+    def test_tampon_plus_grand(self):
+        vus = {}
+        with mock.patch.object(V.pygame.mixer, "quit"), \
+                mock.patch.object(V.pygame.mixer, "init", side_effect=lambda **kw: vus.update(kw)), \
+                mock.patch.object(V.pygame.mixer, "get_init", return_value=(44100, -16, 2)):
+            V.ouvrir_sortie(None)
+        self.assertEqual(vus["buffer"], 2048)
 
     def test_aucune_sortie_message_clair(self):
         with mock.patch.object(V.pygame.mixer, "quit"), \

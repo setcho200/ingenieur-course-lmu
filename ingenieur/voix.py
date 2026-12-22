@@ -36,6 +36,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 FREQUENCE_SORTIE = 44100
+TAMPON_SORTIE = 2048  # ≈ 46 ms : plus de marge quand le PC est chargé (sinon : craquements dans le casque)
 
 # Voix naturelles en ligne (Microsoft Edge, gratuites) : les deux plus naturelles.
 VOIX_EN_LIGNE = {
@@ -195,9 +196,22 @@ _kyutai = {}
 _verrou_kyutai = threading.Lock()  # le modèle ne parle qu'une phrase à la fois (ingénieur et stratège le partagent)
 
 
+def _limiter_processeur():
+    """Kyutai prend au plus la moitié du processeur (4 cœurs max) : le jeu et le son gardent de la marge.
+    Un processeur saturé provoque des coupures et des grésillements dans le casque."""
+    try:
+        import torch
+        coeurs = os.cpu_count() or 4
+        if coeurs >= 6:
+            torch.set_num_threads(min(4, coeurs // 2))
+    except Exception:
+        pass
+
+
 def charger_kyutai():
     if _kyutai.get("modele") is None:
         from pocket_tts import TTSModel
+        _limiter_processeur()
         _kyutai["modele"] = TTSModel.load_model(language=LANGUE_KYUTAI)
         _kyutai["voix"] = {}
     return _kyutai["modele"]
@@ -226,11 +240,41 @@ def synthese_kyutai(texte, voix="estelle", expressivite="normal", lettres=True, 
     try:
         etat = etat_voix_kyutai(voix)
         modele = _kyutai["modele"]
-        modele.temp = EXPRESSIVITES.get(expressivite, EXPRESSIVITES["normal"])
-        audio = modele.generate_audio(etat, texte)
+        temperature = EXPRESSIVITES.get(expressivite, EXPRESSIVITES["normal"])
+        for essai in range(2):
+            # 2e essai, plus calme : un nouveau tirage suffit presque toujours à remettre la voix d'aplomb.
+            modele.temp = temperature if essai == 0 else min(temperature, TEMPERATURE_SECOURS)
+            audio = modele.generate_audio(etat, texte)
+            x = audio.detach().cpu().numpy().astype(np.float32).reshape(-1)
+            probleme = son_incoherent(x, modele.sample_rate, texte)
+            if not probleme:
+                return x, modele.sample_rate
     finally:
         _verrou_kyutai.release()
-    return audio.detach().cpu().numpy().astype(np.float32).reshape(-1), modele.sample_rate
+    raise KyutaiIncoherente(f"Kyutai a déraillé ({probleme})")
+
+
+class KyutaiIncoherente(RuntimeError):
+    """Kyutai a produit un son qui n'est pas de la parole (bruit de moteur, grésillement sans fin)."""
+
+
+TEMPERATURE_SECOURS = 0.2
+CARACTERES_PAR_SECONDE = 14  # débit moyen d'une phrase française lue
+
+
+def son_incoherent(x, sr, texte):
+    """Pourquoi le son n'est pas une parole normale, ou "" s'il l'est.
+    Quand Kyutai rate la fin de phrase, elle continue jusqu'à sa limite et produit un ronflement ou un
+    grésillement (« bruit de moteur ou de rails ») : le son devient alors bien plus long que le texte."""
+    if not len(x) or not np.isfinite(x).all():
+        return "son vide ou abîmé"
+    duree = len(x) / sr
+    attendue = len(texte.strip()) / CARACTERES_PAR_SECONDE
+    if duree > 2.2 * attendue + 1.5:
+        return f"{duree:.1f} s de son pour {attendue:.1f} s de texte"
+    if float(np.max(np.abs(x))) < 1e-3:
+        return "silence"
+    return ""
 
 
 def prechauffer_kyutai(voix):
@@ -387,7 +431,8 @@ def ouvrir_sortie(appareil=None):
         try:
             with _verrou_son:
                 pygame.mixer.quit()
-                pygame.mixer.init(frequency=FREQUENCE_SORTIE, size=-16, channels=2, devicename=nom)
+                pygame.mixer.init(frequency=FREQUENCE_SORTIE, size=-16, channels=2, buffer=TAMPON_SORTIE,
+                                  devicename=nom)
                 frequence, _, canaux = pygame.mixer.get_init()
             return frequence, canaux
         except Exception as err:
