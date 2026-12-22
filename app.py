@@ -1633,16 +1633,22 @@ def verifier_fenetre(chemin_rapport):
             lignes.append("OK   chiffres : " + str(f.evaluate_js("document.querySelector('#page .kp').innerText")))
             lignes.append("OK   bandeau de la voix : " + str(f.evaluate_js("document.getElementById('voix').innerText")))
             time.sleep(8)
-            for nom, repere in (("creer", ".fiche"), ("preparer", ".plan"), ("direct", ".kp"), ("revoir", ".pn")):
+            for nom, repere in (("creer", ".fiche"), ("preparer", ".plan"), ("courses", ".moments"), ("direct", ".kp"),
+                                ("revoir", ".pn")):
                 if nom == "preparer":   # une course inventée, dans les réglages temporaires
                     f.evaluate_js("Object.assign(E.fiche, {circuit: 'le_mans', duree: '6', pil: ['Léo', 'Zoé']}); ACT.creer()")
                 else:
-                    f.evaluate_js(f"document.querySelector('#rail [data-go={nom}]').click()")
+                    f.evaluate_js(f"void aller('{nom}')")
                 attendre(f, f"!document.getElementById('page').hidden && !!document.querySelector('#page {repere}')", 40)
                 lignes.append(f"OK   page {nom} affichée")
-                if nom == "direct":   # une tuile masquée, puis tout remis comme avant
+                if nom == "courses":   # les trois onglets, puis la course en cours
+                    for onglet in ("venir", "passees", "cours"):
+                        f.evaluate_js(f"document.querySelector('[data-a=onglet][data-v={onglet}]').click()")
+                        attendre(f, f"!!document.querySelector('[data-v={onglet}][aria-selected=true]')")
+                    lignes.append("OK   onglets À venir, Passées, En cours")
+                if nom == "direct":   # une tuile enlevée, puis tout remis comme avant
                     f.evaluate_js("ACT.modifier(); ACT.masquer('Journal')")
-                    attendre(f, "document.querySelectorAll('[data-a=remettre]').length === 1")
+                    attendre(f, "!!document.querySelector('[data-a=remettre][data-v=Journal]')")
                     f.evaluate_js("ACT['annuler-modif']()")
                     lignes.append("OK   tuiles modifiables")
                 time.sleep(4)   # le temps que la photo de contrôle soit prise
