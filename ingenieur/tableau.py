@@ -7,6 +7,7 @@ Aucun dessin ici, et aucun chiffre inventé : ce que l'appli ne sait pas vaut No
 """
 
 import re
+import unicodedata
 import statistics
 
 from telemetrie import plan_course
@@ -74,13 +75,31 @@ def etiquette(t):
     return ""
 
 
+def _bons(tours):
+    """Les tours qui servent de référence : les propres sur piste sèche ; s'il n'y en a aucun (course sous la pluie),
+    les propres sous la pluie."""
+    complets = [t for t in tours if t.get("complet") and t.get("temps")]
+    return [t for t in complets if not etiquette(t)] or [t for t in complets if etiquette(t) == "Pluie"]
+
+
+def _mots(nom):
+    nom = unicodedata.normalize("NFD", nom or "").encode("ascii", "ignore").decode().lower()
+    return set(re.findall(r"[a-z0-9]+", nom))
+
+
+def nom_equipe(nom, equipe):
+    """Le prénom du planning pour le nom donné par le jeu (« Zoé Martin » -> « Zoé »), s'il n'y en a qu'un possible."""
+    p = [n for n in (equipe or {}).get("pil") or [] if _mots(n) and _mots(n) <= _mots(nom)]
+    return p[0] if len(p) == 1 else nom
+
+
 def pilotes_de(tours):
     return list(dict.fromkeys(t.get("pilote") or "Pilote" for t in tours))
 
 
 def tours_page(tours, pilotes):
     """Les tours du pilote, au format des graphiques et du tableau tour par tour."""
-    res = []
+    res, bons = [], {id(t) for t in _bons(tours)}
     for t in tours:
         if not t.get("temps"):
             continue
@@ -89,7 +108,7 @@ def tours_page(tours, pilotes):
         res.append({
             "n": t["num"], "d": pilotes.index(t.get("pilote") or "Pilote"), "s": round(t["temps"], 3),
             "sec": sec if len(sec) == 3 and all(sec) else None, "h": _r((t.get("fin_et") or 0) / 3600, 4),
-            "ok": bool(t.get("complet") and not note), "note": note, "e": t.get("ve_fin_pct"), "l": t.get("carbu_fin_l"),
+            "ok": id(t) in bons, "note": note, "e": t.get("ve_fin_pct"), "l": t.get("carbu_fin_l"),
             "age": t.get("age_pneus"), "rel": t.get("relais"),
         })
     return res
@@ -119,10 +138,11 @@ def relais_faits(tours, pilotes):
             groupes.setdefault(t.get("relais") or 1, []).append(t)
     res = []
     for num, g in groupes.items():
-        propres = [t["temps"] for t in g if t.get("complet") and not etiquette(t)]
+        bons = _bons(g)
+        propres = [t["temps"] for t in bons]
         noms = [t.get("pilote") or "Pilote" for t in g]
         age = g[0].get("age_pneus")
-        secteurs = [t["secteurs"] for t in g if t.get("secteurs") and all(t["secteurs"]) and not etiquette(t)]
+        secteurs = [t["secteurs"] for t in bons if t.get("secteurs") and all(t["secteurs"])]
         res.append({
             "num": num, "d": pilotes.index(max(set(noms), key=noms.count)), "de": g[0]["num"], "a": g[-1]["num"],
             # le jeu ne chronomètre pas toujours le premier tour : le relais du départ peut commencer au tour 2
@@ -141,11 +161,13 @@ def _heure_depart(heure, ecoule_s):
     if not heure or ecoule_s is None:
         return None
     h, m = heure.split(":")
-    return round((int(h) + int(m) / 60 - ecoule_s / 3600) % 24, 3)
+    minutes = int(h) * 60 + int(m) + 0.5 - ecoule_s / 60   # le jeu donne l'heure sans les secondes
+    rond = round(minutes / 5) * 5                          # un départ se donne à une heure ronde
+    return round((rond if abs(rond - minutes) <= 1 else minutes) / 60 % 24, 3)
 
 
 # ====================================================================== en direct
-def _blocs(suivi, relais, pilotes, plan, equipe):
+def _blocs(suivi, relais, pilotes, plan, equipe, pilote):
     """Relais faits, en cours et prévus, en heures de course. Les prévus suivent le plan de course calculé ;
     le pilote prévu vient du planning préparé par l'équipe, s'il y en a un."""
     s = suivi.dernier["session"]
@@ -159,7 +181,6 @@ def _blocs(suivi, relais, pilotes, plan, equipe):
     blocs = [{"d": r["d"], "a": r["debut_h"], "b": r["fin_h"], "de": r["de"], "z": r["a"], "etat": "fini",
               "neufs": r["neufs"], "num": r["num"]} for r in relais]
     actuel = suivi.relais[-1]["num"] if suivi.relais else 1
-    pilote = suivi.dernier["joueur"].get("pilote") or "Pilote"
     if pilote not in noms:
         noms.append(pilote)
     if not blocs or blocs[-1]["num"] != actuel:   # premier tour du relais pas encore bouclé
@@ -180,7 +201,7 @@ def _blocs(suivi, relais, pilotes, plan, equipe):
                 noms.append(nom)
             d = noms.index(nom) if nom else d
         blocs.append({"d": d, "a": round(debut, 4), "de": a["tour"] + 1, "etat": "prévu", "neufs": bool(a["pneus"])})
-    if fin:
+    if fin and s.get("est_course"):
         blocs[-1]["b"] = round(max(fin, blocs[-1]["a"]), 4)
         blocs[-1].setdefault("z", None)
     blocs[-1].setdefault("b", None)
@@ -195,14 +216,17 @@ def pilote_prevu(equipe, heure):
     return None
 
 
-def _a_dire(plan, joueur, derriere, devant):
+def _a_dire(plan, joueur, derriere, devant, gomme=None):
     """Trois phrases courtes qu'un équipier peut lire au pilote, tirées des chiffres affichés."""
     phrases = []
     arrets = (plan or {}).get("arrets") or []
     if arrets:
         n = arrets[0]["dans_tours"]
         quand = "à la fin de ce tour" if n <= 0 else "au prochain tour" if n == 1 else f"dans {n} tours"
-        phrases.append(f"On t'arrête {quand}, {plan_course.quoi_faire(arrets[0])}.")
+        quoi = plan_course.quoi_faire(arrets[0])
+        if gomme:   # la piste a changé : le plan calculé sur le sec ne choisit pas la bonne gomme
+            quoi = quoi.replace("pneus neufs", gomme).replace("garde les pneus", gomme)
+        phrases.append(f"On t'arrête {quand}, {quoi}.")
     elif plan and not plan.get("infaisable"):
         phrases.append("Plus d'arrêt, tu vas au bout.")
     for l, ou in ((derriere, "Derrière"), (devant, "Devant")):
@@ -214,6 +238,11 @@ def _a_dire(plan, joueur, derriere, devant):
     return phrases[:3]
 
 
+def _pluriel(texte):
+    """« Gagne 1 place(s) » -> « Gagne 1 place »"""
+    return re.sub(r"(\d+) (\w+)\(s\)", lambda m: f"{m[1]} {m[2]}" + ("s" if int(m[1]) > 1 else ""), texte or "")
+
+
 def direct(suivi, equipe=None):
     """Tout l'écran En direct, ou None tant que la voiture n'est pas en piste."""
     if suivi is None or not suivi.pret():
@@ -221,12 +250,13 @@ def direct(suivi, equipe=None):
     with suivi._verrou:
         a, e = suivi.analyse(), suivi.dernier
         s, j = e["session"], e["joueur"]
-        tours = [t for t in suivi.tours_joueur if t.get("temps")]
+        tours = [{**t, "pilote": nom_equipe(t.get("pilote"), equipe)} for t in suivi.tours_joueur if t.get("temps")]
+        pilote = nom_equipe(j.get("pilote"), equipe) or "Pilote"
         pilotes = pilotes_de(tours)
         relais = relais_faits(tours, pilotes)
         plan = (a.get("strategie_avancee") or {}).get("plan") or {}
         course = bool(s.get("est_course"))
-        blocs, pilotes, maintenant, fin = _blocs(suivi, relais, pilotes, plan if course else {}, equipe)
+        blocs, pilotes, maintenant, fin = _blocs(suivi, relais, pilotes, plan if course else {}, equipe, pilote)
         lignes = [l for l in e.get("classement", []) if l.get("classe") == j.get("classe")]
         moi = next(l for l in lignes if l.get("est_joueur"))
         muret = {(v["voiture"], v["pilote"]): v for v in (a.get("muret") or {}).get("voitures", [])}
@@ -237,7 +267,8 @@ def direct(suivi, equipe=None):
             classement.append({
                 "id": l["_id"], "p": l["position_classe"], "num": numero(l["voiture"]), "nom": modele(l["voiture"]),
                 "moi": l is moi, "g": _r(g, 1), "tours": tours_ecart, "s": l.get("dernier_tour_s"),
-                "e": l.get("energie_virtuelle_pct") if l is moi else m.get("ve_pct"),
+                "e": l.get("carburant_pct") if not classe_a_energie(j.get("classe"))
+                else l.get("energie_virtuelle_pct") if l is moi else m.get("ve_pct"),
                 "arret": (a.get("carburant") or {}).get("tours_restants") if l is moi else m.get("autonomie_tours"),
                 "age": (a.get("pneus") or {}).get("tours_sur_ces_pneus") if l is moi else m.get("tours_sur_pneus"), "x": l.get("arrets"),
                 "stand": bool(l.get("aux_stands")), "f": _r(l["distance_tour_m"] / suivi.longueur, 4),
@@ -254,19 +285,19 @@ def direct(suivi, equipe=None):
             cout = {k: _r(v, 1) if isinstance(v, float) else v for k, v in plan_course.cout_arret(suivi).items()}
         except Exception:
             cout = None
-        doubler = (a.get("strategie_avancee") or {}).get("doubler_pneus") or {}
         meteo = a.get("meteo") or {}
+        gomme = meteo.get("avis_pneus") and ("pneus pluie" if meteo.get("pneus_pluie_conseilles") else "repasse en slicks")
         duree = (maintenant + s["temps_restant_s"] / 3600) if s.get("temps_restant_s") else None
         return {
             "circuit": nom_court(s.get("circuit")), "type": s.get("type"), "course": course,
             "simulation": bool(e.get("simulation")), "classe": j.get("classe"), "voiture": j.get("voiture"),
-            "heure": s.get("heure_du_jour"), "h0": _heure_depart(s.get("heure_du_jour"), s.get("temps_ecoule_s")),
+            "heure": s.get("heure_du_jour"), "h0": _heure_depart(suivi.heure_fiable(), s.get("temps_ecoule_s")),
             "ecoule_h": _r(maintenant, 4), "duree_h": _r(duree, 4), "fige_s": e.get("fige_depuis_s"),
             "erreur": suivi.erreur, "position": j.get("position_classe"), "tour": j["tours_completes"] + 1,
             "tour_arrivee": strategie.get("tour_arrivee"), "dernier": j.get("dernier_tour_s"),
             "meilleur": j.get("meilleur_tour_s"), "f": _r(j["distance_tour_m"] / suivi.longueur, 4),
-            "pil": pilotes, "pilote": j.get("pilote"), "blocs": blocs, "relais": relais, "fin_h": _r(fin, 4),
-            "equipe": bool(equipe), "tours": tours_page(tours, pilotes)[-TOURS_GRAPHE:],
+            "pil": pilotes, "pilote": pilote, "blocs": blocs, "relais": relais, "fin_h": _r(fin, 4),
+            "equipe": equipe and {"T": equipe.get("T"), "inconnu": pilote not in equipe["pil"]}, "tours": tours_page(tours, pilotes)[-TOURS_GRAPHE:],
             "meilleurs": _records(tours, pilotes), "classement": classement,
             "devant": devant and [devant["num"], devant["g"], devant["tours"]],
             "derriere": derriere and [derriere["num"], derriere["g"], derriere["tours"]],
@@ -277,17 +308,19 @@ def direct(suivi, equipe=None):
                           "autonomie": carburant.get("tours_restants")},
             "plan": {k: plan.get(k) for k in ("arrets", "infaisable", "box", "avantage_s", "economie_pct", "sources")},
             "fenetre": strategie.get("fenetre_prochain_arret"), "tours_restants": strategie.get("tours_avant_arrivee"),
-            "cout": cout, "garder_pneus_s": doubler.get("perte_en_piste_s"), "pneus": _pneus(a.get("pneus") or {}),
+            "cout": cout, "pneus": _pneus(a.get("pneus") or {}),
             "usure": _courbe_usure(tours), "secteurs_classe": _secteurs_classe(classement),
             "meteo": {"piste": meteo.get("temp_piste_c"), "air": meteo.get("temp_air_c"),
                       "pluie": meteo.get("pluie_pct"), "eau": meteo.get("humidite_piste_moy_pct"),
+                      "avis": meteo.get("avis_pneus"), "mouille": bool(meteo.get("pneus_pluie_conseilles")),
+                      "monte": meteo.get("compose_monte"),
                       "previsions": [[p["debut"], p.get("risque_pluie_pct"), p.get("temp_c"), p.get("ciel")]
                                      for p in meteo.get("previsions") or []]},
             "trace": suivi.plan_circuit,
             "bornes": [_r(b / suivi.longueur, 4) if b else None for b in suivi.carte.bornes_secteurs]
             if suivi.carte else [None, None],
-            "journal": [[_r((x.get("et") or 0) / 3600, 4), x.get("texte")] for x in list(suivi.evenements)[-12:]][::-1],
-            "dire": _a_dire(plan if course else None, j, derriere, devant),
+            "journal": [[_r((x.get("et") or 0) / 3600, 4), _pluriel(x.get("texte"))] for x in list(suivi.evenements)[-12:]][::-1],
+            "dire": _a_dire(plan if course else None, j, derriere, devant, gomme),
         }
 
 
@@ -314,8 +347,10 @@ def _secteurs_classe(classement):
 
 def _records(tours, pilotes):
     """Meilleurs secteurs et meilleur tour : de tous les pilotes, puis de chacun."""
+    bons = {id(t) for t in _bons(tours)}
+
     def de(liste):
-        p = [t for t in liste if t.get("secteurs") and all(t["secteurs"]) and t.get("complet") and not etiquette(t)]
+        p = [t for t in liste if id(t) in bons and t.get("secteurs") and all(t["secteurs"])]
         return {"s": [min(x) for x in zip(*(t["secteurs"] for t in p))], "t": min(t["temps"] for t in p)} if p else None
     return {"tous": de(tours), "pil": [de([t for t in tours if (t.get("pilote") or "Pilote") == n]) for n in pilotes]}
 
@@ -426,7 +461,7 @@ def revoir(c):
         arrets.append({"tour": a["tour"], "d": pilotes.index(apres.get("pilote") or "Pilote") if apres else None,
                        "neufs": a.get("pneus"), "immobile": a["duree_arret_s"], "voie": a["duree_voie_s"],
                        "plein": a.get("plein_ajoute_pct"), "prevu": _r(prevu, 1)})
-    propres = [t for t in tours if t.get("complet") and not etiquette(t)]
+    propres = _bons(tours)
     energie = _a_energie(tours)
     par_pilote, virages = [], []
     longueur, zones = c.get("longueur_m") or 1, c.get("virages") or []
@@ -479,7 +514,7 @@ def essais(archives, circuit, voiture=None):
         pilotes = pilotes_de(tours)
         for r in relais_faits(tours, pilotes):
             les = [t for t in tours if r["de"] <= t["num"] <= r["a"] and t.get("complet") and not etiquette(t)]
-            if r["propres"] < 3:
+            if len(les) < 3:   # les tours sous la pluie ne disent rien des hypothèses sur piste sèche
                 continue
             courbe = (c.get("vitesses") or {}).get(str(r["num"])) or {}
             res.append({

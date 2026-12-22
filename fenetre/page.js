@@ -1,35 +1,36 @@
-// La coque : le rail, l'accueil, l'écran de course, l'assistant, les panneaux. La page demande l'état à Python et l'affiche.
+// La coque : le rail, l'accueil, le bandeau de la voix, l'assistant, les panneaux. La page demande l'état à Python et l'affiche.
 'use strict';
-const ETATS = { demarrage: 'J’allume la radio...', ecoute: 'Je t’écoute...', comprehension: 'Compris, un instant...', reflexion: 'Je regarde...' };
-const REPONSE_VISIBLE_MS = 30000; // la dernière réponse reste lisible une demi-minute, puis l'écran se calme
+const ETATS = { demarrage: 'La radio s\'allume...', ecoute: 'Le pilote parle...', comprehension: 'Compris, un instant...', reflexion: 'Je regarde les chiffres...' };
 const DIRECT_MS = 2000;           // rythme de rafraîchissement du tableau En direct
-let etat = null, page = 'accueil', ouvert = null, derniereReponse = '', depuis = 0, parole = false, roulait = false, dessinRelief = null;
+let etat = null, page = 'accueil', ouvert = null, derniereReponse = '', depuis = 0, parole = false, roulait = false;
 
 const texte = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const cacher = (el, oui) => { if (el.hidden !== oui) el.hidden = oui; };
 const abreger = (t) => (t.length <= 260 ? t : t.slice(0, 255).replace(/\s+\S*$/, '') + '…'); // le reste se lit dans « Tout ce qui s'est dit »
-const RAIL = [['accueil', 'Accueil', 'maison'], ['course', 'En course', 'volant'], ['creer', 'Créer', 'plus'], ['preparer', 'Préparer', 'plan'], ['direct', 'En direct', 'direct'], ['revoir', 'Revoir', 'revoir']];
+const RAIL = [['accueil', 'Accueil', 'maison'], ['creer', 'Créer', 'plus'], ['preparer', 'Préparer', 'plan'], ['direct', 'En direct', 'direct'], ['revoir', 'Revoir', 'revoir']];
 const VUES = { creer: pageCreer, preparer: pagePreparer, direct: pageDirect, revoir: pageRevoir };
 
 // ---------------------------------------------------------------- navigation
 async function aller(p) {
+  if (enModif()) ACT.fini();
   page = p; E.sel = null; E.choix = false; E.avant = null; souris = null;
-  $('rail').innerHTML = RAIL.map(([k, n, i]) => `<button data-go="${k}" ${k === p ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `<button class="fin" data-ouvrir="reglages">${ic('reglages')}Réglages</button>`;
-  cacher($('accueil'), p !== 'accueil'); cacher($('course'), p !== 'course'); cacher($('page'), !VUES[p]);
+  $('rail').innerHTML = RAIL.map(([k, n, i]) => `<button data-go="${k}" ${k === p ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `${SUGGESTIONS[p] ? `<button class="fin" data-a="modifier">${ic('tuiles')}Modifier mon dashboard</button>` : ''}<button class="${SUGGESTIONS[p] ? '' : 'fin'}" data-ouvrir="reglages">${ic('reglages')}Réglages</button>`;
+  cacher($('accueil'), p !== 'accueil'); cacher($('page'), !VUES[p]);
   const assiste = !!SUGGESTIONS[p]; cacher(document.querySelector('aside'), !assiste); $('app').className = assiste ? 'assiste' : '';
   if (VUES[p]) rendre(); if (assiste) discussion(); $('page').scrollTop = 0;
   if (p === 'preparer') await chargerPreparation();
   if (p === 'revoir') await chargerSessions();
   if (p === 'direct') await chargerDirect();
-  if (p === 'accueil' || p === 'course') await chargerRelief();
+  if (p === 'accueil') await chargerRelief();
   if (page === p && VUES[p]) rendre(); // on a pu changer de page pendant le chargement
   if (etat) afficher();
 }
 function rendre() { // redessine la page en gardant le défilement et le bouton actif
   const P = $('page'), y = P.scrollTop, a = document.activeElement, dans = a && P.contains(a);
-  const cle = dans && (a.dataset.a ? `[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v ?? '')}"]` : a.dataset.f ? `[data-f="${a.dataset.f}"]` : a.id ? '#' + a.id : ''), tableaux = [...P.querySelectorAll('.tl .tw')].map((t) => t.scrollTop);
-  P.innerHTML = VUES[page](); dessiner(); P.scrollTop = y;
+  const cle = dans && (a.dataset.a ? `[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v ?? '')}"]` : a.dataset.f ? `[data-f="${a.dataset.f}"]` : a.dataset.k ? `[data-k="${a.dataset.k}"]` : a.id ? '#' + a.id : ''), tableaux = [...P.querySelectorAll('.tl .tw')].map((t) => t.scrollTop), defile = Object.fromEntries(tuiles().map((t) => [t.dataset.k, t.scrollTop]));
+  P.innerHTML = VUES[page](); disposer(); dessiner(); P.scrollTop = y;
   P.querySelectorAll('.tl .tw').forEach((t, i) => { if (tableaux[i]) t.scrollTop = tableaux[i]; });
+  tuiles().forEach((t) => { if (defile[t.dataset.k]) t.scrollTop = defile[t.dataset.k]; });
   if (cle) P.querySelector(cle)?.focus({ preventScroll: true });
 }
 const enSaisie = () => $('page').contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName);
@@ -45,9 +46,12 @@ async function chargerSessions() {
   if (!E.sessions.some((s) => s.id === E.revId)) E.revId = (E.sessions.find((s) => s.course) || E.sessions[0])?.id ?? null;
   E.rev = E.revId && await pont().revoir(E.revId);
 }
-async function chargerDirect() { E.direct = etat?.suivi ? await pont().direct() : null; }
+async function chargerDirect() {
+  const D = E.direct = etat?.suivi ? await pont().direct() : null, relais = D && D.circuit + D.blocs.filter((b) => b.etat !== 'prévu').length;
+  if (relais !== E.tb.relais) Object.assign(E.tb, { relais, msg: 0, niveau: null, releve: null, neufs: null, pluie: null, cible: null }); // l'arrêt est fait : les choix repartent du plan
+}
 async function chargerRelief() {
-  const r = await pont().relief(); dessinRelief = r;
+  const r = await pont().relief();
   if (page === 'accueil') $('relief-accueil').innerHTML = r ? relief(r.trace, r.v) : '';
 }
 const sauver = () => pont().enregistrer_plans(E.plans);
@@ -57,6 +61,7 @@ const cloner = (x) => JSON.parse(JSON.stringify(x));
 function modifier(f) { const P = plan(), avant = cloner(P); if (f(P) === false) return; E.avant = avant; E.choix = false; sauver(); rendre(); }
 const regler = (k, min, max) => (v) => { const P = plan(), d = +v; P.hyp[k] = +borne(hypotheses(P)[k][0] + d, min, max).toFixed(4); sauver(); rendre(); };
 const ACT = {
+  ...ACT_TUILES,
   retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
   ajouter() { const n = $('nv').value.trim(); if (n && !E.fiche.pil.includes(n)) E.fiche.pil.push(n); rendre(); $('nv')?.focus(); },
   creer() { E.plans.push(nouveauPlan(E.fiche)); E.i = E.plans.length - 1; sauver(); aller('preparer'); },
@@ -75,7 +80,7 @@ const ACT = {
   strat(v) { modifier((P) => { P.strat = +v; }); },
   essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
   async suivre() { await pont().suivre(); if (page !== 'direct') aller('direct'); },
-  dire() { E.tb.msg++; rendre(); },
+  dire() { E.tb.msg++; afficher(); },
   arret(v) { E.tb.releve = +v[0]; E.tb.neufs = +v[1]; rendre(); },
   niveau(v) { E.tb.niveau = borne(Math.round(niveauVise(E.direct)) + +v, 5, Math.round(E.direct.carburant.plein || 100)); rendre(); },
   change(v) { E.tb.change = borne(E.tb.change + +v, 0, 120); rendre(); },
@@ -140,7 +145,7 @@ async function demander(q) {
   if (attendue || !fils[page]) return;
   const p = page, F = fils[p]; F.forEach((m) => { if (m.q === 'p' && !m.fait) m.fait = 'Laissé de côté.'; });
   const m = { q: 'a', t: '' }; F.push({ q: 'u', t: q }, m); attendue = { id: -1, page: p, m }; discussion();
-  const id = await pont().demander(p, q, p === 'preparer' ? resumePreparer() : '');
+  const id = await pont().demander(p, q, p === 'preparer' ? resumePreparer() : p === 'direct' ? resumeDirect() : '');
   if (id == null) { m.t = 'Je finis déjà une autre réponse. Redemande dans un instant.'; attendue = null; discussion(); } else attendue.id = id;
 }
 function suivreReponse() {
@@ -152,11 +157,12 @@ function suivreReponse() {
 function repondre(oui) { const m = fils[page].find((x) => x.q === 'p' && !x.fait); if (!m) return; m.fait = oui ? 'C\'est fait.' : 'Laissé de côté.'; if (oui && proposition(m.action)) appliquer(m.action); discussion(); }
 $('poser').addEventListener('submit', (ev) => { ev.preventDefault(); const q = $('q').value.trim(); if (q && !attendue) { $('q').value = ''; demander(q); } });
 
-// ---------------------------------------------------------------- accueil et écran de course
+// ---------------------------------------------------------------- accueil et bandeau de la voix
 function afficher() {
   const roule = etat.radio !== 'arret';
-  if (roule !== roulait) { roulait = roule; if (roule && page === 'accueil') aller('course'); else if (!roule && page === 'course') aller('accueil'); }
-  if (page === 'accueil') avantDeRouler(roule); else if (page === 'course') enCourse(roule);
+  if (roule !== roulait) { roulait = roule; if (roule && page === 'accueil') aller('direct'); }
+  if (page === 'accueil') avantDeRouler(roule);
+  bandeau(roule);
   suivreReponse();
 }
 function avantDeRouler(roule) {
@@ -165,27 +171,28 @@ function avantDeRouler(roule) {
   texte($('aide'), roule ? '' : m ? m.aide : attente ? '' : 'Je te parle dès que tu roules.');
   cacher($('regler'), roule || !(m && m.bouton));
   if (m && m.bouton) { texte($('regler'), m.bouton); $('regler').onclick = () => agir(m.cle, m.action); }
-  $('rouler').className = m && !roule ? 'sec' : 'go'; texte($('rouler'), roule ? 'Voir l’écran de course' : m ? 'Rouler quand même' : 'Prendre la piste');
+  $('rouler').className = m && !roule ? 'sec' : 'go'; texte($('rouler'), roule ? 'Voir la course en direct' : m ? 'Rouler quand même' : 'Prendre la piste');
   cacher($('suivre'), roule); texte($('suivre'), etat.suivi ? 'Arrêter le suivi sans la voix' : 'Suivre la course sans la voix');
   const cle = JSON.stringify(etat.lampes); if ($('lampes').dataset.cle === cle) return; $('lampes').dataset.cle = cle;
   const actif = document.activeElement?.dataset?.ouvrir;
   $('lampes').innerHTML = etat.lampes.map((l) => `<button data-ouvrir="${l.cle}" class="${l.ok ? '' : l.attente ? 'a' : 'n'}" title="${esc(l.texte)}"><b>${esc(l.nom)}</b><span>${l.ok ? 'Prêt' : l.attente ? 'Je vérifie' : 'À régler'}</span><small>${esc(l.texte)}</small></button>`).join('');
   if (actif) $('lampes').querySelector(`[data-ouvrir="${actif}"]`)?.focus();
 }
-function enCourse(roule) {
-  const c = etat.course, dit = etat.erreur || etat.reponse;
+// En haut d'En direct, pour celui qui regarde l'écran : le pilote, lui, n'a que la voix. Radio allumée, le bandeau montre
+// ce que l'ingénieur vient de lui dire ; radio éteinte, une phrase qu'un équipier peut lui dire lui-même.
+const ilYa = (ms) => { const s = Math.floor(ms / 10000) * 10; return s < 10 ? 'à l\'instant' : s < 60 ? `il y a ${s} s` : `il y a ${Math.floor(s / 60)} min`; };
+function bandeau(roule) {
+  const dit = etat.erreur || etat.reponse, D = E.direct, phrases = (!roule && D?.dire) || [];
   if (dit !== derniereReponse) { derniereReponse = dit; depuis = Date.now(); }
-  const visible = !!dit && !['ecoute', 'comprehension', 'demarrage'].includes(etat.radio) && (etat.radio === 'parle' || Date.now() - depuis < REPONSE_VISIBLE_MS);
-  const t = visible ? abreger(dit) : ETATS[etat.radio] || (!roule ? 'La radio est éteinte.' : c ? `Tour ${c.tour}` + (c.reste ? `, ${c.reste}` : '') : 'Pas encore en piste');
-  texte($('dit'), t); $('dit').className = t.length > 170 ? 'long' : t.length > 85 ? 'moyen' : '';
-  texte($('qui'), visible ? (etat.erreur ? 'Problème' : etat.qui) : '');
-  texte($('question'), etat.question ? `« ${etat.question} »` : '');
-  const f = c ? Math.round(c.f * 100) / 100 : null; // le point avance par centièmes de tour : pas de dessin continu pendant la course
-  if (c?.trace && !dessinRelief?.ici) { dessinRelief = { ...dessinRelief, ici: true }; chargerRelief().then(() => { if (dessinRelief) dessinRelief.ici = true; }); }
-  const cle = `${f}|${!!dessinRelief?.trace}`; if ($('relief-course').dataset.cle !== cle) { $('relief-course').dataset.cle = cle; $('relief-course').innerHTML = dessinRelief?.trace && c?.trace ? relief(dessinRelief.trace, dessinRelief.v, f) : ''; }
-  const ch = JSON.stringify(c && c.chiffres); if ($('chiffres').dataset.cle !== ch) { $('chiffres').dataset.cle = ch; $('chiffres').innerHTML = (c ? c.chiffres : []).map(([n, v]) => `<div><dt>${esc(n)}</dt><dd>${esc(v)}</dd></div>`).join(''); }
+  cacher($('voix'), page !== 'direct' || !(roule || etat.erreur || phrases.length)); if ($('voix').hidden) return;
+  const voix = roule || !!etat.erreur, occupe = ETATS[etat.radio], parle = voix && dit && !occupe;
+  texte($('qui'), !voix ? 'À dire au pilote' : parle ? (etat.erreur ? 'Problème' : etat.qui || 'Ingénieur') : 'À la radio');
+  texte($('quand'), parle ? ilYa(Date.now() - depuis) : '');
+  texte($('question'), roule && etat.question ? `« ${etat.question} »` : '');
+  texte($('dit'), !voix ? phrases[E.tb.msg % phrases.length] : parle ? abreger(dit) : occupe || 'Prêt. Le pilote parle avec le bouton de son volant.');
+  cacher($('suivante'), voix || phrases.length < 2);
   $('parler').classList.toggle('on', etat.radio === 'ecoute'); texte($('parler'), etat.radio === 'ecoute' ? 'J’écoute...' : 'Parler');
-  $('parler').disabled = !roule || etat.radio === 'demarrage'; cacher($('arreter'), !roule);
+  cacher($('parler'), !roule); $('parler').disabled = etat.radio === 'demarrage'; cacher($('ouvrir-journal'), !roule); cacher($('arreter'), !roule);
 }
 
 // ---------------------------------------------------------------- panneau (une lampe, les réglages, la radio)
@@ -240,7 +247,7 @@ addEventListener('keydown', (ev) => {
 addEventListener('keyup', (ev) => { if (ev.code === 'Space' && parole) { ev.preventDefault(); parler(false); } });
 addEventListener('blur', () => parler(false)); // fenêtre quittée touche enfoncée : on ne laisse pas la radio ouverte
 
-$('rouler').onclick = async () => { if (etat?.radio !== 'arret') return aller('course'); $('rouler').disabled = true; $('rouler').blur(); await pont().rouler(); await lire(); $('rouler').disabled = false; };
+$('rouler').onclick = async () => { if (etat?.radio !== 'arret') return aller('direct'); $('rouler').disabled = true; $('rouler').blur(); await pont().rouler(); await lire(); $('rouler').disabled = false; };
 $('suivre').onclick = async () => { if (etat?.suivi) { await pont().ne_plus_suivre(); lire(); } else ACT.suivre(); };
 $('arreter').onclick = async () => { await pont().arreter(); lire(); };
 $('ouvrir-journal').onclick = () => ouvrir('journal');
@@ -261,14 +268,14 @@ async function boucle() {
   try {
     if (!document.hidden) {
       await lire();
-      if (page === 'direct' && Date.now() > prochainDirect && !enSaisie()) { prochainDirect = Date.now() + DIRECT_MS; await chargerDirect(); if (page === 'direct') rendre(); }
+      if (page === 'direct' && Date.now() > prochainDirect && !enSaisie() && !TU.geste) { prochainDirect = Date.now() + DIRECT_MS; await chargerDirect(); if (page === 'direct' && !TU.geste) rendre(); }
     }
   } catch (err) { console.error(err); }
   setTimeout(boucle, 150);
 }
 let redim; addEventListener('resize', () => { clearTimeout(redim); redim = setTimeout(dessiner, 80); });
 async function demarrer() {
-  [E.circuits, E.plans] = [await pont().circuits(), await pont().plans()]; E.i = Math.max(0, E.plans.length - 1);
+  [E.circuits, E.plans, TU.pages] = [await pont().circuits(), await pont().plans(), await pont().dispositions()]; E.i = Math.max(0, E.plans.length - 1);
   await aller('accueil'); boucle();
   document.fonts?.ready.then(dessiner);
 }

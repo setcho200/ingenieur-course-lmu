@@ -33,7 +33,7 @@ class TestPassages(unittest.TestCase):
         self.assertAlmostEqual(archive.temps_entre(p, 0.25, 0.5), 50.0, delta=0.1)
 
 
-class TestTableaux(unittest.TestCase):
+class CourseRoulee(unittest.TestCase):
     """Une vraie (fausse) course : 1 h 15 roulée en accéléré, avec un arrêt."""
 
     @classmethod
@@ -46,6 +46,8 @@ class TestTableaux(unittest.TestCase):
             cls.suivi.source.avance_rapide(cls.suivi._ingerer_simulation, pas=0.25)
         cls.archives = archive.Archives(cls.dossier / "courses").toutes()
 
+
+class TestTableaux(CourseRoulee):
     def test_la_session_est_gardee_sur_le_disque(self):
         self.assertEqual(len(self.archives), 1)
         c = self.archives[0][1]
@@ -81,6 +83,52 @@ class TestTableaux(unittest.TestCase):
         d = tableau.direct(self.suivi, plan)
         self.assertIn("Zoé", d["pil"])
 
+    def test_le_nom_complet_du_jeu_retrouve_le_prenom_du_planning(self):
+        equipe = {"pil": ["Zoé", "Léo", "Léo Martin"]}
+        self.assertEqual(tableau.nom_equipe("ZOE Durand", equipe), "Zoé")
+        self.assertEqual(tableau.nom_equipe("Léo Martin", equipe), "Léo Martin")   # deux possibles : on ne devine pas
+        self.assertEqual(tableau.nom_equipe("Léonard", equipe), "Léonard")
+        jeu = self.suivi.dernier["joueur"]["pilote"]
+        plan = {"circuit": "le_mans", "T": 4, "pil": [jeu.split()[0], "Zoé"], "blocs": [[0, 0, 2], [1, 2, 4]]}
+        d = tableau.direct(self.suivi, plan)
+        self.assertEqual(len(d["pil"]), 2)
+        self.assertEqual(d["equipe"], {"T": 4, "inconnu": False})
+
+    def test_sous_la_pluie_les_tours_servent_quand_meme_de_reference(self):
+        def tour(n, temps, pluie):
+            return {"num": n, "temps": temps, "complet": True, "pluie": pluie}
+        with mock.patch.object(tableau, "etiquette", lambda t: "Pluie" if t["pluie"] else ""):
+            mouilles = [tour(1, 230, True), tour(2, 231, True)]
+            self.assertEqual(tableau._bons(mouilles), mouilles)
+            self.assertEqual([t["num"] for t in tableau._bons([*mouilles, tour(3, 210, False)])], [3])
+
+    def test_chaque_arret_dit_ce_que_changer_les_pneus_rapporte(self):
+        arrets = tableau.direct(self.suivi)["plan"]["arrets"]
+        self.assertTrue(arrets)
+        for a in arrets:   # le plan ne peut pas conseiller des pneus neufs qui font perdre du temps
+            self.assertEqual(a["pneus"], a["pneus_ecart_s"] <= 0, a)
+
+    def test_la_phrase_a_dire_suit_la_meteo(self):
+        plan = {"arrets": [{"dans_tours": 3, "tour": 9, "pneus": True, "plein": True}]}
+        self.assertIn("pneus neufs", tableau._a_dire(plan, {}, None, None)[0])
+        self.assertIn("pneus pluie", tableau._a_dire(plan, {}, None, None, "pneus pluie")[0])
+
+    def test_pluriels_du_journal(self):
+        self.assertEqual(tableau._pluriel("Gagne 1 place(s), 5 point(s)."), "Gagne 1 place, 5 points.")
+
+    def test_heure_du_jeu_acceleree_ignoree(self):
+        def heure(texte, et):
+            self.suivi.dernier = {**avant, "session": {**avant["session"], "heure_du_jour": texte, "temps_ecoule_s": et}}
+            return self.suivi.heure_fiable()
+        avant, depart = self.suivi.dernier, self.suivi._heure_depart
+        try:
+            self.suivi._heure_depart = None
+            self.assertEqual(heure("14:00", 0), "14:00")
+            self.assertEqual(heure("14:30", 1800), "14:30")
+            self.assertIsNone(heure("16:00", 1800))   # la journée passe quatre fois plus vite
+        finally:
+            self.suivi.dernier, self.suivi._heure_depart = avant, depart
+
     def test_preparer(self):
         p = net(tableau.preparer(self.archives, "le_mans"))
         self.assertTrue(p["essais"])
@@ -106,6 +154,20 @@ class TestAssistant(unittest.TestCase):
         self.assertEqual(assistant.separer("Tout va bien."), ("Tout va bien.", None))
 
 
+class TestContexte(CourseRoulee):
+    """L'assistant reçoit ce que la page affiche."""
+
+    def test_direct_recoit_aussi_la_page(self):
+        c = assistant.contexte("direct", self.suivi, "On s'arrête quand ?", texte="Zoé monte à 16 h 10")
+        self.assertIn("Zoé monte à 16 h 10", c)
+        self.assertGreater(len(c), 2000)
+
+    def test_revoir_donne_les_prenoms(self):
+        r = tableau.revoir(self.archives[0][1])
+        relais = json.loads(assistant.resume_revoir(r))["relais"]
+        self.assertEqual(relais[0]["pilote"], r["pil"][r["relais"][0]["d"]])
+
+
 class TestPagesDansLaFenetre(unittest.TestCase):
     def setUp(self):
         dossier = tempfile.TemporaryDirectory()
@@ -128,6 +190,18 @@ class TestPagesDansLaFenetre(unittest.TestCase):
         p = [{"id": "p1", "circuit": "le_mans", "T": 6, "pil": ["Zoé"], "blocs": [[0, 0, 6]]}]
         self.pont.enregistrer_plans(p)
         self.assertEqual(fenetre.Pont("test", mock.Mock()).plans(), p)
+
+    def test_les_tuiles_deplacees_survivent(self):
+        t = {"Météo": {"x": 0, "y": 0, "w": 8, "h": 10}, "Journal": {"x": 8, "y": 0, "w": 8, "h": 10, "off": True}}
+        self.assertIsNone(self.pont.enregistrer_disposition("direct", t))
+        self.assertEqual(fenetre.Pont("test", mock.Mock()).dispositions(), {"direct": t})
+        for faux in ({"Météo": {"x": 20, "y": 0, "w": 8, "h": 10}}, {"Météo": {"x": 0}}, [], "x"):
+            self.assertTrue(self.pont.enregistrer_disposition("direct", faux))
+        self.assertTrue(self.pont.enregistrer_disposition("inconnue", t))
+        self.pont.enregistrer_disposition("direct", None)   # disposition d'origine
+        self.assertEqual(self.pont.dispositions(), {})
+        (config.dossier() / "tuiles.json").write_text('{"direct": {"Météo": 3}}', encoding="utf-8")
+        self.assertEqual(self.pont.dispositions(), {})
 
     def attendre_reponse(self):
         for _ in range(200):

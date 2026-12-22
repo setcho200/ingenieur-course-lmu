@@ -1627,10 +1627,11 @@ def verifier_fenetre(chemin_rapport):
             time.sleep(6)
             lignes.append("     titre : " + str(f.evaluate_js("document.getElementById('titre').textContent")))
             f.evaluate_js("document.getElementById('rouler').click()")
-            attendre(f, "!document.getElementById('course').hidden")
-            lignes.append("OK   écran de course affiché, radio lancée")
-            attendre(f, "document.querySelectorAll('#chiffres dd').length === 5", 60)
-            lignes.append("OK   chiffres : " + str(f.evaluate_js("document.getElementById('chiffres').innerText")))
+            attendre(f, "page === 'direct' && !document.getElementById('voix').hidden", 60)
+            lignes.append("OK   En direct ouvert, radio lancée")
+            attendre(f, "!!document.querySelector('#page .kp')", 60)
+            lignes.append("OK   chiffres : " + str(f.evaluate_js("document.querySelector('#page .kp').innerText")))
+            lignes.append("OK   bandeau de la voix : " + str(f.evaluate_js("document.getElementById('voix').innerText")))
             time.sleep(8)
             for nom, repere in (("creer", ".fiche"), ("preparer", ".plan"), ("direct", ".kp"), ("revoir", ".pn")):
                 if nom == "preparer":   # une course inventée, dans les réglages temporaires
@@ -1639,6 +1640,11 @@ def verifier_fenetre(chemin_rapport):
                     f.evaluate_js(f"document.querySelector('#rail [data-go={nom}]').click()")
                 attendre(f, f"!document.getElementById('page').hidden && !!document.querySelector('#page {repere}')", 40)
                 lignes.append(f"OK   page {nom} affichée")
+                if nom == "direct":   # une tuile masquée, puis tout remis comme avant
+                    f.evaluate_js("ACT.modifier(); ACT.masquer('Journal')")
+                    attendre(f, "document.querySelectorAll('[data-a=remettre]').length === 1")
+                    f.evaluate_js("ACT['annuler-modif']()")
+                    lignes.append("OK   tuiles modifiables")
                 time.sleep(4)   # le temps que la photo de contrôle soit prise
             lignes.append("     état : " + str(pont.etat()["radio"]) + " ; " + str(pont.journal()[-3:]))
             ok.append(True)
