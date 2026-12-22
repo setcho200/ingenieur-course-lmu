@@ -1602,7 +1602,8 @@ def verifier_fenetre(chemin_rapport):
 
     from ingenieur import fenetre
     os.environ["SDL_AUDIODRIVER"] = "dummy"
-    config.FICHIER = Path(tempfile.mkdtemp()) / "config.ini"
+    temporaire = Path(tempfile.mkdtemp())
+    config.FICHIER, config.dossier = temporaire / "config.ini", lambda: temporaire
     for section, cle, valeur in (("cerveau", "mode", "api"), ("cerveau", "cle_api", "essai"),
                                  ("ecoute", "modele", "tiny"), ("voix", "choix_ingenieur", "windows"),
                                  ("voix", "choix_strategie", "windows")):
