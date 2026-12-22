@@ -8,7 +8,8 @@ Un seul choix par agent (ingénieur, stratège), dans un seul menu des réglages
 - la voix Windows (homme), robotique mais toujours là.
 
 Si la voix choisie ne répond pas : Kyutai, puis la voix en ligne, puis Windows en dernier secours.
-Toutes les voix passent ensuite par l'effet « radio d'équipe » réglable (ingenieur/radio_fx.py).
+L'effet « radio d'équipe » (ingenieur/radio_fx.py) et ses bruits de micro sont coupés pour l'instant
+(EFFET_RADIO_ACTIF) : le pilote ne le trouvait pas réussi. La voix sort propre.
 
 Pour répondre plus vite, la réponse est lue phrase par phrase : la première phrase part
 dans le casque pendant que l'IA écrit encore la suite.
@@ -36,6 +37,9 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame  # noqa: E402
 
 FREQUENCE_SORTIE = 44100
+# Effet radio et bruits d'ouverture / fermeture du micro : retirés pour l'instant (pas assez réussis).
+# Le code reste dans radio_fx.py pour plus tard ; les anciens réglages (effet_radio, son_radio) sont ignorés.
+EFFET_RADIO_ACTIF = False
 TAMPON_SORTIE = 2048  # ≈ 46 ms : plus de marge quand le PC est chargé (sinon : craquements dans le casque)
 
 # Voix naturelles en ligne (Microsoft Edge, gratuites) : les deux plus naturelles.
@@ -478,11 +482,13 @@ class Voix:
     def depuis_config(cls, v, agent="ingenieur"):
         """Crée la voix à partir de la section [voix] des réglages.
         agent : « ingenieur » ou « strategie » (le stratège a sa propre voix, et une radio un peu plus propre)."""
-        effet = v.get("effet_radio", "0")
-        if agent == "strategie":
-            effet = v.get("effet_strategie", "") or str(effet_strategie_auto(effet))
+        effet, son_radio = "0", "aucun"
+        if EFFET_RADIO_ACTIF:
+            effet, son_radio = v.get("effet_radio", "0"), v.get("son_radio", "f1")
+            if agent == "strategie":
+                effet = v.get("effet_strategie", "") or str(effet_strategie_auto(effet))
         return cls(v.get(cle_choix(agent), ""), agent, v.get("vitesse", "+20%"), v.get("sortie", ""), effet,
-                   v.get("son_radio", "f1"), v.get("volume", "100"), v.get("expressivite", "normal"))
+                   son_radio, v.get("volume", "100"), v.get("expressivite", "normal"))
 
     def moteurs(self):
         """Ordre des voix à essayer : la voix choisie, puis les secours. Une voix qui vient d'échouer
@@ -595,7 +601,9 @@ class Voix:
         return self.jouer(self.synthetiser(texte), interrompre)
 
     def bip(self, aigu=True):
-        """Son d'ouverture (aigu=True) ou de fermeture du micro : style radio F1, ou simple bip."""
+        """Son d'ouverture (aigu=True) ou de fermeture du micro : style radio F1, ou simple bip (aucun : rien)."""
+        if getattr(self, "son_radio", "aucun") == "aucun":
+            return
         cle = (self.son_radio, aigu)
         if cle not in self._bruits:
             from ingenieur import radio_fx
