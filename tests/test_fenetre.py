@@ -103,29 +103,9 @@ class TestFenetre(unittest.TestCase):
         self.pont._radio_finie()
         self.assertIsNone(self.pont.etat()["manque"])
 
-    def test_chiffres_de_course(self):
-        from ingenieur.sources import ouvrir_suivi
-        with mock.patch.object(config, "dossier", lambda: Path(config.FICHIER).parent):
-            suivi = ouvrir_suivi("simulation", demarrer=False)
-            suivi.source.avance_rapide(suivi.ingerer)
-        self.addCleanup(lambda: suivi.memoire and hasattr(suivi.memoire, "fermer") and suivi.memoire.fermer())
-        c = json.loads(json.dumps(fenetre.resume_course(suivi)))
-        self.assertEqual(c["numero"], "50")
-        self.assertEqual([n for n, _ in c["chiffres"]], ["Place", "Devant", "Derrière", "Autonomie", "Dernier tour"])
-        self.assertTrue(0 < c["fraction"] < 1)
-        self.assertRegex(dict(c["chiffres"])["Autonomie"], r"^\d+ tours?$")
-        self.assertRegex(dict(c["chiffres"])["Dernier tour"], r"^\d:\d\d,\d$")
-
-    def test_ecarts(self):
-        moi = {"ecart_leader_s": 10.0, "tours_derriere_leader": 0}
-        self.assertEqual(fenetre._ecart(moi, {"ecart_leader_s": 5.8, "tours_derriere_leader": 0}), "4,2 s")
-        self.assertEqual(fenetre._ecart(moi, {"ecart_leader_s": 3.0, "tours_derriere_leader": 2}), "2 tours")
-        self.assertEqual(fenetre._ecart(moi, None), "–")
-        self.assertEqual(fenetre._temps(119.97), "2:00,0")
-
     def test_page_complete(self):
         page = fenetre.dossier_page()
-        for nom in ("index.html", "style.css", "outils.js", "endurance.js", "page.js", "polices/Saira.woff2"):
+        for nom in ("index.html", "style.css", "outils.js", "endurance.js", "tuiles.js", "page.js", "polices/Saira.woff2"):
             self.assertTrue((page / nom).exists(), nom)
 
     def test_tache_en_echec_ne_bloque_pas(self):

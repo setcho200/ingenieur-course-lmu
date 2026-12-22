@@ -117,7 +117,7 @@ def contenu(suivi):
         "v": 1, "debut": suivi.debut_reel, "circuit": s.get("circuit"), "type": s.get("type"),
         "est_course": bool(s.get("est_course")), "simulation": bool(e.get("simulation")),
         "longueur_m": suivi.longueur, "ecoule_s": s.get("temps_ecoule_s"), "restant_s": s.get("temps_restant_s"),
-        "heure_du_jour": s.get("heure_du_jour"), "vu_depuis_s": suivi.debut_et,
+        "heure_du_jour": suivi.heure_fiable(), "vu_depuis_s": suivi.debut_et,
         "terminee": bool(suivi.drapeau_a_damier), "voiture": j.get("voiture"), "classe": j.get("classe"),
         "id": str(j["_id"]), "position_classe": j.get("position_classe"), "position_depart": suivi.position_depart,
         "tours": [{k: v for k, v in t.items() if not k.startswith("_")} for t in suivi.tours_joueur if t.get("temps")],

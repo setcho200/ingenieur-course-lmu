@@ -165,6 +165,7 @@ class SuiviCourse:
         self.coach = Coach()             # V0.8 : coaching par virage, nourri par la lecture rapide
         self.dernier_rapide = None
         self._memoire_pret = False
+        self._heure_depart = None   # (heure du jeu en minutes, temps écoulé) à la première lecture
         self.debut_reel = time.strftime("%Y-%m-%d %H:%M:%S")
         self.position_depart = None      # place dans ma classe à la première lecture, si je n'ai pas encore roulé
         self.plan_circuit = None         # tracé vu du dessus : 400 points (x, z) régulièrement espacés
@@ -298,7 +299,25 @@ class SuiviCourse:
             if etat.get("joueur"):
                 self._suivre_joueur(etat, ancien, et)
                 self._suivre_evenements(etat, ancien, et)
+                if self._heure_depart is None:
+                    self.heure_fiable()
                 muret.suivre_flux(self, etat, et)
+
+    def heure_fiable(self):
+        """L'heure du jeu, sauf si elle passe en accéléré (réglage de LMU) : elle ne dit alors plus quand on roule."""
+        s = self.dernier["session"]
+        heure, et = s.get("heure_du_jour"), s.get("temps_ecoule_s")
+        if not heure or et is None:
+            return None
+        h, m = heure.split(":")
+        minutes = int(h) * 60 + int(m)
+        if self._heure_depart is None or et < self._heure_depart[1]:
+            self._heure_depart = (minutes, et)
+        m0, et0 = self._heure_depart
+        reel = (et - et0) / 60
+        if reel >= 2 and abs((minutes - m0) % 1440 - reel) > 1.5 + reel * 0.1:
+            return None
+        return heure
 
     def _suivre_damier(self, etat):
         """Course au temps : le drapeau tombe quand le leader passe la ligne, chrono écoulé."""
@@ -411,6 +430,8 @@ class SuiviCourse:
         p = etat.get("pneus", {})
         dr = etat.get("drapeaux", {})
         usure = {r: p[r]["usure_restante_pct"] for r in ROUES if r in p}
+        if None in usure.values():   # valeur illisible un instant : on ne touche à rien
+            usure = {}
 
         # Pneus neufs ? (l'usure restante remonte)
         if usure and (self.usure_debut_pneus is None or

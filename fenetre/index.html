@@ -22,19 +22,24 @@
     <div id="relief-accueil" class="relief"></div>
   </main>
 
-  <main id="course" class="large" hidden>
-    <div id="question"></div>
-    <div><div id="qui"></div><p id="dit" aria-live="polite"></p></div>
-    <div id="relief-course" class="relief"></div>
-    <dl id="chiffres"></dl>
-    <div class="rang">
-      <button id="parler" class="go">Parler</button>
-      <button id="ouvrir-journal" class="sec">Tout ce qui s'est dit</button>
-      <button id="arreter" class="sec">Rentrer</button>
+  <div id="scene">
+    <section id="voix" aria-label="La radio" hidden>
+      <div><b id="qui"></b><small id="quand"></small></div>
+      <div><small id="question"></small><p id="dit" aria-live="polite"></p></div>
+      <button id="suivante" class="bt" data-a="dire">Phrase suivante</button>
+      <button id="parler" class="bt">Parler</button>
+      <button id="ouvrir-journal" class="bt">Tout ce qui s'est dit</button>
+      <button id="arreter" class="bt">Couper la radio</button>
+    </section>
+    <div id="modif" role="toolbar" aria-label="Modifier mon dashboard" hidden>
+      <p><b>Glisse une tuile</b> pour la déplacer. <b>Tire son coin</b> pour l'agrandir ou la réduire.</p>
+      <div id="masquees"></div>
+      <button class="bt" data-a="origine">Remettre comme à l'origine</button>
+      <button class="bt" data-a="annuler-modif">Annuler</button>
+      <button id="fini" class="bt" data-a="fini">Terminé</button>
     </div>
-  </main>
-
-  <main id="page" hidden></main>
+    <main id="page" hidden></main>
+  </div>
 
   <aside aria-label="Assistant" hidden>
     <h2 id="ti"></h2><p id="vu"></p>
@@ -55,6 +60,7 @@
 </dialog>
 <script src="outils.js"></script>
 <script src="endurance.js"></script>
+<script src="tuiles.js"></script>
 <script src="page.js"></script>
 </body>
 </html>
