@@ -19,6 +19,8 @@ voitures (c'est ce que lit TinyPedal). Si ce n'est pas le cas, les champs resten
 
 import statistics
 
+from .ecarts import classe_a_energie, ecart
+
 TOURS_CONSO = 3            # conso d'un rival = médiane de ses 3 derniers tours propres
 SEUIL_ECONOMIE_PCT = 3.0   # « économise » : conso au moins 3 % sous la médiane de sa catégorie
 VITESSE_ARRETEE_KMH = 3.0
@@ -51,6 +53,8 @@ def noter_passage(v, ligne):
     v.degats = ligne.get("degats_carrosserie") or 0
     if p["compose"] and (not v.composes or v.composes[-1][1] != p["compose"]):
         v.composes.append((p["num"], p["compose"]))
+    if prec is not None and p["usure"] is not None and prec["usure"] is not None and p["usure"] != prec["usure"]:
+        v.usure_vue = True
     if prec is None or p["num"] != prec["num"] + 1:
         return
     # Pneus neufs ? (l'usure moyenne restante remonte nettement)
@@ -92,8 +96,11 @@ def suivre_arret(v, ligne, et):
         v._arret_en_cours = None
         if et - a["entree_et"] < 5:   # simple passage de la ligne d'entrée, pas un arrêt
             return
-        pneus = (a.get("usure_apres") is not None and a.get("usure_avant") is not None
-                 and a["usure_apres"] > a["usure_avant"] + 3)
+        # Pneus changés ? Vrai si l'usure est remontée, faux si elle n'a pas bougé ALORS qu'on la voit vivre
+        # d'habitude, None sinon : une usure figée à 100 % n'est pas la preuve qu'il a gardé ses pneus.
+        remontee = (a.get("usure_apres") is not None and a.get("usure_avant") is not None
+                    and a["usure_apres"] > a["usure_avant"] + 3)
+        pneus = True if remontee or (a.get("compose_apres") != a.get("compose_avant")) else False if v.usure_vue else None
         ajout = None
         if a.get("carbu_apres") is not None and a.get("carbu_avant") is not None:
             ajout = round(a["carbu_apres"] - a["carbu_avant"], 1)
@@ -109,8 +116,8 @@ def suivre_arret(v, ligne, et):
             "essence_ajoutee_pct": ajout, "plein_ajoute_pct": plein,
             "compose": a.get("compose_apres") if a.get("compose_apres") != a.get("compose_avant") else None,
         })
-        if pneus:
-            v.tour_pneus_neufs = ligne["tours"]
+        if pneus is not False:
+            v.tour_pneus_neufs = ligne["tours"] if pneus else None
 
 
 # ====================================================================== analyses
@@ -157,7 +164,7 @@ def fiche_rival(suivi, l, mon_autonomie=None):
          "aux_stands": l.get("aux_stands"), "arrets": l.get("arrets"), "penalites": l.get("penalites"),
          "degats": l.get("degats_carrosserie") or 0}
     usure = l.get("usure_pneus_pct")
-    if usure:
+    if usure and v is not None and v.usure_vue:
         f["usure_pneus_min_pct"] = round(min(usure), 1)
     if v is None:
         return f
@@ -166,7 +173,8 @@ def fiche_rival(suivi, l, mon_autonomie=None):
     autonomies = []
     # Rival à énergie virtuelle (Hypercar, GT3) : on ne compte que l'énergie. Son essence n'est pas montrée par
     # le jeu, et l'énergie suffit : « au plus tard » reste vrai s'il a mis moins d'essence.
-    a_energie = l.get("energie_virtuelle_pct") is not None and not l.get("est_joueur")
+    # Énergie pas (encore) transmise pour une voiture qui en a : autonomie inconnue, surtout pas celle de l'essence.
+    a_energie = (l.get("energie_virtuelle_pct") is not None or classe_a_energie(l["classe"])) and not l.get("est_joueur")
     if a_energie:
         f["litres"] = f["carburant_pct"] = None
         for cle in ("conso_l", "conso_pct"):
@@ -186,13 +194,14 @@ def fiche_rival(suivi, l, mon_autonomie=None):
         f["arret_dans_tours"] = int(aut)
         if mon_autonomie is not None:
             f["relais_plus_long_que_moi_tours"] = round(aut - mon_autonomie, 1) + 0.0
-    f["tours_sur_pneus"] = l["tours"] - v.tour_pneus_neufs
+    if v.tour_pneus_neufs is not None:
+        f["tours_sur_pneus"] = l["tours"] - v.tour_pneus_neufs
     if v.tour_dernier_arret is not None:
         f["tours_depuis_arret"] = l["tours"] - v.tour_dernier_arret
     if v.arrets_mesures:
         dernier = v.arrets_mesures[-1]
         f["dernier_arret"] = dernier
-        if not dernier["pneus"] and len(v.arrets_mesures) >= 1:
+        if dernier["pneus"] is False:
             f["pneus_doubles"] = True   # dernier arrêt sans changer les pneus
         f["duree_arret_moy_s"] = _r(_med([a["duree_arret_s"] for a in v.arrets_mesures]), 1)
     perte = perte_stands_voiture(v)
@@ -255,15 +264,15 @@ def analyse_muret(suivi):
             base = meme if len(meme) >= 2 else autres
             cible = _med([c.get(cle) for c in base])
             if f.get(cle) and cible:
-                ecart = (f[cle] / cible - 1) * 100
-                f["conso_vs_classe_pct"] = round(ecart, 1)
-                if ecart <= -SEUIL_ECONOMIE_PCT:
+                de_plus = (f[cle] / cible - 1) * 100
+                f["conso_vs_classe_pct"] = round(de_plus, 1)
+                if de_plus <= -SEUIL_ECONOMIE_PCT:
                     f["economise"] = True
-                elif ecart >= SEUIL_ECONOMIE_PCT:
+                elif de_plus >= SEUIL_ECONOMIE_PCT:
                     f["pousse"] = True
                 break
-        f["ecart_s"] = round(l["ecart_leader_s"] - moi["ecart_leader_s"], 1) \
-            if l.get("tours_derriere_leader") == moi.get("tours_derriere_leader") else None
+        s, _ = ecart(moi, l) if e.get("session", {}).get("est_course", True) else (None, None)
+        f["ecart_s"] = round(s, 1) if s is not None else None
         fiches.append(f)
     fiches.sort(key=lambda f: f["position_classe"])
     proches = [f for f in fiches if abs(f["position_classe"] - moi["position_classe"]) <= 2]
@@ -337,12 +346,14 @@ def suivre_flux(suivi, etat, et):
                 suivi._alerte(("flux_accident", pilote, ev.get("temps_s")), 2, "incident",
                               "Gros accident devant toi, prudence.")
         elif ev["type"] == "limites":
+            if ev.get("sans_suite"):    # « No Further Action » : examiné, rien de compté
+                continue
             stat["limites"] += 1
             if ev.get("points") is not None:
                 stat["points"] = ev["points"]
             if proche and ev.get("points") and suivi.dernier.get("session", {}).get("limites_piste_points_par_penalite"):
                 seuil = suivi.dernier["session"]["limites_piste_points_par_penalite"]
-                if ev["points"] >= seuil - 1:
+                if seuil - 1 <= ev["points"] < seuil:
                     suivi._alerte(("flux_limites", pilote, ev["points"]), 3, "rivaux",
                                   f"La {nom} est à {ev['points']:g} points de limites, presque pénalisée.")
         elif ev["type"] == "penalite":

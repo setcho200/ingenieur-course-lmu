@@ -22,6 +22,7 @@ import math
 import statistics
 
 from . import plan_course
+from .ecarts import ecart as ecart_entre
 from .memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets
 
 PENALITE_TOUR_SORTIE_S = 1.5   # HYPOTHÈSE : pneus froids au tour de sortie (LMU, pneus neufs non chauffés)
@@ -97,6 +98,8 @@ def temps_pneus(suivi):
         for a in v.arrets_mesures:
             if a.get("plein_ajoute_pct") is None:
                 continue
+            if a["pneus"] is None:
+                continue    # on ne sait pas s'il les a changés
             (avec if a["pneus"] else sans).append(a["duree_arret_s"] - 0.12 * a["plein_ajoute_pct"])
     if avec and sans:
         d = _med(avec) - _med(sans)
@@ -173,7 +176,8 @@ def undercut(suivi, perte, deg):
     for l in e.get("classement", []):
         if l is moi or l["classe"] != moi["classe"] or abs(l["position_classe"] - moi["position_classe"]) != 1:
             continue
-        if l.get("tours_derriere_leader") != moi.get("tours_derriere_leader"):
+        ecart, _ = ecart_entre(moi, l)      # > 0 : il est derrière moi
+        if ecart is None:
             continue
         f = fiche_rival(suivi, l)
         k = f.get("arret_dans_tours")
@@ -182,9 +186,8 @@ def undercut(suivi, perte, deg):
         # Undercut réel : je m'arrête 1 ou 2 tours avant lui ; pendant ces tours, mes pneus neufs contre
         # ses pneus usés (dégradation × son âge de pneus), moins la pénalité de mon tour de sortie.
         avance = min(2, k)
-        son_age = f.get("tours_sur_pneus") or mon_age or 0
+        son_age = f["tours_sur_pneus"] if f.get("tours_sur_pneus") is not None else mon_age or 0
         gain = avance * deg["s_par_tour"] * son_age - PENALITE_TOUR_SORTIE_S
-        ecart = l["ecart_leader_s"] - moi["ecart_leader_s"]   # > 0 : il est derrière
         devant = ecart < 0
         item = {"voiture": l["voiture"], "position": "devant" if devant else "derrière",
                 "ecart_s": round(abs(ecart), 1), "il_s_arrete_dans_tours": f.get("arret_dans_tours"),
@@ -259,7 +262,8 @@ def projection_arrivee(suivi):
     for l in e.get("classement", []):
         if l is moi or l["classe"] != moi["classe"] or abs(l["position_classe"] - moi["position_classe"]) > 2:
             continue
-        if l.get("tours_derriere_leader") != moi.get("tours_derriere_leader"):
+        ecart, _ = ecart_entre(moi, l)      # > 0 : il est derrière moi
+        if ecart is None:
             continue
         diff = suivi._difference_rythme(l["_id"], n=5)   # > 0 : je suis plus rapide
         if diff is None:
@@ -271,7 +275,6 @@ def projection_arrivee(suivi):
             manque = restant - f["autonomie_tours"]
             plein = relais or st.get("tours_par_relais_plein")
             ses_arrets = 0 if manque <= 0 else (math.ceil(manque / plein) if plein else None)
-        ecart = l["ecart_leader_s"] - moi["ecart_leader_s"]   # > 0 : il est derrière moi
         proj = ecart + diff * restant
         if ses_arrets is not None and perte:
             proj += (ses_arrets - mes_arrets) * perte
@@ -324,11 +327,29 @@ def trafic(suivi):
     return res
 
 
+# Épaisseur (mm) où le frein lâche, mesurée par la communauté (valeurs de TinyPedal) : bien avant zéro.
+RUPTURE_FREIN_MM = {"gt3": 30.0, "gte": 30.0}
+RUPTURE_FREIN_DEFAUT_MM = 25.0
+
+
+def _rupture_frein(classe):
+    c = (classe or "").lower()
+    return next((mm for k, mm in RUPTURE_FREIN_MM.items() if k in c), RUPTURE_FREIN_DEFAUT_MM)
+
+
+def frein_restant_pct(mm, neuf, classe):
+    """Part UTILE du frein encore disponible : 0 % = il lâche. Compter depuis 0 mm affichait 70 % à un frein mort."""
+    rupture = _rupture_frein(classe)
+    if not neuf or neuf <= rupture + 1:
+        return None
+    return max(0.0, min(100.0, (mm - rupture) / (neuf - rupture) * 100))
+
+
 def freins_projetes(suivi):
     """Usure des freins : % perdu par tour et ce qui restera à l'arrivée."""
     st = suivi.analyse_strategie()
     pneus = suivi.dernier.get("pneus", {})
-    if not suivi.freins_mm_neufs or not pneus:
+    if not suivi.freins_mm_neufs or not suivi.freins_neufs_connus or not pneus:
         return {}
     hist = suivi.__dict__.setdefault("_hist_freins", [])
     j = suivi.dernier.get("joueur", {})
@@ -347,13 +368,13 @@ def freins_projetes(suivi):
     restant = st.get("tours_avant_arrivee")
     for i, r in enumerate(("AVG", "AVD", "ARG", "ARD")):
         neuf = suivi.freins_mm_neufs[i]
-        par_tour = (e0[i] - e1[i]) / (t1 - t0) / neuf * 100 if neuf else None
-        if par_tour is None or par_tour <= 0:
+        reste = frein_restant_pct(e1[i], neuf, j.get("classe"))
+        if reste is None or e0[i] <= e1[i]:
             continue
-        reste = e1[i] / neuf * 100
+        par_tour = (e0[i] - e1[i]) / (t1 - t0) / (neuf - _rupture_frein(j.get("classe"))) * 100
         item = {"restant_pct": round(reste), "pct_par_tour": round(par_tour, 2)}
         if restant is not None:
-            item["arrivee_pct"] = round(reste - par_tour * restant)
+            item["arrivee_pct"] = max(0, round(reste - par_tour * restant))
         res[r] = item
     if res:
         pire = min(res.values(), key=lambda x: x.get("arrivee_pct", x["restant_pct"]))
@@ -429,30 +450,33 @@ def et_si(suivi, arret_au_tour=None, pneus=True, arrets=None):
     panne = bool(arrets and st.get("dernier_tour_possible") and arrets[0] > st["dernier_tour_possible"])
     age0 = (suivi.tours_joueur[-1].get("age_pneus") or 0) if suivi.tours_joueur else 0
     total = _simuler(tour0, fin, rythme, age0, set(arrets), perte, deg, pneus, t_pneus)
-    mon_fin = moi["ecart_leader_s"] + total
+    mon_fin, un_tour_devant = total, 0
     from .muret import fiche_rival
     classement = [(mon_fin, "moi")]
     for l in e.get("classement", []):
-        if l["classe"] != moi["classe"] or l is moi or l.get("tours_derriere_leader") != moi.get("tours_derriere_leader"):
+        if l["classe"] != moi["classe"] or l is moi:
+            continue
+        ecart, tours = ecart_entre(moi, l)
+        if ecart is None:
+            un_tour_devant += tours < 0
             continue
         diff = suivi._difference_rythme(l["_id"], n=5)
         if diff is None:
             continue
         f = fiche_rival(suivi, l)
-        ses_arrets = set()
+        ses_arrets = set(arrets)    # autonomie inconnue : autant d'arrêts que moi, pas zéro
         if f.get("autonomie_tours") is not None:
             ses_arrets = set(_plan_arrets(tour0 + int(f["autonomie_tours"]), fin,
                                           f.get("relais_typique_tours") or plein))
-        son_total = _simuler(tour0, fin, rythme + diff, f.get("tours_sur_pneus") or age0, ses_arrets,
+        son_total = _simuler(tour0, fin, rythme + diff, f["tours_sur_pneus"] if f.get("tours_sur_pneus") is not None else age0, ses_arrets,
                              f.get("perte_stands_s") or perte, deg)
-        classement.append((l["ecart_leader_s"] + son_total, l["voiture"]))
+        classement.append((ecart + son_total, l["voiture"]))
     classement.sort()
     pos = [x for _, x in classement].index("moi") + 1
     devant = classement[pos - 2] if pos >= 2 else None
     derriere = classement[pos] if pos < len(classement) else None
     return {"arrets": arrets, "pneus": pneus, "panne_seche": panne, "temps_restant_projete_s": round(total),
-            "position_classe_projetee": pos + sum(1 for l in e.get("classement", []) if l["classe"] == moi["classe"]
-                                                  and l.get("tours_derriere_leader", 0) < moi.get("tours_derriere_leader", 0)),
+            "position_classe_projetee": pos + un_tour_devant,
             "devant": {"voiture": devant[1], "ecart_s": round(mon_fin - devant[0], 1)} if devant else None,
             "derriere": {"voiture": derriere[1], "ecart_s": round(derriere[0] - mon_fin, 1)} if derriere else None}
 

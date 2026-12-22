@@ -32,6 +32,7 @@ from pathlib import Path
 from . import muret, plan_course, strategie
 from .circuits import CarteCircuit
 from .coach import Coach
+from .ecarts import classe_a_energie, ecart
 from .incidents import SurveillanceIncidents
 
 ROUES = ("AVG", "AVD", "ARG", "ARD")
@@ -91,7 +92,10 @@ class Voiture:
         # V0.7 Muret : essence / énergie / pneus de CHAQUE voiture, relevés à chaque passage sur la ligne
         self.passages = deque(maxlen=TOURS_VOITURE_GARDES)  # dicts : num, carbu_pct, litres, ve, usure, stands
         self.conso = deque(maxlen=TOURS_VOITURE_GARDES)     # dicts : num, conso_pct, conso_l, conso_ve
-        self.tour_pneus_neufs = ligne["tours"]
+        # Âge des pneus et du relais : connus seulement si la voiture ne s'est pas arrêtée avant qu'on la voie
+        # (application lancée en pleine course). None = on ne sait pas.
+        self.tour_pneus_neufs = 0 if not ligne.get("arrets") else None
+        self.usure_vue = False      # l'usure de ses pneus a déjà bougé : le jeu la transmet vraiment
         self.composes = []          # (n° de tour, composé) à chaque changement
         self.arrets_mesures = []    # dicts : tour, duree_arret_s (voiture à l'arrêt), duree_voie_s, pneus, essence
         self._arret_en_cours = None
@@ -150,8 +154,10 @@ class SuiviCourse:
         self._memo = {}
         self._fichier = None
         self.usure_debut_pneus = None
+        self.age_pneus_connu = True
         self.tour_debut_pneus = 0
         self.freins_mm_neufs = None
+        self.freins_neufs_connus = True
         self.dernier_usure = {}
         self._position_ligne = None
         self.flux = deque(maxlen=200)    # flux de résultats : incidents, limites, pénalités de tous
@@ -403,6 +409,9 @@ class SuiviCourse:
         # Pneus neufs ? (l'usure restante remonte)
         if usure and (self.usure_debut_pneus is None or
                       sum(usure.values()) > sum(self.dernier_usure.values()) + 4):
+            # Première lecture en pleine course avec des pneus entamés : leur âge exact est inconnu
+            self.age_pneus_connu = (self.usure_debut_pneus is not None or j["tours_completes"] < 1
+                                    or min(usure.values()) >= 98)
             if self.usure_debut_pneus is not None:
                 self._evenement(et, j["tours_completes"], "Pneus neufs montés.")
             self.usure_debut_pneus = dict(usure)
@@ -412,6 +421,10 @@ class SuiviCourse:
         # Freins neufs (API web) : on retient l'épaisseur la plus grande vue
         epaisseurs = [p[r].get("frein_epaisseur_mm") for r in ROUES if r in p]
         if all(epaisseurs) and epaisseurs:
+            if self.freins_mm_neufs is None and j["tours_completes"] > 1:
+                self.freins_neufs_connus = False    # premier relevé en pleine course : déjà usés, on ne sait pas de combien
+            elif self.freins_mm_neufs is not None and sum(epaisseurs) > sum(self.freins_mm_neufs) + 1:
+                self.freins_neufs_connus = True
             if self.freins_mm_neufs is None or sum(epaisseurs) > sum(self.freins_mm_neufs) + 1:
                 self.freins_mm_neufs = epaisseurs
 
@@ -425,7 +438,9 @@ class SuiviCourse:
                                 "carbu_debut": litres, "ve_debut": ve, "fin_tour": None})
         # Ravitaillement détecté
         ancien_c = ancien.get("carburant", {}) if ancien else {}
-        if litres is not None and ancien_c.get("litres") is not None and litres > ancien_c["litres"] + 0.8:
+        # À 10 lectures par seconde le plein monte par petites touches (0,2 L) : toute hausse nette compte
+        if any(a is not None and b is not None and a > b + 0.05
+               for a, b in ((litres, ancien_c.get("litres")), (ve, ancien_c.get("energie_virtuelle_pct")))):
             if self.tour_en_cours:
                 self.tour_en_cours["ravitaillement"] = True
 
@@ -771,15 +786,18 @@ class SuiviCourse:
         for zone, n in dg.get("carrosserie", {}).items():
             if n > adg.get("carrosserie", {}).get(zone, 0):
                 self._evenement(et, tour, f"Dégâts carrosserie {zone} ({'importants' if n >= 2 else 'légers'}).")
+        if dg.get("pieces_detachees") and not adg.get("pieces_detachees"):
+            self._evenement(et, tour, "Aileron arrière arraché.")
+            self._alerte(("aileron", j["arrets"]), 1, "degats", "T'as perdu l'aileron arrière. Roule doucement et rentre aux stands.")
         if dg.get("surchauffe_moteur") and not adg.get("surchauffe_moteur"):
             self._alerte(("surchauffe", tour), 1, "voiture", "Le moteur surchauffe ! Dégage les entrées d'air, sors de l'aspiration.")
         # Limites de piste
         v, av = etat.get("voiture", {}), (ancien.get("voiture", {}) if ancien else {})
         if (v.get("limites_piste_points") or 0) > (av.get("limites_piste_points") or 0):
             n = v["limites_piste_points"]
-            self._evenement(et, tour, f"Limites de piste : {n} point(s).")
+            self._evenement(et, tour, f"Limites de piste : {n:g} point(s).")
             par_penalite = etat["session"].get("limites_piste_points_par_penalite")
-            reste = f", encore {par_penalite - n} avant la pénalité" if par_penalite and par_penalite > n else ""
+            reste = f", encore {par_penalite - n:g} avant la pénalité" if par_penalite and par_penalite > n else ""
             self._alerte(("limites", n), 2, "limites", f"Attention aux limites de piste{reste}." if reste else
                          _tourner(tour, "Attention aux limites de piste.", "Tu débordes un peu, garde deux roues dedans."))
         # Météo
@@ -844,10 +862,11 @@ class SuiviCourse:
             return None
         _, derriere = _voisins_classe(etat.get("classement", []), j)
         if not derriere or derriere.get("aux_stands") or derriere.get("statut") != "en course" \
-                or derriere.get("tours_derriere_leader") != j.get("tours_derriere_leader"):
+                or (derriere.get("progres_tours") is None
+                    and derriere.get("tours_derriere_leader") != j.get("tours_derriere_leader")):
             return None
-        ecart = j.get("ecart_derriere_meme_classe_s")
-        return ecart if ecart and ecart > 0 else None
+        s = j.get("ecart_derriere_meme_classe_s")   # None s'il est à un tour
+        return s if s and s > 0 else None
 
     def _dernier_tour_au_temps(self, etat):
         """Course au temps, chrono écoulé : ce tour est-il mon dernier ? Oui, sauf si le leader est derrière
@@ -1006,16 +1025,17 @@ class SuiviCourse:
         s = self.analyse_session()
         prev = []
         for x in m.get("previsions") or []:
-            moment = x.get("moment")
-            frac = {"début": 0, "25 %": 0.25, "50 %": 0.5, "75 %": 0.75, "fin": 1.0}.get(moment)
+            frac = x.get("debut")
             y = dict(x)
             if frac is not None and s.get("duree_totale_s"):
-                dans = frac * s["duree_totale_s"] - (s["duree_totale_s"] - (s["temps_restant_s"] or 0))
-                y["dans_s"] = round(dans)
+                ecoule = s["duree_totale_s"] - (s["temps_restant_s"] or 0)
+                y["dans_s"] = round(frac * s["duree_totale_s"] - ecoule)    # < 0 : bloc déjà commencé
+                y["fini"] = (frac + 0.2) * s["duree_totale_s"] <= ecoule
+                y["en_cours"] = y["dans_s"] <= 0 and not y["fini"]
             prev.append(y)
         if prev:
             res["previsions"] = prev
-            futur = [x for x in prev if x.get("dans_s") is None or x["dans_s"] > -900]
+            futur = [x for x in prev if not x.get("fini")]
             if futur:
                 pire = max(futur, key=lambda x: x.get("risque_pluie_pct") or 0)
                 res["risque_pluie_max_pct"] = pire.get("risque_pluie_pct")
@@ -1221,6 +1241,8 @@ class SuiviCourse:
             "tours_restants_ve": _arrondi(t_ve),
             "tours_restants": _arrondi(reste),
             "limitant": limitant,
+            # Voiture à énergie dont le jeu ne donne pas l'énergie : l'essence seule ferait croire qu'on a le temps
+            "energie_inconnue": ve is None and classe_a_energie(j.get("classe")),
             "fraction_tour": round(fraction, 2),
             "tour_actuel_conso_l": _arrondi(tour_actuel_l, 2),
             "batterie_pct": c.get("batterie_pct"),
@@ -1234,10 +1256,10 @@ class SuiviCourse:
         """Autonomie en tours sans arrondi (essence ou énergie, la plus courte), conso moyenne sur 5 tours."""
         cb = self.analyse_carburant()
         options = []
-        if cb["litres"] is not None and (cb["conso_moy_5"] or cb["conso_moy"]):
-            options.append(cb["litres"] / (cb["conso_moy_5"] or cb["conso_moy"]))
-        if cb["ve_pct"] is not None and cb["conso_ve_moy"]:
-            options.append(cb["ve_pct"] / (_moyenne(cb["conso_ve_derniers"]) or cb["conso_ve_moy"]))
+        if cb.get("litres") is not None and (cb.get("conso_moy_5") or cb.get("conso_moy")):
+            options.append(cb["litres"] / (cb.get("conso_moy_5") or cb["conso_moy"]))
+        if cb.get("ve_pct") is not None and cb.get("conso_ve_moy"):
+            options.append(cb["ve_pct"] / (_moyenne(cb.get("conso_ve_derniers") or []) or cb["conso_ve_moy"]))
         return min(options) if options else None
 
     def analyse_strategie(self):
@@ -1367,20 +1389,28 @@ class SuiviCourse:
         moi = next((l for l in cl if l["est_joueur"]), None)
         if not moi:
             return None
-        meme = [l for l in cl if l["classe"] == moi["classe"] and not l["est_joueur"]
-                and l["tours_derriere_leader"] == moi["tours_derriere_leader"] and l["statut"] == "en course"]
-        apres = moi["ecart_leader_s"] + perte
-        doubles = [l for l in meme if moi["ecart_leader_s"] < l["ecart_leader_s"] < apres]
-        devant = [l for l in meme if l["ecart_leader_s"] <= apres]
-        derriere = [l for l in meme if l["ecart_leader_s"] > apres]
-        res = {"places_perdues": len(doubles), "position_classe_apres": len(devant) + 1,
-               "voitures_qui_passent": [l["voiture"] for l in sorted(doubles, key=lambda l: l["ecart_leader_s"])][:4]}
+        # [(secondes derrière moi, voiture)] : négatif = devant. Celles à un tour ou plus sont à part.
+        meme, un_tour_devant = [], 0
+        for l in cl:
+            if l["classe"] != moi["classe"] or l["est_joueur"] or l["statut"] != "en course":
+                continue
+            s, tours = ecart(moi, l)
+            if s is not None:
+                meme.append((s, l))
+            elif tours < 0:
+                un_tour_devant += 1
+        meme.sort(key=lambda x: x[0])
+        doubles = [l for s, l in meme if 0 < s < perte]
+        devant = [x for x in meme if x[0] <= perte]
+        derriere = [x for x in meme if x[0] > perte]
+        res = {"places_perdues": len(doubles), "position_classe_apres": un_tour_devant + len(devant) + 1,
+               "voitures_qui_passent": [l["voiture"] for l in doubles][:4]}
         if devant:
-            x = max(devant, key=lambda l: l["ecart_leader_s"])
-            res["devant_apres"] = {"voiture": x["voiture"], "ecart_s": round(apres - x["ecart_leader_s"], 1)}
+            s, x = devant[-1]
+            res["devant_apres"] = {"voiture": x["voiture"], "ecart_s": round(perte - s, 1)}
         if derriere:
-            x = min(derriere, key=lambda l: l["ecart_leader_s"])
-            res["derriere_apres"] = {"voiture": x["voiture"], "ecart_s": round(x["ecart_leader_s"] - apres, 1)}
+            s, x = derriere[0]
+            res["derriere_apres"] = {"voiture": x["voiture"], "ecart_s": round(s - perte, 1)}
         # Parmi celles qui me passent, combien doivent encore s'arrêter avant moi (relais déjà long) ?
         res["doivent_encore_s_arreter"] = sum(
             1 for l in doubles if self.voitures.get(l["_id"]) and self.voitures[l["_id"]].tour_dernier_arret is not None
@@ -1396,7 +1426,7 @@ class SuiviCourse:
         if not p:
             return {}
         tours_pneus = j["tours_completes"] - self.tour_debut_pneus
-        res = {"tours_sur_ces_pneus": tours_pneus, "compose": p.get("AVG", {}).get("compose"), "roues": {}}
+        res = {"tours_sur_ces_pneus": tours_pneus, "age_connu": self.age_pneus_connu, "compose": p.get("AVG", {}).get("compose"), "roues": {}}
         strat = self.analyse_strategie()
         relais_restant = strat.get("tours_complets_restants")
         relais_plein = strat.get("tours_par_relais_plein")
@@ -1425,9 +1455,10 @@ class SuiviCourse:
                 roue["usure_fin_relais"] = round(x["usure_restante_pct"] - par_tour * relais_restant, 1)
                 if relais_plein:
                     roue["usure_fin_double_relais"] = round(x["usure_restante_pct"] - par_tour * (relais_restant + relais_plein), 1)
-            if x.get("frein_epaisseur_mm") and self.freins_mm_neufs:
-                neuf = self.freins_mm_neufs[ROUES.index(r)]
-                roue["frein_restant_pct"] = round(x["frein_epaisseur_mm"] / neuf * 100) if neuf else None
+            if x.get("frein_epaisseur_mm") and self.freins_mm_neufs and self.freins_neufs_connus:
+                reste = strategie.frein_restant_pct(x["frein_epaisseur_mm"], self.freins_mm_neufs[ROUES.index(r)],
+                                                    j.get("classe"))
+                roue["frein_restant_pct"] = round(reste) if reste is not None else None
             # Indices de réglage (prudents)
             bords = (inter + ext) / 2
             if c_ - bords > 5:
@@ -1453,6 +1484,7 @@ class SuiviCourse:
         if not moi:
             return {}
         mon_rythme = self.analyse_rythme()["moyenne_3"]
+        course = e["session"].get("est_course", True)
 
         def fiche(l, role):
             v = self.voitures.get(l["_id"])
@@ -1461,7 +1493,9 @@ class SuiviCourse:
                 ref = min(propres)
                 propres = [t for t in propres if t <= ref * 1.07]
             moy = _moyenne(propres[-3:])
-            ecart, tours = _ecart(moi, l)
+            # Aux essais et en qualification, le classement se fait au meilleur tour : le « voisin » peut être
+            # n'importe où sur la piste, son écart est une différence de chrono, pas une distance.
+            ecart, tours = _ecart(moi, l) if course else (None, None)
             fiche = {
                 "role": role, "voiture": l["voiture"], "pilote": l["pilote"], "classe": l["classe"],
                 "position": l["position"], "position_classe": l["position_classe"],
@@ -1472,8 +1506,10 @@ class SuiviCourse:
             }
             if v and v.tour_dernier_arret is not None:
                 fiche["tours_depuis_arret"] = l["tours"] - v.tour_dernier_arret
-            elif v:
+            elif v and not l.get("arrets"):
                 fiche["tours_depuis_arret"] = l["tours"]
+            if not course and l.get("meilleur_tour_s") and moi.get("meilleur_tour_s"):
+                fiche["ecart_meilleur_tour_s"] = round(l["meilleur_tour_s"] - moi["meilleur_tour_s"], 3)
             if v and v.longueurs_relais:
                 fiche["relais_typique_tours"] = round(_moyenne(v.longueurs_relais[-3:]))
             if tours == 0 and ecart is not None:
@@ -1638,9 +1674,8 @@ def _voisins_classe(classement, j):
 
 def _ecart(moi, lui):
     """(écart en secondes, écart en tours). Négatif = il est devant moi."""
-    if lui["tours_derriere_leader"] != moi["tours_derriere_leader"]:
-        return None, lui["tours_derriere_leader"] - moi["tours_derriere_leader"]  # < 0 : il a des tours d'avance
-    return round(lui["ecart_leader_s"] - moi["ecart_leader_s"], 1), 0
+    s, tours = ecart(moi, lui)
+    return (round(s, 1) if s is not None else None), tours
 
 
 def detecter_virages(trace, longueur):

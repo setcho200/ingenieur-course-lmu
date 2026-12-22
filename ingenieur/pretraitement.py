@@ -221,7 +221,7 @@ def f_pneus(a, e, q):
     if not roues:
         return None, "rien sur les pneus"
     pire = min(roues, key=lambda k: roues[k]["usure_restante"])
-    txt = (f"{pn.get('compose')}, {pn.get('tours_sur_ces_pneus')} tours dessus ; le plus usé : {ROUES[pire]} à "
+    txt = (f"{pn.get('compose')}, {'au moins ' if pn.get('age_connu') is False else ''}{pn.get('tours_sur_ces_pneus')} tours dessus ; le plus usé : {ROUES[pire]} à "
            f"{nombre(roues[pire]['usure_restante'], 0)} pour cent, environ {nombre(roues[pire].get('usure_fin_relais'), 0)} "
            "en fin de relais")
     hors = []
@@ -256,13 +256,13 @@ def f_pluie(a, e, q):
     if m.get("humidite_piste_moy_pct") is None:
         return None, "rien sur la météo"
     txt = (f"humidité de la piste {nombre(m['humidite_piste_moy_pct'], 0)} pour cent (pneus pluie plus rapides dès "
-           f"{nombre(m.get('seuil_pneus_pluie_pct', 5), 0)}) ; pluie {nombre(m.get('pluie_pct'), 0)} pour cent")
+           f"{nombre(m.get('seuil_pneus_pluie_pct', 5), 0)}) ; force de la pluie {nombre(m.get('pluie_pct'), 0)} pour cent")
     if m.get("tendance_humidite_10min"):
         txt += f" ; humidité {'+' if m['tendance_humidite_10min'] > 0 else ''}{nombre(m['tendance_humidite_10min'], 0)} points en 10 minutes"
-    prev = [p for p in m.get("previsions") or [] if (p.get("dans_s") or 0) > 0 and p.get("risque_pluie_pct")]
+    prev = [p for p in m.get("previsions") or [] if ((p.get("dans_s") or 0) > 0 or p.get("en_cours")) and p.get("risque_pluie_pct")]
     if prev:
         p = max(prev[:2], key=lambda p: p["risque_pluie_pct"])
-        txt += f" ; prévision : {p['risque_pluie_pct']} pour cent de risque de pluie dans {duree(p['dans_s'])}"
+        txt += f" ; prévision : {p['risque_pluie_pct']} pour cent de risque de pluie {'en ce moment' if p.get('en_cours') else 'dans ' + duree(p['dans_s'])}"
     seuil = m.get("seuil_pneus_pluie_pct", 5)
     h = m["humidite_piste_moy_pct"]
     txt += " ; DÉCISION : " + ("BOX PNEUS PLUIE" if h >= seuil else "PAS ENCORE, reste en slicks"
@@ -318,7 +318,11 @@ def f_drapeau(a, e, q):
 def _ecart_rival(a, role, mot=None):
     mot = mot or role
     r = _rival(a, role)
-    if not r or r.get("ecart_s") is None:
+    if r and r.get("ecart_tours"):
+        return f"{r['voiture']} à {abs(r['ecart_tours'])} tour(s) {mot}", None
+    if r and r.get("ecart_s") is None:
+        return None, f"écart avec la voiture {mot} pas mesuré (hors course, seuls les chronos comptent)"
+    if not r:
         return None, f"pas de voiture {mot} dans ta classe"
     txt = f"{r['voiture']} à {ecart(r['ecart_s'])} {mot}"
     rec, cinq = r.get("je_suis_plus_rapide_de_s_par_tour"), r.get("je_suis_plus_rapide_de_s_par_tour_5")

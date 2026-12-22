@@ -64,6 +64,8 @@ class TestAnnonces(unittest.TestCase):
                 i, meme = i - 1, [l for l in e["classement"] if l["classe"] == j["classe"]]
             meme[i + 1].update(statut="en course", aux_stands=False,
                                tours_derriere_leader=j["tours_derriere_leader"] + tour_de_retard)
+            if tour_de_retard:      # sans position précise, on se fie aux tours de retard
+                meme[i + 1]["progres_tours"] = None
         self.suivi._deja_alerte.clear()
         self.suivi.alertes.clear()
         self.lire(modifier)
