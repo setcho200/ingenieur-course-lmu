@@ -32,18 +32,17 @@ def _propres(tours):
 
 def _dixiemes(s):
     """0.34 -> « 3 dixièmes », 1.2 -> « 1 seconde 2 »."""
-    s = abs(s)
-    if s < 1:
-        return f"{max(1, round(s * 10))} dixième{'s' if round(s * 10) > 1 else ''}"
-    entier, dec = int(s), round((s - int(s)) * 10)
-    if dec == 10:
-        entier, dec = entier + 1, 0
+    dixiemes = max(1, round(abs(s) * 10))
+    if dixiemes < 10:
+        return f"{dixiemes} dixième{'s' if dixiemes > 1 else ''}"
+    entier, dec = divmod(dixiemes, 10)
     return f"{entier} seconde{'s' if entier > 1 else ''}" + (f" {dec}" if dec else "")
 
 
 def _temps_tour(t):
-    m, s = divmod(t, 60)
-    return f"{int(m)} minutes {s:04.1f}".replace(".", " et ") if m else f"{s:.1f} secondes"
+    m, reste = divmod(round(t * 10), 600)
+    s, dix = divmod(reste, 10)
+    return f"{m} minute{'s' if m > 1 else ''} {s:02d} et {dix}" if m else f"{s} secondes {dix}"
 
 
 class Bilan:
@@ -51,6 +50,10 @@ class Bilan:
     le dernier tour). observer() est appelé souvent ; le travail n'est fait qu'une fois par tour."""
 
     def __init__(self):
+        self._tours = None  # la liste des tours suivie : le suivi en crée une neuve à chaque session
+        self._vider()
+
+    def _vider(self):
         self._dernier_tour = None
         self.pertes = {}      # virage -> [pertes en s]
         self.noms = {}        # virage -> nom parlé
@@ -61,11 +64,14 @@ class Bilan:
         self.conseils = []      # conseils de coaching à dire (pris par la radio)
 
     def observer(self, suivi):
+        self._changer_session(suivi)
         tours = getattr(suivi, "tours_joueur", None) or []
         n = len(tours)
         if n == self._dernier_tour:
             return
         self._dernier_tour = n
+        if not tours or any(tours[-1].get(k) for k in ("jaune", "entree_stands", "sortie_stands", "invalide")):
+            return  # tour sous full course yellow, aux stands ou invalidé : lent sans que ce soit une faute
         try:
             vir = suivi.analyse_virages()
         except Exception:
@@ -92,6 +98,15 @@ class Bilan:
             if x.get("diagnostic"):
                 d = self.diagnostics.setdefault(v, {})
                 d[x["diagnostic"]] = d.get(x["diagnostic"], 0) + 1
+
+    def _changer_session(self, suivi):
+        """Nouvelle session (ou relancée) : on repart de zéro, sinon les virages d'un autre circuit se mélangent
+        et la fin de la 2e session n'est jamais débriefée."""
+        tours = getattr(suivi, "tours_joueur", None)
+        if tours is not self._tours:
+            if self._tours is not None:
+                self._vider()
+            self._tours = tours
 
     def _coaching(self, tour):
         """Conseil seulement si la même erreur revient (3 tours sur les 4 derniers, au moins 15 centièmes),
@@ -200,7 +215,9 @@ def calculer(suivi, bilan=None):
     incidents = 0
     try:
         a = suivi.analyse()
-        incidents = sum(1 for e in a.get("evenements") or [] if re.search(r"choc|touch|sortie|tête", e.get("texte", ""), re.I))
+        # Mes chocs seulement : ni « Sortie des stands. », ni les accrochages des autres.
+        evenements = list(getattr(suivi, "evenements", None) or a.get("evenements") or [])
+        incidents = sum(1 for e in evenements if re.match(r"(gros )?choc\b", e.get("texte", ""), re.I))
         conso = (a.get("carburant") or {}).get("conso_moy")
     except Exception:
         conso = None
@@ -261,17 +278,22 @@ def objectif(d):
 
 
 def texte_radio(d):
-    """Version courte, dite à la radio (on ne lit pas un rapport au pilote)."""
+    """Version courte, dite à la radio : une impression, un repère, une chose à travailler. La note sur 100 et les
+    trois virages restent à l'écran (texte_complet) : on ne lit pas un rapport au pilote."""
     if not d:
         return "Pas encore assez de tours propres pour un débrief."
-    parties = [f"Débrief : {d['note']} sur 100."]
-    parties.append(f"Meilleur {_temps_tour(d['meilleur'])}, théorique à {_dixiemes(d['ecart_meilleur_theorique'])}."
-                   if d["ecart_meilleur_theorique"] >= 0.05 else f"Meilleur {_temps_tour(d['meilleur'])}, c'est ton tour théorique.")
-    if d["virages"]:
-        noms = ["au " + v["nom"].replace(", ", " ") for v in d["virages"]]
-        liste = noms[0] if len(noms) == 1 else ", ".join(noms[:-1]) + " et " + noms[-1]
-        parties.append(f"Tu perds surtout {liste}.")
-    parties.append(f"Objectif : {d['objectif']}")
+    ouverture = ("Très beau relais" if d["note"] >= 85 else "Bon relais" if d["note"] >= 65 else
+                 "Relais correct, il y a de quoi progresser" if d["note"] >= 45 else "Relais compliqué, on va simplifier")
+    if d["regularite"] <= 0.3:
+        ouverture += ", très régulier"
+    elif d["regularite"] > 0.8:
+        ouverture += ", mais les tours bougent beaucoup"
+    parties = [ouverture + f". Ton meilleur : {_temps_tour(d['meilleur'])}"
+               + (f", et il en reste {_dixiemes(d['ecart_meilleur_theorique'])} dans la voiture."
+                  if d["ecart_meilleur_theorique"] >= 0.05 else ", et c'est ce que la voiture peut faire.")]
+    if d["virages"] and not d["objectif"].startswith(d["virages"][0]["nom"]):
+        parties.append(f"Ça se joue surtout au {d['virages'][0]['nom'].replace(', ', ' ')}.")
+    parties.append(f"Pour la suite, une seule chose : {d['objectif']}")
     return " ".join(parties)
 
 

@@ -45,7 +45,9 @@ DEFAUTS = {
     # Mémoire longue (telemetrie/memoire_longue.py) : ce que l'ingénieur retient d'une session à l'autre.
     # actif : oui / non. dossier_resultats : dossier des fichiers de résultats de LMU
     # (…\Le Mans Ultimate\UserData\Log\Results) ; vide = trouvé tout seul via Steam.
-    "memoire": {"actif": "oui", "dossier_resultats": ""},
+    # apprentissage : garder la radio sur le PC et la relire après la session pour retenir tes préférences
+    # (ingenieur/apprentissage.py ; un appel à l'IA par session).
+    "memoire": {"actif": "oui", "dossier_resultats": "", "apprentissage": "oui"},
 }
 
 
@@ -59,13 +61,24 @@ def dossier():
 FICHIER = dossier() / "config.ini"
 
 
+def _lire_fichier():
+    """Le contenu de config.ini. Fichier abîmé (coupure de courant, modification à la main) : il est mis de côté
+    dans config_abime.ini et l'application s'ouvre avec les réglages par défaut, au lieu de ne plus s'ouvrir."""
+    lu = configparser.ConfigParser(interpolation=None)
+    try:
+        lu.read(FICHIER, encoding="utf-8-sig")  # -sig : le Bloc-notes ajoute parfois une marque au début
+        return lu
+    except (configparser.Error, UnicodeDecodeError):
+        os.replace(FICHIER, FICHIER.with_name("config_abime.ini"))
+        return configparser.ConfigParser(interpolation=None)
+
+
 def charger():
     config = configparser.ConfigParser(interpolation=None)
     config.read_dict(DEFAUTS)
     if FICHIER.exists():
-        lu = configparser.ConfigParser(interpolation=None)
-        lu.read(FICHIER, encoding="utf-8")
-        config.read(FICHIER, encoding="utf-8")
+        lu = _lire_fichier()
+        config.read_dict(lu)
         # Réglages d'une ancienne version : on garde la clé API si elle était utilisée.
         if lu.has_section("cerveau") and not lu.has_option("cerveau", "mode") and lu.get("cerveau", "cle_api", fallback=""):
             config.set("cerveau", "mode", "api")
@@ -105,9 +118,12 @@ def migrer_voix(lu, config):
 
 def enregistrer(config):
     FICHIER.parent.mkdir(parents=True, exist_ok=True)
-    with open(FICHIER, "w", encoding="utf-8") as f:
+    # Écrit à côté puis remplacé d'un coup : un plantage en pleine écriture ne perd pas les réglages.
+    provisoire = FICHIER.with_name("config.ini.tmp")
+    with open(provisoire, "w", encoding="utf-8") as f:
         f.write("; Réglages de l'ingénieur de course IA (modifiés par l'application).\n")
         config.write(f)
+    os.replace(provisoire, FICHIER)
 
 
 def modifier(section, cle, valeur):

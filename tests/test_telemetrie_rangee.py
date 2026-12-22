@@ -117,8 +117,8 @@ class TestTelemetrieRangee(unittest.TestCase):
         prev = self.a["meteo"]["previsions"]
         self.assertTrue(all("dans_s" in p for p in prev))
         meteo = construire_contexte(self.suivi, "il va pleuvoir ?")
-        self.assertIn("(50 % de la session)", meteo)
-        self.assertRegex(meteo, r"dans 2 h \d\d \(50 %")
+        self.assertIn("(de 40 à 60 % de la session)", meteo)
+        self.assertRegex(meteo, r"dans 1 h \d\d \(de 40 à 60 %")
 
     def test_themes(self):
         p = paquets(self.suivi)

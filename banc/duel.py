@@ -20,14 +20,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from banc import scenarios  # noqa: E402
 from banc.ia import tableau  # noqa: E402
 
-SYSTEME = """Tu es un ingénieur de course d'endurance très expérimenté (WEC, Le Mans Ultimate). Pour chaque question
-d'un pilote, deux versions d'une IA radio ont répondu. Les réponses sont lues par une synthèse vocale en pleine course.
-Dis laquelle le pilote préférerait entendre : d'abord la JUSTESSE (chiffres conformes à la situation, rien
-d'inventé, bonne décision), puis la PERTINENCE (répond exactement à la question, rien d'inutile), puis la FORME
-(courte, humaine, facile à comprendre à 300 km/h). Pour une question précise, une réponse directe et précise
-bat une réponse qui part sur autre chose. RÈGLE DU PILOTE : si la donnée demandée n'est pas dans la situation,
-« Je n'ai pas ça. » seul est la bonne réponse ; une réponse partielle, approchée ou qui donne « le plus proche »
-perd. Pour une demande générale ou un encouragement, une courte synthèse (le plus important d'abord) est attendue.
+SYSTEME = """Tu es pilote d'endurance. Tu as roulé des milliers de tours avec un ingénieur dans l'oreille et tu sais ce qui
+aide vraiment à 300 km/h. Pour chaque question d'un pilote, deux versions d'une radio ont répondu. Dis laquelle tu
+préférerais entendre dans ton casque.
+
+1. Élimine ce qui est FAUX : chiffre inventé, mauvais sens, mauvaise décision, danger réel passé sous silence. Un chiffre
+   arrondi ou une situation dite en mots est juste si le sens est vrai : ne préfère JAMAIS une réponse parce qu'elle est
+   plus précise ou plus complète.
+2. Ensuite, laquelle répond à ce que le pilote cherchait DERRIÈRE sa question (être rassuré, décider, savoir où agir,
+   être écouté) et sonne comme un humain qui le connaît, plutôt que comme un écran lu à voix haute ?
+3. Une réponse qui ne donne pas l'information PRÉCISE demandée perd, même si elle est agréable. Si l'information n'existe
+   pas dans la situation, « Je n'ai pas ça. » seul est la bonne réponse.
 « 0 » seulement si elles se valent vraiment.
 
 Réponds UNIQUEMENT par un tableau JSON : [{"id": "...", "meilleure": 1 | 2 | 0, "raison": "une phrase courte"}]"""

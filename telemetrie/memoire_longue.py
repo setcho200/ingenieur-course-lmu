@@ -595,6 +595,9 @@ class MemoireLongue:
         if l_tour is None and ve_tour is None:
             return
         with self._verrou:
+            if session_cle:  # une seule ligne par modèle et par session : la dernière mesure est la meilleure
+                self._cx.execute("DELETE FROM rivaux WHERE circuit=? AND modele=? AND source=? AND session_cle=?",
+                                 (cle_circuit(circuit), cle_voiture(modele), source, session_cle))
             self._cx.execute(
                 "INSERT INTO rivaux (circuit, modele, modele_nom, classe, l_tour, ve_tour, source, session_cle, date)"
                 " VALUES (?,?,?,?,?,?,?,?,?)",

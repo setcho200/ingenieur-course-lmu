@@ -505,6 +505,7 @@ class SimulateurCourse:
                                            if v.secteurs_cours[1] and v.secteurs_cours[0] else None],
                 "ecart_leader_s": round((ecart_m % LONGUEUR if ecart_m >= LONGUEUR else ecart_m) / v_moy, 3),
                 "tours_derriere_leader": int(ecart_m // LONGUEUR),
+                "progres_tours": v.c / LONGUEUR,
                 "ecart_devant_s": round((ecart_dev_m % LONGUEUR if ecart_dev_m >= LONGUEUR else ecart_dev_m) / v_moy, 3),
                 "tours_derriere_devant": int(ecart_dev_m // LONGUEUR),
                 "vitesse_kmh": round(v.vitesse, 1),
@@ -595,7 +596,7 @@ class SimulateurCourse:
             "session": {
                 "type": "course 1", "est_course": True, "circuit": "Circuit de la Sarthe (simulation)",
                 "phase": "full course yellow / safety car" if fcy else "drapeau vert",
-                "temps_ecoule_s": round(self.et, 2), "temps_restant_s": round(restant, 1) if restant else None,
+                "temps_ecoule_s": round(self.et, 2), "temps_restant_s": round(restant, 1),
                 "tours_max": None, "longueur_circuit_m": LONGUEUR, "nb_voitures": len(self.voitures),
                 "heure_du_jour": time.strftime("%H:%M", time.gmtime(14 * 3600 + self.et)),
                 "limites_piste_points_par_penalite": 5,
@@ -606,11 +607,11 @@ class SimulateurCourse:
                 "humidite_piste_moy_pct": 0, "humidite_piste_min_pct": 0, "humidite_piste_max_pct": 0,
                 "grip_piste": "élevé", "vent_m_s": 2.1,
                 "previsions": [
-                    {"moment": "début", "ciel": "quelques nuages", "temp_c": 22, "risque_pluie_pct": 0},
-                    {"moment": "25 %", "ciel": "partiellement nuageux", "temp_c": 23, "risque_pluie_pct": 5},
-                    {"moment": "50 %", "ciel": "très nuageux", "temp_c": 21, "risque_pluie_pct": 20},
-                    {"moment": "75 %", "ciel": "partiellement nuageux", "temp_c": 19, "risque_pluie_pct": 10},
-                    {"moment": "fin", "ciel": "dégagé", "temp_c": 17, "risque_pluie_pct": 0},
+                    {"moment": "de 0 à 20 %", "debut": 0.0, "ciel": "quelques nuages", "temp_c": 22, "risque_pluie_pct": 0},
+                    {"moment": "de 20 à 40 %", "debut": 0.2, "ciel": "partiellement nuageux", "temp_c": 23, "risque_pluie_pct": 5},
+                    {"moment": "de 40 à 60 %", "debut": 0.4, "ciel": "très nuageux", "temp_c": 21, "risque_pluie_pct": 20},
+                    {"moment": "de 60 à 80 %", "debut": 0.6, "ciel": "partiellement nuageux", "temp_c": 19, "risque_pluie_pct": 10},
+                    {"moment": "de 80 à 100 %", "debut": 0.8, "ciel": "dégagé", "temp_c": 17, "risque_pluie_pct": 0},
                 ],
             },
             "drapeaux": {

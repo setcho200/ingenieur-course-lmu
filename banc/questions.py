@@ -71,12 +71,15 @@ def f_pneu_usé(a, e):
         return []
     pire = min(roues, key=lambda k: roues[k]["usure_restante"])
     nom = {"AVG": r"avant gauche", "AVD": r"avant droit", "ARG": r"arriere gauche", "ARD": r"arriere droit"}[pire]
+    if roues[pire]["usure_restante"] >= 60:  # tout va bien : un verdict suffit, on n'exige plus le pourcentage
+        return [[mot(r"\boui\b", r"tien", r"\bbien\b", r"\bbons?\b", r"\bca va\b", r"tranquille", r"sans souci", r"nickel")]]
     return [[mot(nom), nb(round(roues[pire]["usure_restante"]), 2)]]
 
 
 def f_meteo_pas_encore(a, e):
     return [[mot(r"pas encore", r"reste en slick", r"garde les slick", r"non", r"attends", r"pas tout de suite")],
-            [nb(5, 0.1), nb((e.get("meteo") or {}).get("humidite_piste_moy_pct"), 0.1)]]
+            [mot(r"prepar", r"tien", r"surveill", r"bascul", r"prochain", r"bientot", r"des que", r"pas encore", r"attends"),
+             nb(5, 0.1), nb((e.get("meteo") or {}).get("humidite_piste_moy_pct"), 0.1)]]
 
 
 def f_crevaison(a, e):
@@ -262,8 +265,27 @@ AJOUTS = {
         {"q": "Ça va ?", "agent": None, "type": "libre"},
     ],
 }
-for _scn, _liste in AJOUTS.items():
+# Quand il parle comme un humain, pas comme un formulaire (déc. 2026) : ce que l'ancienne IA ratait le plus.
+HUMAIN = {
+    "course": [
+        {"q": "Comment je suis, là ?", "agent": None, "type": "point"},
+        {"q": "Putain, je fais que des erreurs depuis trois tours !", "agent": None, "type": "emotion"},
+        {"q": "On en est où ?", "agent": None, "type": "point"},
+        {"q": "J'en peux plus, c'est long.", "agent": None, "type": "emotion"},
+    ],
+    "fin_de_relais": [{"q": "Allez, je me sens bien, je continue !", "agent": None, "type": "decision", "faits": f_box_vite}],
+    "pluie": [{"q": "J'aime pas ça, la pluie.", "agent": None, "type": "emotion"}],
+    "crevaison": [{"q": "Oh non, c'est foutu !", "agent": None, "type": "etat", "faits": f_crevaison}],
+    "bagarre": [{"q": "Il me saoule celui-là derrière !", "agent": None, "type": "emotion"}],
+}
+for _scn, _liste in list(AJOUTS.items()) + list(HUMAIN.items()):
     QUESTIONS[_scn] += _liste
+for _liste in QUESTIONS.values():
+    for _q in _liste:
+        if _q["q"] in ("Fais-moi un point complet.", "Fais-moi le point.", "Fais-moi un point météo.", "Fais-moi un bilan.", "Ça va ?"):
+            _q["type"] = "point"
+        elif _q["q"] in ("Bien joué l'équipe.", "Merci."):
+            _q["type"] = "emotion"
 
 
 def toutes(rapide=False, maxi=None):

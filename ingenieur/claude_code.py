@@ -10,6 +10,7 @@ Pour répondre vite, un seul Claude Code reste ouvert en arrière-plan (mode « 
 on lui envoie chaque question sur son entrée, et on lit la réponse mot à mot sur sa sortie.
 """
 
+import hashlib
 import json
 import os
 import queue
@@ -130,14 +131,32 @@ def connecter_claude_code():
                     "Write-Host ''; Write-Host 'Terminé. Ferme cette fenêtre puis clique sur Vérifier dans l application.'")
 
 
+def fichier_consignes(dossier, texte):
+    """Écrit les consignes dans un fichier (plus sûr qu'un long texte en argument) et renvoie son chemin.
+    Un fichier par texte : l'ingénieur, le stratège et la veille démarrent en même temps, et chacun doit lire
+    les siennes."""
+    cle = hashlib.sha256(texte.encode("utf-8")).hexdigest()[:16]
+    fichier = dossier / f"consignes_{cle}.txt"
+    if not fichier.exists():
+        for vieux in dossier.glob("consignes*.txt"):  # anciennes versions : ménage au bout d'une semaine
+            try:
+                if time.time() - vieux.stat().st_mtime > 7 * 86400:
+                    vieux.unlink()
+            except OSError:
+                pass
+        provisoire = dossier / f"{cle}_{os.getpid()}_{threading.get_ident()}.tmp"
+        provisoire.write_text(texte, encoding="utf-8")
+        os.replace(provisoire, fichier)
+    return fichier
+
+
 class _Processus:
     """Un Claude Code ouvert en arrière-plan, qui attend les questions."""
 
     def __init__(self, exe, modele, effort, options_completes=True, texte_consignes=CONSIGNES):
         dossier = config.dossier() / "claude"
         dossier.mkdir(parents=True, exist_ok=True)  # dossier à part : aucun projet ni réglage de dossier chargé
-        consignes = dossier / "consignes.txt"      # dans un fichier : plus sûr qu'un long texte en argument
-        consignes.write_text(texte_consignes, encoding="utf-8")
+        consignes = fichier_consignes(dossier, texte_consignes)
         args = [exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json",
                 "--verbose", "--include-partial-messages", "--model", modele,
                 "--system-prompt-file", str(consignes), "--tools", "", "--strict-mcp-config",
@@ -222,6 +241,8 @@ class IngenieurClaudeCode:
         self._proc = None
         self._suivant = None
         self._verrou = threading.Lock()
+        self._ferme = False
+        self._en_cours = set()  # sessions en train de répondre (deux si le pilote a coupé la première)
         self.premier_mot_s = None
         self.dernier_usage = {}
 
@@ -238,15 +259,17 @@ class IngenieurClaudeCode:
     def prechauffer(self):
         """Ouvre Claude Code à l'avance, pour que la première question ne paie pas le démarrage."""
         with self._verrou:
-            if self._suivant is None or not self._suivant.vivant():
+            if not self._ferme and (self._suivant is None or not self._suivant.vivant()):
                 self._suivant = self._nouveau()
 
     def _obtenir(self):
         with self._verrou:
+            if self._ferme:
+                raise ErreurClaudeCode("La radio est arrêtée.")
             if self._proc and self._proc.vivant() and self._proc.questions < QUESTIONS_PAR_SESSION:
                 return self._proc
-            if self._proc:
-                self._proc.fermer()
+            if self._proc and self._proc not in self._en_cours:
+                self._proc.fermer()  # si elle répond encore (le pilote a coupé), elle finit et se ferme seule
             if self._suivant and self._suivant.vivant():
                 self._proc, self._suivant = self._suivant, None
             else:
@@ -262,10 +285,11 @@ class IngenieurClaudeCode:
                 self._proc = None
 
     def fermer(self):
-        for p in (self._proc, self._suivant):
-            if p:
+        with self._verrou:  # attend une ouverture en cours : aucun Claude Code ne reste ouvert derrière
+            self._ferme = True
+            for p in {self._proc, self._suivant, *self._en_cours} - {None}:
                 p.fermer()
-        self._proc = self._suivant = None
+            self._proc = self._suivant = None
 
     # ------------------------------------------------------------------ question
     def repondre(self, question, telemetrie, afficher=print, au_fil=None):
@@ -276,6 +300,7 @@ class IngenieurClaudeCode:
         self.premier_mot_s = None
         proc.envoyer(construire_message(question, telemetrie, rappel, self.prenom, self.cfg))
         morceaux, texte_final = [], ""
+        self._en_cours.add(proc)
         try:
             for ev in proc.evenements(DELAI_REPONSE_S):
                 t = ev.get("type")
@@ -298,6 +323,8 @@ class IngenieurClaudeCode:
         except ErreurClaudeCode:
             proc.fermer()
             raise
+        finally:
+            self._en_cours.discard(proc)
         if proc.questions >= QUESTIONS_PAR_SESSION:
             proc.fermer()  # la session suivante est déjà prête
         reponse = ("".join(morceaux) or texte_final).strip()
