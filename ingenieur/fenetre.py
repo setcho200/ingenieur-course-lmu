@@ -335,6 +335,7 @@ class Pont:
         chemin = config.dossier() / "plannings.json"
         provisoire = chemin.with_suffix(".tmp")
         with self._verrou:
+            chemin.parent.mkdir(parents=True, exist_ok=True)
             provisoire.write_text(json.dumps(plans, ensure_ascii=False), encoding="utf-8")
             os.replace(provisoire, chemin)
 

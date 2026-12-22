@@ -110,9 +110,11 @@ class TestPagesDansLaFenetre(unittest.TestCase):
     def setUp(self):
         dossier = tempfile.TemporaryDirectory()
         self.addCleanup(dossier.cleanup)
-        correctif = mock.patch.object(config, "FICHIER", Path(dossier.name) / "config.ini")
-        correctif.start()
-        self.addCleanup(correctif.stop)
+        neuf = Path(dossier.name) / "jamais_cree"   # premier lancement : le dossier des réglages n'existe pas encore
+        for nom, valeur in (("FICHIER", neuf / "config.ini"), ("dossier", lambda: neuf)):
+            correctif = mock.patch.object(config, nom, valeur)
+            correctif.start()
+            self.addCleanup(correctif.stop)
         self.pont = fenetre.Pont("test", mock.Mock())
 
     def test_sans_aucune_donnee(self):
