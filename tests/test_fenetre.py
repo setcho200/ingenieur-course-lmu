@@ -105,7 +105,7 @@ class TestFenetre(unittest.TestCase):
 
     def test_page_complete(self):
         page = fenetre.dossier_page()
-        for nom in ("index.html", "style.css", "outils.js", "endurance.js", "tuiles.js", "page.js", "polices/Saira.woff2"):
+        for nom in ("index.html", "style.css", "outils.js", "endurance.js", "courses.js", "tuiles.js", "page.js", "polices/Saira.woff2"):
             self.assertTrue((page / nom).exists(), nom)
 
     def test_tache_en_echec_ne_bloque_pas(self):

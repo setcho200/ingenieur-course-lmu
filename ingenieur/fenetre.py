@@ -25,7 +25,8 @@ from pathlib import Path
 
 from ingenieur import assistant, config, diagnostic, tableau
 from telemetrie.archive import DOSSIER, Archives
-from telemetrie.circuits import trouver_circuit
+from telemetrie.autodiagnostic import Autodiagnostic
+from telemetrie.circuits import identifiant
 
 ORDRE = ("claude", "jeu", "micro", "voix", "volant")
 NOMS = {"claude": "Claude", "jeu": "Le jeu", "micro": "Ton micro", "voix": "Sa voix", "volant": "Ton volant"}
@@ -67,6 +68,13 @@ def disposition_valide(tuiles):
         and t["w"] >= 1 and t["h"] >= 1 and t["x"] + t["w"] <= 24 for t in tuiles.values())
 
 
+def dashboards_valides(liste):
+    """Les dashboards créés par l'utilisateur : [{id: "d123", nom, page}]."""
+    return isinstance(liste, list) and all(
+        isinstance(d, dict) and re.fullmatch(r"d\d+", str(d.get("id"))) and isinstance(d.get("nom"), str)
+        and 0 < len(d["nom"]) <= 40 and d.get("page") in assistant.PAGES for d in liste)
+
+
 class Pont:
     """Ce que la page peut demander. Les noms qui commencent par _ sont invisibles pour la page."""
 
@@ -95,6 +103,7 @@ class Pont:
         self._archives = Archives(config.dossier() / DOSSIER)
         self._session_vue = None        # dernière session ouverte sur Revoir, pour l'assistant
         self._diag = diagnostic.DiagnosticLMU()
+        self._controle = None           # autodiagnostic de la télémétrie, en cours ou terminé
         self._lampes = {c: {"ok": False, "attente": True, "texte": "Je vérifie..."} for c in ORDRE}
         if manettes is None:
             from ingenieur.manettes import surveillance
@@ -121,6 +130,7 @@ class Pont:
                 "capture": self._capture > time.monotonic(),
                 "suivi": self._suivi() is not None,
                 "demande": dict(self._demande) if self._demande else None,
+                "controle": self._controle.bilan() if self._controle else None,
             }
 
     def journal(self):
@@ -145,7 +155,9 @@ class Pont:
         elif cle == "jeu":
             p["menus"] = [["source", "Que lire ?", self._cfg["telemetrie"]["source"],
                            [["lmu", "Le Mans Ultimate"], ["simulation", "Une fausse course, pour essayer"]]]]
-            p["boutons"] = [["lancer_jeu", "Lancer le jeu"]]
+            en_cours = self._controle and self._controle.bilan()["en_cours"]
+            p["boutons"] = [["ne_plus_controler", "Arrêter la vérification"] if en_cours
+                            else ["controler", "Vérifier la télémétrie"], ["lancer_jeu", "Lancer le jeu"]]
             p["aide"] = diagnostic.AIDE_LMU
         elif cle == "micro":
             p["menus"] = [["micro", "Micro", self._trouver(self._cfg["micro"]["appareil"], self._micros),
@@ -252,10 +264,10 @@ class Pont:
         return None
 
     def circuits(self):
-        return tableau.liste_circuits()
+        return tableau.liste_circuits(self._archives.toutes())
 
     def preparer(self, circuit, voiture=None):
-        if circuit not in [c for c, _, _ in tableau.liste_circuits()]:
+        if circuit not in [c for c, _, _ in self.circuits()]:
             return None
         return tableau.preparer(self._archives.toutes(), circuit, voiture or None)
 
@@ -273,16 +285,30 @@ class Pont:
         self._ranger("plannings.json", plans)
 
     def dispositions(self):
-        """Les tuiles de chaque tableau, telles que l'utilisateur les a placées : {page: {tuile: {x, y, w, h, off}}}."""
+        """Les tuiles de chaque dashboard, telles que l'utilisateur les a placées : {dashboard: {tuile: {x, y, w, h, off}}}."""
         try:
             d = json.loads((config.dossier() / "tuiles.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
-        return {p: t for p, t in d.items() if p in assistant.PAGES and disposition_valide(t)} if isinstance(d, dict) else {}
+        connus = {*assistant.PAGES, *(x["id"] for x in self.dashboards())}
+        d = {p: t for p, t in d.items() if p in connus and disposition_valide(t)} if isinstance(d, dict) else {}
+        return {**{x["id"]: {} for x in self.dashboards()}, **d}
+
+    def dashboards(self):
+        try:
+            d = json.loads((config.dossier() / "dashboards.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        return d if dashboards_valides(d) else []
+
+    def enregistrer_dashboards(self, liste):
+        if not dashboards_valides(liste):
+            return "Dashboards illisibles."
+        self._ranger("dashboards.json", liste)
 
     def enregistrer_disposition(self, page, tuiles):
         """tuiles = None : la page reprend sa disposition d'origine."""
-        if page not in assistant.PAGES or not (tuiles is None or disposition_valide(tuiles)):
+        if not (page in assistant.PAGES or re.fullmatch(r"d\d+", str(page))) or not (tuiles is None or disposition_valide(tuiles)):
             return "Disposition illisible."
         d = {**self.dispositions(), page: tuiles}
         self._ranger("tuiles.json", {p: t for p, t in d.items() if t})
@@ -342,8 +368,9 @@ class Pont:
 
     def _equipe(self, suivi):
         """Le planning préparé pour ce circuit (le plus récent) : il dit qui prend les prochains relais."""
-        circuit = trouver_circuit(suivi.dernier["session"].get("circuit"))
-        return next((p for p in reversed(self.plans()) if circuit and p.get("circuit") == circuit), None)
+        s = suivi.dernier["session"]
+        circuit = identifiant(s.get("circuit"), s.get("longueur_circuit_m"))
+        return next((p for p in reversed(self.plans()) if p.get("circuit") == circuit), None)
 
     # ------------------------------------------------------------------ actions des panneaux
     def _agir(self, cle, action, valeur):
@@ -366,7 +393,13 @@ class Pont:
             if valeur not in ("lmu", "simulation"):
                 return "Source inconnue."
             self._modifier("telemetrie", "source", valeur)
+            self._ne_plus_controler()
+            self._controle = None       # ce résultat parlait de l'autre source
             self._verifier_jeu()
+        elif action == "controler":
+            self._controler()
+        elif action == "ne_plus_controler":
+            self._ne_plus_controler()
         elif action == "lancer_jeu":
             webbrowser.open(f"steam://rungameid/{diagnostic.ID_STEAM_LMU}")
         elif action == "micro":
@@ -560,6 +593,25 @@ class Pont:
             self._lampe("jeu", r[0] in ("vert", "orange"), r[1])
 
         self._tache("jeu", self._diag.verifier, fin)
+
+    def _controler(self):
+        """Autodiagnostic : une lecture à part, sans boîte noire, qui ne gêne ni la radio ni les tableaux."""
+        self._ne_plus_controler()
+        nom = self._cfg["telemetrie"]["source"]
+
+        def ouvrir():
+            if nom == "lmu":
+                from telemetrie.lecteur_lmu import SourceLMU
+                return SourceLMU()
+            from ingenieur.sources import ouvrir_source
+            return ouvrir_source(nom)
+
+        self._controle = Autodiagnostic(ouvrir, lambda: diagnostic.sans_donnees()[1])
+        self._controle.start()
+
+    def _ne_plus_controler(self):
+        if self._controle:
+            self._controle.arreter()
 
     def _modele_present(self):
         m = self._cfg["ecoute"]["modele"]
@@ -765,6 +817,7 @@ class Pont:
 
     def _fermer(self):
         self._ferme.set()
+        self._ne_plus_controler()
         radio = self._radio
         if radio:
             radio.arreter()

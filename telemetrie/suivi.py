@@ -30,7 +30,7 @@ from collections import deque
 from pathlib import Path
 
 from . import archive, muret, plan_course, strategie
-from .circuits import CarteCircuit
+from .circuits import CarteCircuit, identifiant, rang
 from .coach import Coach
 from .ecarts import classe_a_energie, ecart
 from .incidents import SurveillanceIncidents
@@ -640,7 +640,8 @@ class SuiviCourse:
         """Clé « voiture × circuit × conditions » pour la mémoire longue."""
         e = etat or self.dernier
         s, j, m = e.get("session", {}), e.get("joueur", {}), e.get("meteo", {})
-        return {"circuit": s.get("circuit"), "voiture": e.get("voiture", {}).get("modele") or j.get("voiture"),
+        return {"circuit": s.get("circuit"), "cle_circuit": identifiant(s.get("circuit"), s.get("longueur_circuit_m")),
+                "voiture": e.get("voiture", {}).get("modele") or j.get("voiture"),
                 "classe": j.get("classe"), "type_session": s.get("type"), "longueur_m": s.get("longueur_circuit_m"),
                 "capacite_l": e.get("carburant", {}).get("capacite_l"), "temp_piste_c": m.get("temp_piste_c"),
                 "humidite_piste_pct": m.get("humidite_piste_moy_pct"),
@@ -652,11 +653,11 @@ class SuiviCourse:
             return
         try:
             ctx = self.contexte_memoire(etat)
-            h = self.memoire.habitudes(ctx["circuit"], ctx["voiture"])
+            h = self.memoire.habitudes(ctx["cle_circuit"], ctx["voiture"])
             if h and h.get("virages"):
                 with self._verrou_rapide:
                     self.coach.charger_habitudes(h)
-            self._refs_memoire = self.memoire.references(ctx["circuit"], ctx["voiture"], etat.get("meteo"),
+            self._refs_memoire = self.memoire.references(ctx["cle_circuit"], ctx["voiture"], etat.get("meteo"),
                                                          longueur_m=ctx["longueur_m"])
         except Exception as err:  # la mémoire est un bonus : jamais bloquante
             self.erreur = f"mémoire longue : {err}"
@@ -678,14 +679,14 @@ class SuiviCourse:
                 with self._verrou_rapide:
                     h = self.coach.habitudes()
                 if h.get("virages"):
-                    self.memoire.enregistrer_habitudes(ctx["circuit"], ctx["voiture"], h, session=ctx["session"])
+                    self.memoire.enregistrer_habitudes(ctx["cle_circuit"], ctx["voiture"], h, session=ctx["session"])
                 for v in self.voitures.values():
                     c = muret.conso_voiture(v)
                     if v.id != self.dernier["joueur"]["_id"] and (c.get("conso_l") or c.get("conso_ve")):
-                        self.memoire.enregistrer_conso_rival(ctx["circuit"], muret.modele_voiture(v.voiture), v.classe,
+                        self.memoire.enregistrer_conso_rival(ctx["cle_circuit"], muret.modele_voiture(v.voiture), v.classe,
                                                              c.get("conso_l"), c.get("conso_ve"),
                                                              session_cle=ctx["session"])
-                self._refs_memoire = self.memoire.references(ctx["circuit"], ctx["voiture"], self.dernier.get("meteo"),
+                self._refs_memoire = self.memoire.references(ctx["cle_circuit"], ctx["voiture"], self.dernier.get("meteo"),
                                                              longueur_m=ctx["longueur_m"])
         except Exception as err:
             self.erreur = f"mémoire longue : {err}"
@@ -696,7 +697,7 @@ class SuiviCourse:
             return None
         ctx = self.contexte_memoire()
         try:
-            return self.memoire.briefing_avant_course(ctx["circuit"], ctx["voiture"], self.dernier.get("meteo"),
+            return self.memoire.briefing_avant_course(ctx["cle_circuit"], ctx["voiture"], self.dernier.get("meteo"),
                                                       self.dernier.get("session", {}).get("temps_restant_s"))
         except Exception:
             return None
@@ -1652,7 +1653,7 @@ class SuiviCourse:
         """« V10 Mulsanne », « Arnage » ou « virage 7 » (circuit inconnu)."""
         if self.carte and self.carte.recale and len(self.carte.virages) == len(self.zones):
             return self.carte.nom_virage(n)
-        return f"virage {n}"
+        return f"virage {n}" if self.carte and self.carte.ref and self.carte.ref["virages"] else rang(n)
 
     def _voiture_la_plus_rapide(self, j):
         meilleur, ref = None, None

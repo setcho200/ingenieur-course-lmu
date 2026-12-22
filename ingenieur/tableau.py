@@ -12,7 +12,7 @@ import statistics
 
 from telemetrie import plan_course
 from telemetrie.archive import temps_entre
-from telemetrie.circuits import CIRCUITS, trouver_circuit
+from telemetrie.circuits import CIRCUITS, identifiant, longueur_circuit, nom_circuit
 from telemetrie.ecarts import classe_a_energie
 from telemetrie.memoire_longue import EFFET_CARBURANT_DEFAUT
 
@@ -48,13 +48,22 @@ def modele(nom):
     return re.sub(r"\s*#\s*\d{1,3}\b", "", nom or "").strip()
 
 
-def nom_court(circuit):
-    cle = trouver_circuit(circuit)
-    return CIRCUITS[cle]["nom"] if cle else (circuit or "Circuit inconnu")
+def cle_session(c):
+    """Le circuit d'une session enregistrée : la longueur mesurée par le jeu sépare les tracés d'un même lieu."""
+    return identifiant(c.get("circuit"), c.get("longueur_m"))
 
 
-def liste_circuits():
-    return [[cle, c["nom"], c["longueur"]] for cle, c in CIRCUITS.items()]
+def nom_court(circuit, longueur=None):
+    return nom_circuit(identifiant(circuit, longueur), circuit)
+
+
+def liste_circuits(archives=()):
+    """Les circuits de LMU, puis ceux que l'appli ne connaît pas mais où on a déjà roulé."""
+    res = {cle: [cle, c["nom"], longueur_circuit(cle)] for cle, c in CIRCUITS.items()}
+    for _, c in archives:
+        if c.get("circuit"):
+            res.setdefault(cle_session(c), [cle_session(c), c["circuit"], c.get("longueur_m")])
+    return sorted(res.values(), key=lambda x: x[1].lower())
 
 
 # ====================================================================== tours
@@ -289,7 +298,7 @@ def direct(suivi, equipe=None):
         gomme = meteo.get("avis_pneus") and ("pneus pluie" if meteo.get("pneus_pluie_conseilles") else "repasse en slicks")
         duree = (maintenant + s["temps_restant_s"] / 3600) if s.get("temps_restant_s") else None
         return {
-            "circuit": nom_court(s.get("circuit")), "type": s.get("type"), "course": course,
+            "circuit": nom_court(s.get("circuit"), s.get("longueur_circuit_m")), "type": s.get("type"), "course": course,
             "simulation": bool(e.get("simulation")), "classe": j.get("classe"), "voiture": j.get("voiture"),
             "heure": s.get("heure_du_jour"), "h0": _heure_depart(suivi.heure_fiable(), s.get("temps_ecoule_s")),
             "ecoule_h": _r(maintenant, 4), "duree_h": _r(duree, 4), "fige_s": e.get("fige_depuis_s"),
@@ -489,7 +498,7 @@ def revoir(c):
     derniers = tours[-1].get("ecarts") or {}
     gagnees = sum(1 for s in derniers.values() if -fautes < s < 0) if c.get("est_course") else 0
     return {
-        "circuit": nom_court(c.get("circuit")), "type": c.get("type"), "date": c.get("debut"), "course": c.get("est_course"),
+        "circuit": nom_court(c.get("circuit"), c.get("longueur_m")), "type": c.get("type"), "date": c.get("debut"), "course": c.get("est_course"),
         "simulation": c.get("simulation"), "classe": c.get("classe"), "voiture": c.get("voiture"),
         "terminee": c.get("terminee"), "entiere": (c.get("vu_depuis_s") or 0) < 60,
         "h0": _heure_depart(c.get("heure_du_jour"), c.get("ecoule_s")), "position": c.get("position_classe"),
@@ -508,7 +517,7 @@ def essais(archives, circuit, voiture=None):
     """Les relais déjà roulés sur ce circuit (au moins 3 tours propres), du plus récent au plus ancien."""
     res = []
     for nom, c in archives:
-        if trouver_circuit(c.get("circuit")) != circuit or (voiture and modele(c.get("voiture")) != voiture):
+        if cle_session(c) != circuit or (voiture and modele(c.get("voiture")) != voiture):
             continue
         tours = [t for t in c["tours"] if t.get("temps")]
         pilotes = pilotes_de(tours)
@@ -539,13 +548,14 @@ def cout_par_defaut():
 
 def preparer(archives, circuit, voiture=None):
     """Ce que les sessions enregistrées apprennent sur un circuit."""
-    memes = [(n, c) for n, c in archives if trouver_circuit(c.get("circuit")) == circuit]
+    memes = [(n, c) for n, c in archives if cle_session(c) == circuit]
+    _, nom, connue = next((x for x in liste_circuits(memes) if x[0] == circuit), (None, circuit, None))
     dernier = next((c for _, c in memes if c.get("trace")), {})
     cout = next((c["cout_arret"] for _, c in memes if (c.get("cout_arret") or {}).get("arrets_mesures")), None)
     bornes = dernier.get("bornes_secteurs") or [None, None]
     longueur = dernier.get("longueur_m") or 1
     return {
-        "circuit": circuit, "nom": CIRCUITS[circuit]["nom"], "longueur": CIRCUITS[circuit]["longueur"],
+        "circuit": circuit, "nom": nom, "longueur": connue or dernier.get("longueur_m"),
         "essais": essais(memes, circuit, voiture)[:30], "trace": dernier.get("trace"),
         "bornes": [_r(b / longueur, 4) if b else None for b in bornes],
         "virages": [[v["nom"], _r(v["d"] / longueur, 4)] for v in dernier.get("virages") or []],
@@ -556,6 +566,6 @@ def preparer(archives, circuit, voiture=None):
 
 def liste_sessions(archives):
     """Le menu de l'écran Revoir."""
-    return [{"id": n, "circuit": nom_court(c.get("circuit")), "type": c.get("type"), "date": c.get("debut"),
+    return [{"id": n, "circuit": nom_court(c.get("circuit"), c.get("longueur_m")), "type": c.get("type"), "date": c.get("debut"),
              "tours": len(c["tours"]), "course": c.get("est_course"), "simulation": c.get("simulation"),
              "position": c.get("position_classe")} for n, c in archives if c["tours"]]
