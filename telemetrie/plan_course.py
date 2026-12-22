@@ -119,6 +119,8 @@ def cout_arret(suivi):
     lignes, voies = [], []
     for v in voitures:
         for a in v.arrets_mesures:
+            if a.get("reparation"):     # la durée d'une réparation ne dit rien des arrêts suivants
+                continue
             if a.get("plein_ajoute_pct") is not None and a["pneus"] is not None and 0 < a["duree_arret_s"] < 180:
                 lignes.append((1.0, a["plein_ajoute_pct"] / 100, float(bool(a["pneus"])), a["duree_arret_s"]))
         voies += _pertes_voie(suivi, v)
@@ -135,6 +137,8 @@ def cout_arret(suivi):
         coef = a_priori
         estime = suivi.dernier.get("carburant", {}).get("arret_estime_s")
         if estime:
+            estime -= suivi.dernier.get("degats", {}).get("reparation_estimee_s") or 0     # comptée à part
+        if estime and estime > 0:
             coef = a_priori * min(3.0, max(0.5, estime / a_priori.sum()))
     voie = _mediane(voies)
     return {"voie_s": VOIE_STANDS_DEFAUT_S if voie is None else voie, "fixe_s": float(coef[0]),
@@ -310,6 +314,10 @@ def optimiser(tours_restants, autonomie, relais, age, arret, deg, k_tour, age_ma
             "economie_pct": round(economie, 1),
             "obligatoire": rester >= IMPOSSIBLE / 2, "remettre_tours": round(max(0.0, cible * PAS - autonomie), 2),
             "plein": cible >= nE - 1, "pneus": bool(change), "arrets": plan,
+            # les deux choix chiffrés, même celui qu'on ne retient pas (telemetrie/force_majeure.py)
+            "rester_s": rester, "arret_s": stop,
+            "arret": {"dans_tours": 0, "remettre_tours": round(max(0.0, cible * PAS - autonomie), 2),
+                      "plein": cible >= nE - 1, "pneus": bool(change)},
             "infaisable": min(rester, stop) >= IMPOSSIBLE / 2}
 
 
@@ -369,12 +377,21 @@ def _analyse(suivi):
     tour = j["tours_completes"] + 1
     r["tour"] = tour
     r["fcy"] = fcy
-    # Dans LMU le menu des stands demande un NIVEAU à atteindre, pas une quantité à ajouter : on suit donc la
-    # jauge jusqu'à chaque arrêt. (reste à mon arrivée au stand, conso par tour, maximum, clé, tour du dernier point)
+    _niveaux(r["arrets"], cb, tour, f)
+    _niveaux([r["arret"]], cb, tour, f)
+    r["cout_arret"] = arret
+    r["degradation_s_par_tour"] = round(deg, 3)
+    r["sources"] = {"arret": arret["arrets_mesures"] > 0 and arret["voie_mesuree"], "pneus": deg_mesuree}
+    return r
+
+
+def _niveaux(arrets, cb, tour, f):
+    """Dans LMU le menu des stands demande un NIVEAU à atteindre, pas une quantité à ajouter : on suit donc la
+    jauge jusqu'à chaque arrêt. (reste à mon arrivée au stand, conso par tour, maximum, clé, tour du dernier point)"""
     jauges = [["niveau_energie_pct", cb.get("ve_pct"), cb.get("conso_ve_moy"), 100.0],
               ["niveau_essence_l", cb.get("litres"), cb.get("conso_moy"), cb.get("capacite_l")]]
     dernier = tour - 1 + f
-    for a in r["arrets"]:
+    for a in arrets:
         a["tour"] = tour + a["dans_tours"]
         for g in jauges:
             cle, reste, conso, maxi = g
@@ -387,10 +404,6 @@ def _analyse(suivi):
         dernier = a["tour"]
         a["essence_l"] = round(a["remettre_tours"] * cb["conso_moy"], 1) if cb.get("conso_moy") else None
         a["energie_pct"] = round(a["remettre_tours"] * cb["conso_ve_moy"]) if cb.get("conso_ve_moy") else None
-    r["cout_arret"] = arret
-    r["degradation_s_par_tour"] = round(deg, 3)
-    r["sources"] = {"arret": arret["arrets_mesures"] > 0 and arret["voie_mesuree"], "pneus": deg_mesuree}
-    return r
 
 
 # ====================================================================== en mots

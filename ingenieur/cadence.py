@@ -8,6 +8,7 @@ Règles :
 - si ligne_droite = oui, le reste attend une ligne droite (accélérateur à fond, pas de frein, vite,
   depuis 1,5 s) ;
 - dans tous les cas, [annonces] max_par_tour messages par tour au plus (10 par défaut) ;
+- pendant une urgence (telemetrie/force_majeure.py), seules les priorités 1 et ses propres annonces passent ;
 - ce que le pilote a demandé de taire (ingenieur/memoire_pilote.py) n'est pas dit, sauf priorité 1 ;
 - une annonce qui a trop attendu n'a plus de sens : elle est oubliée (« voiture derrière » vieille
   de 40 s, par exemple).
@@ -15,6 +16,8 @@ Les réponses aux questions du pilote ne passent pas par ici : il a demandé, on
 """
 
 import time
+
+from telemetrie.force_majeure import CATEGORIES as URGENCE
 
 ACCEL_MINI = 90        # % d'accélérateur
 VITESSE_MINI = 150     # km/h
@@ -95,6 +98,8 @@ class Cadence:
             prio, cat, texte = a
             if any(x[2] == texte for x in self.attente):
                 continue
+            if cat in URGENCE:      # une urgence évolue vite : la dernière annonce remplace la précédente
+                self.attente = [x for x in self.attente if x[1] not in URGENCE]
             self.attente.append([prio, cat, texte, self.horloge()])
 
     def ajouter(self, priorite, categorie, texte):
@@ -108,7 +113,8 @@ class Cadence:
             return None
         self._ramasser(niveau_max)
         maintenant = self.horloge()
-        self.attente = [a for a in self.attente if maintenant - a[3] <= PEREMPTION_S.get(a[0], 30)
+        urgence = getattr(self.suivi, "urgence", None)     # dégâts, arrêt demandé : le reste se tait
+        self.attente = [a for a in self.attente if (urgence is None or urgence.autorise(a[0], a[1])) and maintenant - a[3] <= PEREMPTION_S.get(a[0], 30)
                         and (self.pilote is None or self.pilote.autorise(a[0], a[1]))]
         if not self.attente:
             return None

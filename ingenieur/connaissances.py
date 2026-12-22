@@ -62,6 +62,7 @@ FICHES = {
 
     "degats": """DÉGÂTS (LMU)
 - Aéro abîmé : perte en virages rapides et vitesse de pointe ; suspension touchée : la voiture tire d'un côté, pneus qui s'usent mal.
+- FORCE MAJEURE, si elle est là, donne la perte mesurée et la décision déjà calculée : dis la décision, puis sa raison en quelques mots.
 - La durée de réparation estimée par le jeu s'ajoute à l'arrêt. Petits dégâts aéro : souvent mieux d'attendre l'arrêt prévu. Suspension ou crevaison : rentrer tout de suite.
 - Un pneu crevé ou arraché ne peut pas être remonté.""",
 

@@ -256,6 +256,14 @@ def trouver(question):
 
 def repondre(question, suivi):
     """La réponse immédiate en texte, ou None si la question demande l'IA."""
+    urgence = getattr(suivi, "urgence", None)
+    if urgence is not None:     # « je rentre », « je reste » : l'arrêt et les dégâts sont déjà chiffrés
+        try:
+            texte = urgence.entendre(_sans_accents(question or ""))
+        except Exception:
+            texte = None
+        if texte:
+            return texte
     f = trouver(question)
     if f is None:
         return None

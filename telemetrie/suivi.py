@@ -33,14 +33,13 @@ from . import archive, muret, plan_course, strategie
 from .circuits import CarteCircuit
 from .coach import Coach
 from .ecarts import classe_a_energie, ecart
+from .force_majeure import Urgence
 from .incidents import SurveillanceIncidents
 
 ROUES = ("AVG", "AVD", "ARG", "ARD")
 PAS_CP_M = 50.0             # un point de passage tous les 50 m
 TOURS_CP_GARDES = 4         # points de passage gardés par voiture (derniers tours)
 TOURS_VOITURE_GARDES = 40   # tours gardés par voiture adverse
-FORCE_CHOC = 3000           # HYPOTHÈSE : en dessous, simple vibreur / contact léger
-FORCE_GROS_CHOC = 12000
 FENETRES_MOYENNE = (3, 5, 10)   # moyennes sur N tours propres données à l'IA
 PAS_METEO_S = 30            # un point d'historique météo toutes les 30 s
 
@@ -151,6 +150,7 @@ class SuiviCourse:
         self._tours_chrono_zero = None  # tours du leader quand le chrono est tombé à zéro
         self._deja_alerte = set()
         self.incidents = SurveillanceIncidents()
+        self.urgence = Urgence(self)     # dégâts, crevaison, arrêt anticipé
         self._memo = {}
         self._fichier = None
         self.usure_debut_pneus = None
@@ -769,11 +769,13 @@ class SuiviCourse:
         if self._plan_fiable and not p["box"] and p["economie_pct"] >= 0.5:
             self._alerte(("economie", relais), 2, "strategie",
                          f"Lève un peu le pied : {math.ceil(p['economie_pct'])} pour cent d'économie pour tenir le plan.")
-        if not self._plan_fiable or not p["box"]:
-            return
+        if not self._plan_fiable or not p["box"] or self.urgence.arret_demande \
+                or self.urgence.box_conseille == j["tours_completes"]:
+            return      # il rentre déjà : ce que l'arrêt comprend lui a été dit
         if ("plan", relais) in self._deja_alerte:
             return
-        quoi = plan_course.quoi_faire(p["arrets"][0])
+        quoi = self.urgence.quoi_faire(p["arrets"][0])
+        self.urgence.quoi_dit = (j["tours_completes"], quoi)
         gain = f" Tu gagnes environ {p['avantage_s']:.0f} secondes." if 5 <= p["avantage_s"] < 200 else ""
         if fcy:
             self._alerte(("plan_fcy", relais, len(self.periodes_fcy)), 1, "strategie",
@@ -816,27 +818,9 @@ class SuiviCourse:
                 self._evenement(et, tour, a.evenement)
             if a.texte:
                 self._alerte(a.cle, a.priorite, "drapeau", a.texte)
-        # Dégâts
+        # Dégâts, crevaison, pluie au seuil, demande d'arrêt : telemetrie/force_majeure.py
         dg, adg = etat.get("degats", {}), (ancien.get("degats", {}) if ancien else {})
-        if dg.get("dernier_choc_temps_s") and dg.get("dernier_choc_temps_s") != adg.get("dernier_choc_temps_s"):
-            force = dg.get("dernier_choc_force") or 0
-            if force >= FORCE_CHOC:
-                gros = force >= FORCE_GROS_CHOC
-                self._evenement(et, tour, f"{'Gros choc' if gros else 'Choc'} (force {force}).")
-                self._alerte(("choc", dg["dernier_choc_temps_s"]), 1 if gros else 2, "degats",
-                             "Gros choc ! Ça va ? Roule doucement, je regarde la voiture." if gros else
-                             _tourner(tour, "Petit contact, ça a l'air d'aller.", "Ça a touché un peu. Dis-moi si tu sens quelque chose."))
-        for r in dg.get("crevaisons", []):
-            if r not in adg.get("crevaisons", []):  # une fois, pas à chaque lecture
-                self._evenement(et, tour, f"Crevaison {r}.")
-            self._alerte(("crevaison", r, j["arrets"]), 1, "degats",
-                         f"Crevaison {NOMS_ROUES[r]} ! Rentre aux stands doucement.")
-        for zone, n in dg.get("carrosserie", {}).items():
-            if n > adg.get("carrosserie", {}).get(zone, 0):
-                self._evenement(et, tour, f"Dégâts carrosserie {zone} ({'importants' if n >= 2 else 'légers'}).")
-        if dg.get("pieces_detachees") and not adg.get("pieces_detachees"):
-            self._evenement(et, tour, "Aileron arrière arraché.")
-            self._alerte(("aileron", j["arrets"]), 1, "degats", "T'as perdu l'aileron arrière. Roule doucement et rentre aux stands.")
+        self.urgence.observer(etat, ancien, et)
         if dg.get("surchauffe_moteur") and not adg.get("surchauffe_moteur"):
             self._alerte(("surchauffe", tour), 1, "voiture", "Le moteur surchauffe ! Dégage les entrées d'air, sors de l'aspiration.")
         # Limites de piste
@@ -876,7 +860,8 @@ class SuiviCourse:
             st = self.analyse_carburant()
             reste = st.get("tours_restants")
             self._annoncer_plan(etat, j, et, reste)
-            if reste is not None and st.get("conso_moy") and not self.voitures_en_fin(etat):
+            if reste is not None and st.get("conso_moy") and not self.urgence.arret_demande \
+                    and not self.voitures_en_fin(etat):
                 limite = "d'énergie" if st.get("limitant") == "énergie virtuelle" else "d'essence"
                 relais = self.relais[-1]["num"] if self.relais else 0
                 if reste <= 1.2 and self._plan_fiable:
@@ -1420,7 +1405,8 @@ class SuiviCourse:
         tours = [t for t in self.tours_joueur if t.get("temps")]
         pertes = []
         for i, t in enumerate(tours[:-1]):
-            if t["entree_stands"] and tours[i + 1]["sortie_stands"] and not t["jaune"] and not tours[i + 1]["jaune"]:
+            if t["entree_stands"] and tours[i + 1]["sortie_stands"] and not t["jaune"] and not tours[i + 1]["jaune"] \
+                    and not (t.get("aero_degats_pct") or 0) >= 10:      # réparation : pas un arrêt normal
                 ref = [x["temps"] for x in tours if x.get("propre") and x["relais"] == t["relais"]][-3:]
                 if ref:
                     p = t["temps"] + tours[i + 1]["temps"] - 2 * (sum(ref) / len(ref))
@@ -1691,7 +1677,6 @@ ENJEUX = {
               "rythme régulier, éviter les contacts et les pénalités, gérer le trafic multiclasse.",
 }
 
-NOMS_ROUES = {"AVG": "avant gauche", "AVD": "avant droit", "ARG": "arrière gauche", "ARD": "arrière droit"}
 
 
 def _meilleurs_secteurs(listes):
