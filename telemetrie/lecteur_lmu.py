@@ -14,8 +14,11 @@ En plus de la mémoire partagée, on lit (facultatif) l'API web locale du jeu
 """
 
 import ctypes
+import math
+import re
 import time
 
+from . import ecarts
 from . import structures as S
 from .memoire import ouvrir_memoire
 
@@ -69,17 +72,43 @@ SURFACES = {0: "asphalte", 1: "asphalte mouillé", 2: "herbe", 3: "terre", 4: "g
             6: "spéciale"}
 
 
+FIGE_APRES_S = 2.0          # l'horloge du jeu ne bouge plus : pause, menu, ou jeu fermé
+TROU_LECTURE_S = 3.0        # une jauge pleine qui lit 0 : le jeu la remplit, ce n'est pas une panne
+PRESSION_CREVE_KPA = 1.0
+NUMERO = re.compile(r"#\s*(\w+)")
+
+
 def texte(b: bytes) -> str:
-    return b.split(b"\0", 1)[0].decode("cp1252", errors="replace").strip()
+    brut = b.split(b"\0", 1)[0]
+    try:
+        return brut.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        return brut.decode("cp1252", errors="replace").strip()
+
+
+def arrondi(x, n=None):
+    """round() qui supporte les valeurs illisibles (NaN, infini) que le jeu écrit parfois : elles valent 0.
+    Sans ça, une seule roue illisible faisait échouer toute la lecture."""
+    return round(x if math.isfinite(x) else 0.0, n)
 
 
 def kelvin_vers_c(k: float) -> float:
-    return round(k - 273.15, 1) if k > 0 else 0.0
+    return arrondi(k - 273.15, 1) if k > 0 else 0.0
+
+
+def nom_voiture(modele, equipe):
+    """« Ferrari 499P #50 ». mVehicleName est le nom de l'ÉQUIPE (« Iron Lynx #63 »), le modèle est dans la
+    télémétrie. Sans modèle : le numéro seul, plutôt que de faire passer une équipe pour une marque."""
+    num = NUMERO.search(equipe or "")
+    num = f" #{num.group(1)}" if num else ""
+    if modele:
+        return modele + num
+    return f"voiture{num}" if num else equipe
 
 
 def chrono(t: float):
     """Temps en secondes, ou None si le jeu n'a pas encore de temps (valeur <= 0)."""
-    return round(t, 3) if t and t > 0 else None
+    return arrondi(t, 3) if t and t > 0 else None
 
 
 def format_tour(secondes):
@@ -98,13 +127,13 @@ def format_duree(secondes):
 def secteurs(s1, s2_cumule, tour):
     """Temps des 3 secteurs à partir des temps cumulés du jeu (S2 du jeu = S1 + S2)."""
     s1 = chrono(s1)
-    s2 = round(s2_cumule - s1, 3) if s1 and s2_cumule > s1 else None
-    s3 = round(tour - s2_cumule, 3) if s2 and tour and tour > s2_cumule else None
+    s2 = arrondi(s2_cumule - s1, 3) if s1 and s2_cumule > s1 else None
+    s3 = arrondi(tour - s2_cumule, 3) if s2 and tour and tour > s2_cumule else None
     return [s1, s2, s3]
 
 
 def vitesse(v) -> float:
-    return round(((v.x ** 2 + v.y ** 2 + v.z ** 2) ** 0.5) * 3.6, 1)
+    return arrondi(((v.x ** 2 + v.y ** 2 + v.z ** 2) ** 0.5) * 3.6, 1)
 
 
 def glisse_longitudinale(r, v_avant):
@@ -142,6 +171,9 @@ class SourceLMU:
         self._rest = None
         self._avec_rest = api_rest
         self._flux_resultats = None
+        self._horloge = (None, 0.0)     # (temps de course du jeu, moment où il a bougé pour la dernière fois)
+        self._jauges = {}               # (voiture, jauge) -> (dernière valeur non nulle, moment)
+        self._cle_jauges = None
 
     def ouvrir(self):
         self._mm = ouvrir_memoire(S.NOM_MEMOIRE, ctypes.sizeof(S.MemoireLMU))
@@ -187,6 +219,15 @@ class SourceLMU:
         if not etat["connecte"] or nb == 0:
             etat["message"] = "En attente du jeu (lance LMU et va en piste)."
             return etat
+        # La mémoire partagée garde ses dernières valeurs en pause et même après la fermeture du jeu.
+        maintenant = time.monotonic()
+        if info.mCurrentET != self._horloge[0]:
+            self._horloge = (info.mCurrentET, maintenant)
+        fige = maintenant - self._horloge[1]
+        etat["fige_depuis_s"] = arrondi(fige) if fige >= FIGE_APRES_S else None
+        cle = (bytes(info.mTrackName), info.mSession)
+        if cle != self._cle_jauges:
+            self._cle_jauges, self._jauges = cle, {}
 
         voitures = list(d.scoring.vehScoringInfo[:nb])
         joueur = next((v for v in voitures if v.mIsPlayer), None)
@@ -197,14 +238,16 @@ class SourceLMU:
         etat["drapeaux"] = self._drapeaux(info, joueur)
         telem_par_id = {v.mID: v for v in d.telemetry.telemInfo[:min(d.telemetry.activeVehicles, S.MAX_VEHICULES)]}
         etat["classement"] = self._classement(voitures, telem_par_id)
+        if etat["session"]["est_course"]:
+            ecarts.recaler(etat["classement"], info.mLapDist)
         etat["flux_evenements"] = self._flux(d.scoring)
         etat["dossier_resultats"] = texte(d.paths.stewardResults) or None
         if joueur is not None:
-            etat["joueur"] = self._joueur(joueur, telem, etat["classement"])
+            etat["joueur"] = self._joueur(joueur, telem, etat["classement"], etat["session"]["est_course"])
         if telem is not None:
             etat["carburant"] = self._carburant(telem, joueur)
             etat["pneus"] = self._pneus(telem)
-            etat["voiture"] = self._voiture(telem)
+            etat["voiture"] = self._voiture(telem, info)
             etat["degats"] = self._degats(telem)
         if self._rest is not None:
             self._rest.type_session = etat["session"]["type"]
@@ -304,37 +347,61 @@ class SourceLMU:
         roues = {}
         for nom, r in zip(ROUES, t.mWheels):
             roues[nom] = {
-                "glisse_long": round(glisse_longitudinale(r, v_avant), 3),
-                "glisse_lat": round(glisse_laterale(r), 3),
+                "glisse_long": arrondi(glisse_longitudinale(r, v_avant), 3),
+                "glisse_lat": arrondi(glisse_laterale(r), 3),
                 "surface": SURFACES.get(r.mSurfaceType, f"inconnue ({r.mSurfaceType})"),
                 "terrain": texte(r.mTerrainName),
-                "charge_n": round(r.mTireLoad),
+                "charge_n": arrondi(r.mTireLoad),
             }
         return {
-            "t": round(t.mElapsedTime, 3),
+            "t": arrondi(t.mElapsedTime, 3),
             "tour": j.mTotalLaps + 1,                 # numéro du tour EN COURS
-            "d": round(d, 2),                         # distance dans le tour (m), d'après le classement
-            "longueur": round(info.mLapDist, 1),
+            "d": arrondi(d, 2),                         # distance dans le tour (m), d'après le classement
+            "longueur": arrondi(info.mLapDist, 1),
             "vitesse_kmh": vitesse(t.mLocalVel),
-            "gaz": round(t.mUnfilteredThrottle, 3),
-            "frein": round(t.mUnfilteredBrake, 3),
-            "embrayage": round(t.mUnfilteredClutch, 3),
-            "volant": round(t.mUnfilteredSteering, 3),
-            "volant_pct": round(abs(t.mUnfilteredSteering) * 100),
+            "gaz": arrondi(t.mUnfilteredThrottle, 3),
+            "frein": arrondi(t.mUnfilteredBrake, 3),
+            "embrayage": arrondi(t.mUnfilteredClutch, 3),
+            "volant": arrondi(t.mUnfilteredSteering, 3),
+            "volant_pct": arrondi(abs(t.mUnfilteredSteering) * 100),
             "rapport": t.mGear,
-            "regime": round(t.mEngineRPM),
+            "regime": arrondi(t.mEngineRPM),
             "abs_actif": bool(t.mABSActive),
             "tc_actif": bool(t.mTCActive),
-            "accel_lat_g": round(t.mLocalAccel.x / 9.81, 3),     # + = vers la gauche (HYPOTHÈSE de signe)
-            "accel_long_g": round(-t.mLocalAccel.z / 9.81, 3),   # + = accélère, - = freine
-            "lacet": round(t.mLocalRot.y, 4),                    # vitesse de rotation (rad/s)
-            "limites_points": t.mTrackLimitsSteps,
+            "accel_lat_g": arrondi(t.mLocalAccel.x / 9.81, 3),     # + = vers la gauche (HYPOTHÈSE de signe)
+            "accel_long_g": arrondi(-t.mLocalAccel.z / 9.81, 3),   # + = accélère, - = freine
+            "lacet": arrondi(t.mLocalRot.y, 4),                    # vitesse de rotation (rad/s)
+            "limites_points": t.mTrackLimitsSteps,   # en pas, pas en points : le coach n'en regarde que la hausse
             "roues": roues,
             "aux_stands": bool(j.mInPits),
             "tour_invalide": bool(t.mLapInvalidated),
         }
 
     # ------------------------------------------------------------------ blocs
+    def _jauge(self, id_voiture, nom, valeur):
+        """Essence ou énergie lue, ou None si la voiture n'en a pas (ou si le jeu ne la transmet pas).
+        Un 0 est vrai si la jauge descendait vers 0 ; s'il arrive d'un coup, on garde la valeur d'avant
+        pendant 3 s. Et une énergie à 0 après avoir roulé avec veut dire VIDE, pas « elle n'en a pas »."""
+        cle, maintenant = (id_voiture, nom), time.monotonic()
+        if math.isfinite(valeur) and valeur > 0:
+            self._jauges[cle] = (valeur, maintenant)
+            return valeur
+        avant = self._jauges.get(cle)
+        if avant is None:
+            return None
+        return avant[0] if avant[0] > 1 and maintenant - avant[1] < TROU_LECTURE_S else 0.0
+
+    @staticmethod
+    def _creve(roue):
+        """mFlat, ou plus d'air dans un pneu qui porte la voiture."""
+        return bool(roue.mFlat) or (0 <= roue.mPressure <= PRESSION_CREVE_KPA and roue.mTireLoad > 0)
+
+    @staticmethod
+    def _points(pas, info):
+        """Le jeu compte les limites de piste en PAS ; le pilote voit des POINTS (souvent 1 point = plusieurs pas)."""
+        points = pas / (info.mTrackLimitsStepsPerPoint or 1)
+        return int(points) if points == int(points) else round(points, 2)
+
     def _session(self, info, nb):
         restant = info.mEndET - info.mCurrentET if info.mEndET > 0 else None
         type_session = TYPES_SESSION.get(info.mSession, f"inconnue ({info.mSession})")
@@ -343,35 +410,36 @@ class SourceLMU:
             "est_course": type_session.startswith("course"),
             "circuit": texte(info.mTrackName),
             "phase": PHASES.get(info.mGamePhase, str(info.mGamePhase)),
-            "temps_ecoule_s": round(info.mCurrentET, 2),
-            "temps_restant_s": round(restant, 1) if restant and restant > 0 else None,
+            "temps_ecoule_s": arrondi(info.mCurrentET, 2),
+            "temps_restant_s": arrondi(max(0.0, restant), 1) if restant is not None else None,  # 0 = temps écoulé
             "tours_max": info.mMaxLaps if 0 < info.mMaxLaps < 10000 else None,
-            "longueur_circuit_m": round(info.mLapDist, 1),
+            "longueur_circuit_m": arrondi(info.mLapDist, 1),
             "nb_voitures": nb,
             "heure_du_jour": time.strftime("%H:%M", time.gmtime(info.mTimeOfDay)) if info.mTimeOfDay else None,
-            "limites_piste_points_par_penalite": info.mTrackLimitsStepsPerPenalty or None,
+            "limites_piste_points_par_penalite": self._points(info.mTrackLimitsStepsPerPenalty, info) or None,
         }
 
     def _meteo(self, info):
         return {
-            "temp_air_c": round(info.mAmbientTemp, 1),
-            "temp_piste_c": round(info.mTrackTemp, 1),
-            "pluie_pct": round(info.mRaining * 100),
+            "temp_air_c": arrondi(info.mAmbientTemp, 1),
+            "temp_piste_c": arrondi(info.mTrackTemp, 1),
+            "pluie_pct": arrondi(info.mRaining * 100),
             "nuages": NUAGES.get(info.mCloudCoverage, str(info.mCloudCoverage)),
-            "humidite_piste_moy_pct": round(info.mAvgPathWetness * 100),
-            "humidite_piste_min_pct": round(info.mMinPathWetness * 100),
-            "humidite_piste_max_pct": round(info.mMaxPathWetness * 100),
+            "humidite_piste_moy_pct": arrondi(info.mAvgPathWetness * 100),
+            "humidite_piste_min_pct": arrondi(info.mMinPathWetness * 100),
+            "humidite_piste_max_pct": arrondi(info.mMaxPathWetness * 100),
             "grip_piste": GRIP_PISTE.get(info.mTrackGripLevel, str(info.mTrackGripLevel)),
-            "vent_m_s": round((info.mWind.x ** 2 + info.mWind.z ** 2) ** 0.5, 1),
+            "vent_m_s": arrondi((info.mWind.x ** 2 + info.mWind.z ** 2) ** 0.5, 1),
         }
 
     def _drapeaux(self, info, joueur):
         # HYPOTHÈSE : mSectorFlag[0] = secteur 1 (l'en-tête du jeu dit lui-même "à tester").
+        # Jaune = 1 et rien d'autre : le jeu écrit aussi d'autres valeurs non nulles quand la voie est libre.
         drapeaux = {
             "phase": PHASES.get(info.mGamePhase, str(info.mGamePhase)),
             "full_course_yellow": info.mGamePhase == 6,
             "etat_jaune_global": ETATS_JAUNE.get(info.mYellowFlagState, str(info.mYellowFlagState)),
-            "jaunes_par_secteur": {f"S{i + 1}": bool(info.mSectorFlag[i]) for i in range(3)},
+            "jaunes_par_secteur": {f"S{i + 1}": info.mSectorFlag[i] == 1 for i in range(3)},
             "drapeau_rouge": info.mGamePhase == 7,
             "feux_depart": f"{info.mStartLight}/{info.mNumRedLights}" if info.mGamePhase == 4 else None,
         }
@@ -394,30 +462,31 @@ class SourceLMU:
         except Exception:  # le flux est un bonus : jamais bloquant
             return []
 
-    @staticmethod
-    def _rival(t):
+    def _rival(self, t):
         """Ce que la télémétrie dit de la voiture d'un autre pilote (même structure que la nôtre).
         HYPOTHÈSE : LMU remplit ces champs pour toutes les voitures (TinyPedal les lit ainsi)."""
         if t is None:
             return {}
         res = {}
-        if t.mFuel > 0:
-            res["litres"] = round(t.mFuel, 2)
+        litres = self._jauge(t.mID, "essence", t.mFuel)
+        if litres is not None:
+            res["litres"] = arrondi(litres, 2)
         if t.mFuelCapacity > 0:
-            res["capacite_l"] = round(t.mFuelCapacity, 1)
-        if t.mVirtualEnergy > 0:
-            res["energie_virtuelle_pct"] = round(t.mVirtualEnergy * 100, 2)
+            res["capacite_l"] = arrondi(t.mFuelCapacity, 1)
+        energie = self._jauge(t.mID, "energie", t.mVirtualEnergy * 100)
+        if energie is not None:
+            res["energie_virtuelle_pct"] = arrondi(energie, 2)
         av, ar = texte(t.mFrontTireCompoundName), texte(t.mRearTireCompoundName)
         if av:
             res["compose_avant"], res["compose_arriere"] = av, ar or av
         usures = [r.mWear for r in t.mWheels]
         if any(0 < u <= 1 for u in usures):
-            res["usure_pneus_pct"] = [round(u * 100, 1) for u in usures]
+            res["usure_pneus_pct"] = [arrondi(u * 100, 1) for u in usures]
         degats = sum(t.mDentSeverity)
         res["degats_carrosserie"] = int(degats)
         if t.mLastImpactET > 0:
-            res["dernier_choc_temps_s"] = round(t.mLastImpactET, 1)
-        res["pneus_creves"] = sum(1 for r in t.mWheels if r.mFlat)
+            res["dernier_choc_temps_s"] = arrondi(t.mLastImpactET, 1)
+        res["pneus_creves"] = sum(1 for r in t.mWheels if self._creve(r))
         return res
 
     def _classement(self, voitures, telem_par_id=None):
@@ -426,30 +495,33 @@ class SourceLMU:
         lignes = []
         for v in tri:
             classe = texte(v.mVehicleClass)
+            equipe = texte(v.mVehicleName)
+            t = (telem_par_id or {}).get(v.mID)
             par_classe[classe] = par_classe.get(classe, 0) + 1
             lignes.append({
                 "_id": v.mID,
                 "position": v.mPlace,
                 "position_classe": par_classe[classe],
                 "pilote": texte(v.mDriverName),
-                "voiture": texte(v.mVehicleName),
+                "voiture": nom_voiture(texte(t.mVehicleModel) if t is not None else "", equipe),
+                "equipe": equipe,
                 "classe": classe,
                 "tours": v.mTotalLaps,
-                "distance_tour_m": round(v.mLapDist, 1),
+                "distance_tour_m": arrondi(v.mLapDist, 1),
                 "secteur": {1: 1, 2: 2, 0: 3}.get(v.mSector),
                 "dernier_tour_s": chrono(v.mLastLapTime),
                 "meilleur_tour_s": chrono(v.mBestLapTime),
                 "secteurs_dernier_tour": secteurs(v.mLastSector1, v.mLastSector2, v.mLastLapTime),
                 "secteurs_meilleur_tour": secteurs(v.mBestLapSector1, v.mBestLapSector2, v.mBestLapTime),
                 "secteurs_tour_en_cours": [chrono(v.mCurSector1),
-                                           round(v.mCurSector2 - v.mCurSector1, 3)
+                                           arrondi(v.mCurSector2 - v.mCurSector1, 3)
                                            if v.mCurSector1 > 0 and v.mCurSector2 > v.mCurSector1 else None],
-                "ecart_leader_s": round(v.mTimeBehindLeader, 3),
+                "ecart_leader_s": arrondi(v.mTimeBehindLeader, 3),
                 "tours_derriere_leader": v.mLapsBehindLeader,
-                "ecart_devant_s": round(v.mTimeBehindNext, 3),
+                "ecart_devant_s": arrondi(v.mTimeBehindNext, 3),
                 "tours_derriere_devant": v.mLapsBehindNext,
                 "vitesse_kmh": vitesse(v.mLocalVel),
-                "temps_dans_tour_s": round(v.mTimeIntoLap, 2),
+                "temps_dans_tour_s": arrondi(v.mTimeIntoLap, 2),
                 "aux_stands": bool(v.mInPits),
                 "au_garage": bool(v.mInGarageStall),
                 "etat_stands": ETATS_STANDS.get(v.mPitState, str(v.mPitState)),
@@ -458,13 +530,13 @@ class SourceLMU:
                 "statut": STATUTS_FIN.get(v.mFinishStatus, str(v.mFinishStatus)),
                 "est_joueur": bool(v.mIsPlayer),
                 # mFuelFraction : essence restante de CHAQUE voiture, 0-255 (= 0-100 %)
-                "carburant_pct": round(v.mFuelFraction / 255 * 100, 1),
-                "limite_stands_m": round(v.mPitLapDist, 1) if v.mPitLapDist > 0 else None,
-                **self._rival((telem_par_id or {}).get(v.mID)),
+                "carburant_pct": arrondi(v.mFuelFraction / 255 * 100, 1),
+                "limite_stands_m": arrondi(v.mPitLapDist, 1) if v.mPitLapDist > 0 else None,
+                **self._rival(t),
             })
         return lignes
 
-    def _joueur(self, j, t, classement):
+    def _joueur(self, j, t, classement, course=True):
         ligne = next(l for l in classement if l["_id"] == j.mID)
         idx = classement.index(ligne)
         derriere = classement[idx + 1] if idx + 1 < len(classement) else None
@@ -473,6 +545,8 @@ class SourceLMU:
 
         res = {
             "_id": j.mID,
+            # Vu du dessus, repère main gauche : x vers la droite, z vers le haut (dessiner x, z sans miroir)
+            "x_m": arrondi(j.mPos.x, 1), "z_m": arrondi(j.mPos.z, 1),
             "pilote": ligne["pilote"],
             "voiture": ligne["voiture"],
             "classe": ligne["classe"],
@@ -485,14 +559,14 @@ class SourceLMU:
             "meilleur_tour_s": chrono(j.mBestLapTime),
             "secteurs_dernier_tour": ligne["secteurs_dernier_tour"],
             "secteurs_meilleur_tour": ligne["secteurs_meilleur_tour"],
-            "temps_dans_le_tour_s": round(j.mTimeIntoLap, 1),
+            "temps_dans_le_tour_s": arrondi(j.mTimeIntoLap, 1),
             "tour_estime_s": chrono(j.mEstimatedLapTime),
             "ecart_leader_s": ligne["ecart_leader_s"],
             "tours_derriere_leader": ligne["tours_derriere_leader"],
             "ecart_voiture_devant_s": ligne["ecart_devant_s"] if idx > 0 else None,
             "ecart_voiture_derriere_s": derriere["ecart_devant_s"] if derriere else None,
-            "ecart_devant_meme_classe_s": round(ligne["ecart_leader_s"] - meme_classe[ic - 1]["ecart_leader_s"], 3) if ic > 0 else None,
-            "ecart_derriere_meme_classe_s": round(meme_classe[ic + 1]["ecart_leader_s"] - ligne["ecart_leader_s"], 3) if ic + 1 < len(meme_classe) else None,
+            "ecart_devant_meme_classe_s": self._ecart_classe(ligne, meme_classe, ic - 1, course),
+            "ecart_derriere_meme_classe_s": self._ecart_classe(ligne, meme_classe, ic + 1, course),
             "aux_stands": bool(j.mInPits),
             "etat_stands": ETATS_STANDS.get(j.mPitState, str(j.mPitState)),
             "arrets": j.mNumPitstops,
@@ -502,25 +576,36 @@ class SourceLMU:
             res.update({
                 "vitesse_kmh": vitesse(t.mLocalVel),
                 "rapport": t.mGear,
-                "regime_tr_min": round(t.mEngineRPM),
-                "accelerateur_pct": round(t.mUnfilteredThrottle * 100),
-                "frein_pct": round(t.mUnfilteredBrake * 100),
-                "delta_meilleur_tour_s": round(t.mDeltaBest, 3),
+                "regime_tr_min": arrondi(t.mEngineRPM),
+                "accelerateur_pct": arrondi(t.mUnfilteredThrottle * 100),
+                "frein_pct": arrondi(t.mUnfilteredBrake * 100),
+                "delta_meilleur_tour_s": arrondi(t.mDeltaBest, 3),
                 "tour_invalide": bool(t.mLapInvalidated),
                 "limiteur_stands": bool(t.mSpeedLimiterActive),
-                "lift_and_coast_pct": round(t.mLiftAndCoastProgress / 255 * 100),
-                "volant_pct": round(abs(t.mUnfilteredSteering) * 100),
+                "lift_and_coast_pct": arrondi(t.mLiftAndCoastProgress / 255 * 100),
+                "volant_pct": arrondi(abs(t.mUnfilteredSteering) * 100),
             })
         return res
 
+    @staticmethod
+    def _ecart_classe(moi, meme_classe, k, course):
+        """Écart en secondes avec un voisin de ma classe, ou None (personne, à un tour, ou pas en course :
+        aux essais le classement se fait au meilleur tour, le voisin peut être n'importe où sur la piste)."""
+        if not course or not 0 <= k < len(meme_classe):
+            return None
+        s, _ = ecarts.ecart(moi, meme_classe[k])
+        return arrondi(abs(s), 3) if s is not None else None
+
     def _carburant(self, t, j):
-        energie = t.mVirtualEnergy * 100
+        litres = self._jauge(t.mID, "essence", t.mFuel)
+        energie = self._jauge(t.mID, "energie", t.mVirtualEnergy * 100)
         return {
-            "litres": round(t.mFuel, 2),
-            "capacite_l": round(t.mFuelCapacity, 1) if t.mFuelCapacity > 0 else None,
-            # Énergie virtuelle (Hypercar, LMGT3) : 0 si la voiture n'en a pas (LMP2...)
-            "energie_virtuelle_pct": round(energie, 2) if energie > 0 else None,
-            "batterie_pct": round(t.mBatteryChargeFraction * 100, 1),
+            "litres": arrondi(litres or 0.0, 2),
+            "capacite_l": arrondi(t.mFuelCapacity, 1) if t.mFuelCapacity > 0 else None,
+            # Énergie virtuelle (Hypercar, LMGT3) : None si la voiture n'en a pas (LMP2...), 0 = vide
+            "energie_virtuelle_pct": arrondi(energie, 2) if energie is not None else None,
+            # Moteur électrique « indisponible » (0) : pas une hybride, sa batterie n'est pas à plat
+            "batterie_pct": arrondi(t.mBatteryChargeFraction * 100, 1) if t.mElectricBoostMotorState else None,
         }
 
     def _pneus(self, t):
@@ -530,35 +615,35 @@ class SourceLMU:
             pneus[nom] = {
                 # gauche / centre / droite de la bande de roulement (pas intérieur/extérieur !)
                 "temp_surface_c": surface,
-                "temp_moy_c": round(sum(surface) / 3, 1),
-                "temp_interne_c": round(sum(kelvin_vers_c(x) for x in r.mTireInnerLayerTemperature) / 3, 1),
+                "temp_moy_c": arrondi(sum(surface) / 3, 1),
+                "temp_interne_c": arrondi(sum(kelvin_vers_c(x) for x in r.mTireInnerLayerTemperature) / 3, 1),
                 "temp_carcasse_c": kelvin_vers_c(r.mTireCarcassTemperature),
-                "temp_optimale_c": round(r.mOptimalTemp, 1) if r.mOptimalTemp > 0 else None,
-                "pression_kpa": round(r.mPressure, 1),
+                "temp_optimale_c": arrondi(r.mOptimalTemp, 1) if r.mOptimalTemp > 0 else None,
+                "pression_kpa": arrondi(r.mPressure, 1),
                 # HYPOTHÈSE : mWear = 1.0 pneu neuf, descend vers 0 (comme rFactor 2 et TinyPedal)
-                "usure_restante_pct": round(r.mWear * 100, 1),
+                "usure_restante_pct": arrondi(r.mWear * 100, 1),
                 "compose": COMPOSES.get(r.mCompoundType, str(r.mCompoundType)),
-                "creve": bool(r.mFlat),
+                "creve": self._creve(r),
                 "roue_detachee": bool(r.mDetached),
-                "temp_frein_c": round(r.mBrakeTemp, 0),
+                "temp_frein_c": arrondi(kelvin_vers_c(r.mBrakeTemp)),   # en kelvins dans le jeu, comme les pneus,
             }
         return pneus
 
-    def _voiture(self, t):
+    def _voiture(self, t, info):
         return {
             "modele": texte(t.mVehicleModel),
-            "temp_eau_c": round(t.mEngineWaterTemp, 1),
-            "temp_huile_c": round(t.mEngineOilTemp, 1),
+            "temp_eau_c": arrondi(t.mEngineWaterTemp, 1),
+            "temp_huile_c": arrondi(t.mEngineOilTemp, 1),
             "surchauffe": bool(t.mOverheating),
             "tc": t.mTC, "tc_max": t.mTCMax,
             "tc_slip": t.mTCSlip, "tc_cut": t.mTCCut,
-            "abs": t.mABS, "abs_max": t.mABSMax,
+            "abs": t.mABS, "abs_max": t.mABSMax,          # maximum à 0 = la voiture n'a pas ce réglage
             "carto_moteur": t.mMotorMap, "carto_moteur_max": t.mMotorMapMax,
             "anti_roulis_av": t.mFrontAntiSway, "anti_roulis_ar": t.mRearAntiSway,
-            "repartition_frein_avant_pct": round((1 - t.mRearBrakeBias) * 100, 1),
-            "regen": round(t.mRegen, 1),
-            "etat_charge_pct": round(t.mStateOfCharge * 100, 1),
-            "limites_piste_points": t.mTrackLimitsSteps,
+            "repartition_frein_avant_pct": arrondi((1 - t.mRearBrakeBias) * 100, 1),
+            "regen": arrondi(t.mRegen, 1),
+            "etat_charge_pct": arrondi(t.mStateOfCharge, 1) if t.mElectricBoostMotorState else None,
+            "limites_piste_points": self._points(t.mTrackLimitsSteps, info),
             "phares": bool(t.mHeadlights),
             "compose_avant": texte(t.mFrontTireCompoundName),
             "compose_arriere": texte(t.mRearTireCompoundName),
@@ -568,10 +653,10 @@ class SourceLMU:
         zones = list(t.mDentSeverity)
         return {
             "carrosserie": {nom: n for nom, n in zip(ZONES_CARROSSERIE, zones) if n},  # 1 = léger, 2 = important
-            "pieces_detachees": bool(t.mDetached),
+            "pieces_detachees": bool(t.mDetached),   # en pratique : l'aileron arrière, seule pièce qui s'arrache
             "roues_detachees": [nom for nom, r in zip(ROUES, t.mWheels) if r.mDetached],
-            "crevaisons": [nom for nom, r in zip(ROUES, t.mWheels) if r.mFlat],
-            "dernier_choc_temps_s": round(t.mLastImpactET, 1) if t.mLastImpactET > 0 else None,
-            "dernier_choc_force": round(t.mLastImpactMagnitude),
+            "crevaisons": [nom for nom, r in zip(ROUES, t.mWheels) if self._creve(r)],
+            "dernier_choc_temps_s": arrondi(t.mLastImpactET, 1) if t.mLastImpactET > 0 else None,
+            "dernier_choc_force": arrondi(t.mLastImpactMagnitude),
             "surchauffe_moteur": bool(t.mOverheating),
         }

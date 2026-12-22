@@ -11,6 +11,7 @@ on renvoie None et c'est l'IA qui répond.
 
 import re
 
+from telemetrie.plan_course import quoi_faire
 from ingenieur.contexte import _sans_accents
 from ingenieur.lecture import nom_rival
 
@@ -36,19 +37,17 @@ def _temps_tour(s):
     """210.87 -> « 3 minutes 30 et 9 »."""
     if not s:
         return None
-    m, reste = divmod(round(s, 1), 60)
-    sec = int(reste)
-    dix = int(round((reste - sec) * 10)) % 10
-    return f"{int(m)} minutes {sec} et {dix}" if m else f"{sec} secondes {dix}"
+    m, reste = divmod(round(s * 10), 600)  # tout en dixièmes entiers : pas d'arrondi faux
+    sec, dix = divmod(reste, 10)
+    return f"{m} minute{'s' if m > 1 else ''} {sec} et {dix}" if m else f"{sec} secondes {dix}"
 
 
 def _ecart(s):
     """1.53 -> « 1 seconde 5 » ; 0.8 -> « 8 dixièmes »."""
-    s = abs(s)
-    if s < 1:
-        return f"{max(1, round(s * 10))} dixième{'s' if round(s * 10) > 1 else ''}"
-    sec = int(s)
-    dix = int(round((s - sec) * 10)) % 10
+    dixiemes = max(1, round(abs(s) * 10))
+    if dixiemes < 10:
+        return f"{dixiemes} dixième{'s' if dixiemes > 1 else ''}"
+    sec, dix = divmod(dixiemes, 10)
     return f"{sec} seconde{'s' if sec > 1 else ''}" + (f" {dix}" if dix else "")
 
 
@@ -69,7 +68,7 @@ def _tours_entiers(x):
 def _autonomie(a, e):
     cb, st = a.get("carburant", {}), a.get("strategie", {})
     reste = cb.get("tours_restants")
-    if reste is None:
+    if reste is None or cb.get("energie_inconnue"):
         return None
     if reste <= 1.2 and st.get("arrets_necessaires") != 0:
         return "C'est le dernier. Box à la fin de ce tour."
@@ -116,11 +115,12 @@ def _rival(a, role):
 
 def _ecart_devant(a, e):
     r = _rival(a, "devant")
-    if not r or r.get("ecart_s") is None:
+    if not r or (r.get("ecart_s") is None and not r.get("ecart_tours")):
         return "Personne devant toi dans ta classe." if a.get("rivaux") and not r else None
     nom, v = nom_rival(r["voiture"]), r.get("je_suis_plus_rapide_de_s_par_tour")
     if r.get("ecart_tours"):
-        return f"{nom[0].upper() + nom[1:]} est à {r['ecart_tours']} tour{'s' if r['ecart_tours'] > 1 else ''}."
+        n = abs(r["ecart_tours"])
+        return f"{nom[0].upper() + nom[1:]} a {n} tour{'s' if n > 1 else ''} d'avance."
     texte = f"{_ecart(r['ecart_s'])} sur {nom}"
     if v is not None and abs(v) >= 0.1:
         texte += ", et tu reviens" if v > 0 else ", elle s'échappe un peu"
@@ -129,11 +129,12 @@ def _ecart_devant(a, e):
 
 def _ecart_derriere(a, e):
     r = _rival(a, "derri")
-    if not r or r.get("ecart_s") is None:
+    if not r or (r.get("ecart_s") is None and not r.get("ecart_tours")):
         return "Personne derrière toi dans ta classe." if a.get("rivaux") and not r else None
     nom, v = nom_rival(r["voiture"]), r.get("je_suis_plus_rapide_de_s_par_tour")
     if r.get("ecart_tours"):
-        return f"{nom[0].upper() + nom[1:]} est à {r['ecart_tours']} tour{'s' if r['ecart_tours'] > 1 else ''} derrière. T'es tranquille."
+        n = abs(r["ecart_tours"])
+        return f"{nom[0].upper() + nom[1:]} est à {n} tour{'s' if n > 1 else ''} derrière. T'es tranquille."
     texte = f"{_ecart(r['ecart_s'])} d'avance sur {nom}"
     if v is not None and abs(v) >= 0.1:
         texte += ", et tu creuses" if v > 0 else ", mais elle revient"
@@ -163,6 +164,11 @@ def _arrets(a, e):
 
 
 def _quand_box(a, e):
+    plan = (a.get("strategie_avancee") or {}).get("plan") or {}
+    if plan and not plan["infaisable"]:
+        if not plan["arrets"]:
+            return "Plus d'arrêt, tu vas au bout."
+        return f"Fin du tour {plan['arrets'][0]['tour']} : {quoi_faire(plan['arrets'][0])}."
     st, tour = a.get("strategie", {}), (e.get("joueur") or {}).get("tours_completes")
     dernier = st.get("dernier_tour_possible")
     if not dernier or st.get("arrets_necessaires") == 0:
@@ -254,6 +260,8 @@ def repondre(question, suivi):
     if f is None:
         return None
     try:
+        if (suivi.instantane().get("fige_depuis_s") or 0) >= 5:
+            return None     # pause ou jeu fermé : l'IA sait dire que ces chiffres datent
         return f(suivi.analyse(), suivi.instantane())
     except Exception:
         return None  # au moindre doute, l'IA répond

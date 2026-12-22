@@ -100,6 +100,26 @@ Les nouveautés de chaque version sont sur la page **[Toutes les versions](https
 
 ---
 
+## La fenêtre (depuis la V0.10)
+
+- **Accueil** : cinq vérifications (Claude, le jeu, ton micro, sa voix, ton volant). L'appli te montre la prochaine
+  chose à régler. Clique sur une case pour la régler ou la tester.
+- **En piste**, tu n'as que la voix : aucun écran n'est fait pour le pilote. « Prendre la piste » lance la radio et
+  ouvre En direct, pour l'équipier qui regarde.
+- **Créer** et **Préparer** : le planning des relais, les stratégies de pneus et tes essais comparés. Tout se recalcule
+  quand tu changes une hypothèse.
+- **En direct** : la course en cours (relais, classement, arrêt au stand, énergie, pneus, météo). « Suivre la course »
+  l'ouvre sans micro ni voix.
+  En haut, ce que l'ingénieur vient de dire au pilote ; radio éteinte, une phrase qu'un équipier peut lui dire.
+- **Revoir** : chaque session roulée avec l'appli est gardée sur ton PC, dans le dossier `courses` des réglages.
+- **Modifier mon dashboard** (Préparer, En direct, Revoir) : glisse une tuile pour la déplacer, tire son coin pour
+  changer sa taille, masque celles qui ne te servent pas. L'appli s'en souvient, page par page.
+- **Assistant** (à droite de Préparer, En direct et Revoir) : il connaît ce que la page affiche. Il peut proposer un
+  changement de planning ; rien ne change sans ton appui sur « Appliquer ».
+- Le repère « à vérifier en jeu » signale un chiffre jamais encore comparé au vrai jeu.
+- **Tous les réglages** (bouton « Réglages », puis « Tous les réglages ») : ouvre la fenêtre classique décrite
+  ci-dessous. Elle s'ouvre aussi toute seule si Windows ne peut pas afficher la nouvelle.
+
 ## Premier lancement : fais passer les pastilles au vert
 
 L'onglet **Préparer la session** vérifie tout à chaque ouverture
@@ -248,7 +268,10 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 
 | Dossier / fichier | Rôle |
 |---|---|
-| `app.py` | l'application (fenêtre customtkinter) |
+| `app.py` | le lancement et la fenêtre classique (customtkinter, `--classique`) |
+| `ingenieur/fenetre.py` | la fenêtre : lien entre la page et le moteur (pywebview, WebView2) |
+| `fenetre/` | la page affichée : écrans, tableaux, graphiques, police Saira (licence OFL) |
+| `ingenieur/tableau.py`, `ingenieur/assistant.py` | les chiffres des tableaux, et l'assistant de chaque page |
 | `ingenieur/` | cerveau, savoir LMU, écoute, voix, effet radio, micro, manettes, radio, analyse continue |
 | `telemetrie/` | lecture de la mémoire partagée `LMU_Data`, suivi de course, circuits, rangement par thèmes |
 | `texte.py` / `lancer_texte.bat` | discuter au clavier, sans micro ni voix |

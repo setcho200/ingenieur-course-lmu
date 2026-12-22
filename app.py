@@ -32,7 +32,7 @@ import customtkinter as ctk  # noqa: E402
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.9.5"
+VERSION = "0.10.0"
 # Couleurs d'état, adoucies pour un fond sombre.
 COULEURS = {"vert": "#3fb97f", "orange": "#e0a35a", "rouge": "#d9675f", "gris": "#6c7785", "bleu": "#5a9bd8"}
 
@@ -1482,8 +1482,9 @@ class Application(ctk.CTk):
         if radio:
             radio.arreter()
             radio.join(timeout=2)
-            if radio.ingenieur is not None and hasattr(radio.ingenieur, "fermer"):
-                radio.ingenieur.fermer()  # ne pas laisser Claude Code tourner après la fermeture
+            for cerveau in list(radio.cerveaux.values()):
+                if hasattr(cerveau, "fermer"):
+                    cerveau.fermer()  # ne pas laisser Claude Code tourner après la fermeture
         self.destroy()
 
 
@@ -1592,6 +1593,80 @@ def verifier_installation(chemin_rapport):
     return ok
 
 
+def verifier_fenetre(chemin_rapport):
+    """Test automatique de la fenêtre : elle s'ouvre, la page se dessine et parle avec Python,
+    puis la radio démarre sur la fausse course. Le PC de test n'a ni son, ni micro, ni Claude : on utilise une
+    sortie muette, le petit modèle d'écoute, une fausse clé et des réglages temporaires (jamais les tiens)."""
+    import tempfile
+    from pathlib import Path
+
+    from ingenieur import fenetre
+    os.environ["SDL_AUDIODRIVER"] = "dummy"
+    temporaire = Path(tempfile.mkdtemp())
+    config.FICHIER, config.dossier = temporaire / "config.ini", lambda: temporaire
+    for section, cle, valeur in (("cerveau", "mode", "api"), ("cerveau", "cle_api", "essai"),
+                                 ("ecoute", "modele", "tiny"), ("voix", "choix_ingenieur", "windows"),
+                                 ("voix", "choix_strategie", "windows")):
+        config.modifier(section, cle, valeur)
+    lignes, ok = [], []
+
+    def attendre(f, script, secondes=20):
+        fin = time.monotonic() + secondes
+        while time.monotonic() < fin:
+            resultat = f.evaluate_js(script)
+            if resultat:
+                return resultat
+            time.sleep(0.5)
+        raise TimeoutError(script)
+
+    def essai(f, pont):
+        try:
+            lampes = attendre(f, "document.querySelectorAll('#lampes button').length")
+            lignes.append(f"OK   page dessinée, {lampes} lampes")
+            attendre(f, "document.fonts.check('700 20px Saira') && document.fonts.size")
+            time.sleep(6)
+            lignes.append("     titre : " + str(f.evaluate_js("document.getElementById('titre').textContent")))
+            f.evaluate_js("document.getElementById('rouler').click()")
+            attendre(f, "page === 'direct' && !document.getElementById('voix').hidden", 60)
+            lignes.append("OK   En direct ouvert, radio lancée")
+            attendre(f, "!!document.querySelector('#page .kp')", 60)
+            lignes.append("OK   chiffres : " + str(f.evaluate_js("document.querySelector('#page .kp').innerText")))
+            lignes.append("OK   bandeau de la voix : " + str(f.evaluate_js("document.getElementById('voix').innerText")))
+            time.sleep(8)
+            for nom, repere in (("creer", ".fiche"), ("preparer", ".plan"), ("courses", ".moments"), ("direct", ".kp"),
+                                ("revoir", ".pn")):
+                if nom == "preparer":   # une course inventée, dans les réglages temporaires
+                    f.evaluate_js("Object.assign(E.fiche, {circuit: 'le_mans', duree: '6', pil: ['Léo', 'Zoé']}); ACT.creer()")
+                else:
+                    f.evaluate_js(f"void aller('{nom}')")
+                attendre(f, f"!document.getElementById('page').hidden && !!document.querySelector('#page {repere}')", 40)
+                lignes.append(f"OK   page {nom} affichée")
+                if nom == "courses":   # les trois onglets, puis la course en cours
+                    for onglet in ("venir", "passees", "cours"):
+                        f.evaluate_js(f"document.querySelector('[data-a=onglet][data-v={onglet}]').click()")
+                        attendre(f, f"!!document.querySelector('[data-v={onglet}][aria-selected=true]')")
+                    lignes.append("OK   onglets À venir, Passées, En cours")
+                if nom == "direct":   # une tuile enlevée, puis tout remis comme avant
+                    f.evaluate_js("ACT.modifier(); ACT.masquer('Journal')")
+                    attendre(f, "!!document.querySelector('[data-a=remettre][data-v=Journal]')")
+                    f.evaluate_js("ACT['annuler-modif']()")
+                    lignes.append("OK   tuiles modifiables")
+                time.sleep(4)   # le temps que la photo de contrôle soit prise
+            lignes.append("     état : " + str(pont.etat()["radio"]) + " ; " + str(pont.journal()[-3:]))
+            ok.append(True)
+        except Exception as err:
+            traceback.print_exc()
+            lignes.append(f"ECHEC {type(err).__name__}: {err} ; journal : {pont.journal()[-4:]}")
+
+    try:
+        fenetre.lancer(VERSION, essai)
+    except Exception as err:
+        lignes.append(f"ECHEC ouverture : {type(err).__name__}: {err}")
+    with open(chemin_rapport, "w", encoding="utf-8") as f:
+        f.write("\n".join(lignes) + "\n")
+    return bool(ok)
+
+
 def main():
     if "--essai-kyutai" in sys.argv:  # premier lancement : Kyutai essayée dans un processus à part
         from ingenieur.voix import essai_kyutai
@@ -1600,6 +1675,16 @@ def main():
     if "--verifier" in sys.argv:
         chemin = sys.argv[sys.argv.index("--verifier") + 1]
         sys.exit(0 if verifier_installation(chemin) else 1)
+    if "--verifier-fenetre" in sys.argv:
+        chemin = sys.argv[sys.argv.index("--verifier-fenetre") + 1]
+        sys.exit(0 if verifier_fenetre(chemin) else 1)
+    if "--classique" not in sys.argv:
+        try:
+            from ingenieur import fenetre
+            fenetre.lancer(VERSION)
+            return
+        except Exception:  # Windows sans WebView2, page absente... : l'ancienne fenêtre marche partout
+            traceback.print_exc()
     Application().mainloop()
 
 

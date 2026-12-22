@@ -89,6 +89,13 @@ def profil():
     return _PROFIL
 
 
+def position_xz(d):
+    """Position (x, z) en mètres à la distance d : un circuit imaginaire, juste pour avoir un plan à dessiner."""
+    a = 2 * math.pi * d / LONGUEUR
+    r = 1900 * (1 + 0.32 * math.cos(2 * a + 0.5) + 0.13 * math.cos(3 * a - 1.1) + 0.07 * math.cos(7 * a))
+    return round(1.35 * r * math.cos(a), 1), round(0.8 * r * math.sin(a), 1)
+
+
 def _temps_tour(vitesses):
     return sum(3.6 / max(x, 1.0) for x in vitesses[:-1])
 
@@ -209,7 +216,7 @@ class SimulateurCourse:
         self.moi = self.voitures[0]
         self.moi.pilote = "Toi"
         # Ordre de départ réaliste : Hypercars, LMP2, GT3 (toi en 6e position)
-        ordre = sorted(self.voitures, key=lambda v: (["Hypercar", "LMP2", "LMGT3"].index(v.classe), TOUR_REF[v.classe] + PILOTES[v.id - 1][3]))
+        ordre = sorted(self.voitures, key=lambda v: (list(TOUR_REF).index(v.classe), TOUR_REF[v.classe] + PILOTES[v.id - 1][3]))
         ordre.remove(self.moi)
         ordre.insert(5, self.moi)
         for i, v in enumerate(ordre):
@@ -505,6 +512,7 @@ class SimulateurCourse:
                                            if v.secteurs_cours[1] and v.secteurs_cours[0] else None],
                 "ecart_leader_s": round((ecart_m % LONGUEUR if ecart_m >= LONGUEUR else ecart_m) / v_moy, 3),
                 "tours_derriere_leader": int(ecart_m // LONGUEUR),
+                "progres_tours": v.c / LONGUEUR,
                 "ecart_devant_s": round((ecart_dev_m % LONGUEUR if ecart_dev_m >= LONGUEUR else ecart_dev_m) / v_moy, 3),
                 "tours_derriere_devant": int(ecart_dev_m // LONGUEUR),
                 "vitesse_kmh": round(v.vitesse, 1),
@@ -533,9 +541,11 @@ class SimulateurCourse:
         jaunes = {f"S{k}": fin > self.et for k, fin in self.jaunes.items()}
         fcy = self.et < self.fcy_jusqua
         rapport = 1 if m.vitesse < 5 else min(7, 1 + int(m.vitesse / 48))
+        xz = position_xz(moi["distance_tour_m"])
         joueur = {
             **{k: moi[k] for k in ("_id", "pilote", "voiture", "classe", "position", "position_classe")},
             "tours_completes": m.tours,
+            "x_m": xz[0], "z_m": xz[1],
             "secteur_actuel": moi["secteur"],
             "distance_tour_m": moi["distance_tour_m"],
             "dernier_tour_s": m.dernier,
@@ -595,7 +605,7 @@ class SimulateurCourse:
             "session": {
                 "type": "course 1", "est_course": True, "circuit": "Circuit de la Sarthe (simulation)",
                 "phase": "full course yellow / safety car" if fcy else "drapeau vert",
-                "temps_ecoule_s": round(self.et, 2), "temps_restant_s": round(restant, 1) if restant else None,
+                "temps_ecoule_s": round(self.et, 2), "temps_restant_s": round(restant, 1),
                 "tours_max": None, "longueur_circuit_m": LONGUEUR, "nb_voitures": len(self.voitures),
                 "heure_du_jour": time.strftime("%H:%M", time.gmtime(14 * 3600 + self.et)),
                 "limites_piste_points_par_penalite": 5,
@@ -606,11 +616,11 @@ class SimulateurCourse:
                 "humidite_piste_moy_pct": 0, "humidite_piste_min_pct": 0, "humidite_piste_max_pct": 0,
                 "grip_piste": "élevé", "vent_m_s": 2.1,
                 "previsions": [
-                    {"moment": "début", "ciel": "quelques nuages", "temp_c": 22, "risque_pluie_pct": 0},
-                    {"moment": "25 %", "ciel": "partiellement nuageux", "temp_c": 23, "risque_pluie_pct": 5},
-                    {"moment": "50 %", "ciel": "très nuageux", "temp_c": 21, "risque_pluie_pct": 20},
-                    {"moment": "75 %", "ciel": "partiellement nuageux", "temp_c": 19, "risque_pluie_pct": 10},
-                    {"moment": "fin", "ciel": "dégagé", "temp_c": 17, "risque_pluie_pct": 0},
+                    {"moment": "de 0 à 20 %", "debut": 0.0, "ciel": "quelques nuages", "temp_c": 22, "risque_pluie_pct": 0},
+                    {"moment": "de 20 à 40 %", "debut": 0.2, "ciel": "partiellement nuageux", "temp_c": 23, "risque_pluie_pct": 5},
+                    {"moment": "de 40 à 60 %", "debut": 0.4, "ciel": "très nuageux", "temp_c": 21, "risque_pluie_pct": 20},
+                    {"moment": "de 60 à 80 %", "debut": 0.6, "ciel": "partiellement nuageux", "temp_c": 19, "risque_pluie_pct": 10},
+                    {"moment": "de 80 à 100 %", "debut": 0.8, "ciel": "dégagé", "temp_c": 17, "risque_pluie_pct": 0},
                 ],
             },
             "drapeaux": {
@@ -722,7 +732,7 @@ class SimulateurCourse:
                 # Sortie au ralenti à cause du patinage : l'écart (en v²) se résorbe sur 1200 m,
                 # donc la perte continue dans la ligne droite suivante (effet en chaîne).
                 ecart = base[a] ** 2 * (1 - 0.90 ** 2)
-                for d in range(a, a + 1201):
+                for d in range(a, min(n, a + 1201)):
                     poser(d, math.sqrt(max(1.0, base[d] ** 2 - ecart * (1 - (d - a) / 1200))), cle)
             elif cle == "herbe":
                 for d in range(a + 20, a + 251):

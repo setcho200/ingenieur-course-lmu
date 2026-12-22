@@ -31,12 +31,18 @@ def jeu_lance():
         return False
 
 
+def sans_donnees():
+    """Pourquoi le jeu n'envoie rien : (couleur, texte)."""
+    if jeu_lance():
+        return "rouge", "LMU est lancé mais n'envoie rien : active « Enable Plugins » puis relance le jeu."
+    return "gris", "Le Mans Ultimate n'est pas lancé."
+
+
 class DiagnosticLMU:
     def __init__(self):
         self.source = None
 
     def verifier(self):
-        lance = jeu_lance()
         try:
             if self.source is None:
                 from telemetrie.lecteur_lmu import SourceLMU
@@ -49,9 +55,7 @@ class DiagnosticLMU:
             if etat.get("en_piste") and j:
                 return "vert", f"En piste : P{j['position']}, tour {j['tours_completes'] + 1}, {etat['session']['circuit']}"
             return "orange", "Jeu connecté. Va en piste pour que l'ingénieur ait des données."
-        if lance:
-            return "rouge", "LMU est lancé mais n'envoie rien : active « Enable Plugins » puis relance le jeu."
-        return "gris", "Le Mans Ultimate n'est pas lancé."
+        return sans_donnees()
 
 
 def verifier_claude(cle_api, modele):

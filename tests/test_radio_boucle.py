@@ -17,6 +17,7 @@ from ingenieur import agents, config  # noqa: E402
 
 class Parole:
     debut_lecture_s = 0.1
+    annule = False  # le pilote n'a pas coupé la parole
 
     def __init__(self, voix):
         self.voix, self.texte, self.fini = voix, "", threading.Event()
