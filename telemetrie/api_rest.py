@@ -23,8 +23,10 @@ URL = "http://localhost:6397"
 DELAI_S = 0.6
 SESSIONS_PREVISION = {"essais": "PRACTICE", "qualification": "QUALIFY", "course": "RACE", "warm-up": "PRACTICE",
                       "journée de test": "PRACTICE"}
-NOEUDS_PREVISION = (("début", "START"), ("25 %", "NODE_25"), ("50 %", "NODE_50"), ("75 %", "NODE_75"),
-                    ("fin", "FINISH"))
+# Cinq blocs de même durée : malgré leurs noms, ils COMMENCENT à 0, 20, 40, 60 et 80 % de la session (comme les lit
+# TinyPedal). Les croire à 25, 50, 75 et 100 % annonçait la pluie trop tard, jusqu'à 20 % de la course.
+NOEUDS_PREVISION = (("de 0 à 20 %", "START", 0.0), ("de 20 à 40 %", "NODE_25", 0.2), ("de 40 à 60 %", "NODE_50", 0.4),
+                    ("de 60 à 80 %", "NODE_75", 0.6), ("de 80 à 100 %", "FINISH", 0.8))
 
 # Le ciel, même échelle que mCloudCoverage dans la mémoire partagée.
 CIEL = {
@@ -58,7 +60,9 @@ def lire_reparation_et_ravitaillement(d):
         res["suspension_degats_pct"] = [round(float(x) * 100) for x in susp[:4]]
     freins = _chercher(d, "wearables", "brakes")
     if isinstance(freins, list) and len(freins) >= 4:
-        res["freins_epaisseur_mm"] = [round(float(x) * 1000, 1) for x in freins[:4]]
+        mm = [round(float(x) * 1000, 1) for x in freins[:4]]
+        if all(x > 0 for x in mm):      # tout à zéro : le jeu n'a pas encore rempli la page
+            res["freins_epaisseur_mm"] = mm
     ve_max = _chercher(d, "fuelInfo", "maxVirtualEnergy")
     if isinstance(ve_max, (int, float)) and ve_max > 0:
         res["energie_virtuelle_max"] = ve_max
@@ -85,11 +89,11 @@ def lire_previsions(d, type_session):
     if not isinstance(bloc, dict):
         return None
     res = []
-    for nom, noeud in NOEUDS_PREVISION:
+    for nom, noeud, debut in NOEUDS_PREVISION:
         try:
             n = bloc[noeud]
             res.append({
-                "moment": nom,
+                "moment": nom, "debut": debut,
                 "ciel": CIEL.get(int(n["WNV_SKY"]["currentValue"]), "?"),
                 "temp_c": round(float(n["WNV_TEMPERATURE"]["currentValue"])),
                 "risque_pluie_pct": round(float(n["WNV_RAIN_CHANCE"]["currentValue"])),
@@ -110,6 +114,7 @@ class ApiRestLMU(threading.Thread):
         self._verrou = threading.Lock()
         self._arret = threading.Event()
         self._derniere_meteo = 0.0
+        self._session_meteo = None      # type de session des prévisions gardées
         self.disponible = False
 
     def arreter(self):
@@ -137,11 +142,14 @@ class ApiRestLMU(threading.Thread):
                             nouveau["reparation_estimee_s"] = round(arret["damage"], 1)
                 except Exception:
                     pass
-                ancien = self.donnees().get("previsions")
-                if time.monotonic() - self._derniere_meteo > 30:
+                ancien, session = self.donnees().get("previsions"), self.type_session
+                nouvelle = session != self._session_meteo
+                if nouvelle:            # la météo des qualifications ne dit rien de celle de la course
+                    ancien, self._session_meteo = None, session
+                if nouvelle or time.monotonic() - self._derniere_meteo > 30:
                     self._derniere_meteo = time.monotonic()
                     try:
-                        ancien = lire_previsions(_get("/rest/sessions/weather"), self.type_session) or ancien
+                        ancien = lire_previsions(_get("/rest/sessions/weather"), session) or ancien
                     except Exception:
                         pass
                 if ancien:

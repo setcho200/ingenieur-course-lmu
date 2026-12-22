@@ -143,13 +143,13 @@ class TestLecteurRivaux(unittest.TestCase):
         for r in t.mWheels:
             r.mWear = 0.8
         t.mDentSeverity[0] = 1
-        f = SourceLMU._rival(t)
+        f = SourceLMU(api_rest=False)._rival(t)
         self.assertEqual(f["litres"], 42.5)
         self.assertAlmostEqual(f["energie_virtuelle_pct"], 61.3, places=1)
         self.assertEqual(f["compose_avant"], "Medium")
         self.assertEqual(f["usure_pneus_pct"], [80.0] * 4)
         self.assertEqual(f["degats_carrosserie"], 1)
-        self.assertEqual(SourceLMU._rival(None), {})
+        self.assertEqual(SourceLMU(api_rest=False)._rival(None), {})
 
 
 if __name__ == "__main__":

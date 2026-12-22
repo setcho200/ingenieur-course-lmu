@@ -119,7 +119,7 @@ def cout_arret(suivi):
     lignes, voies = [], []
     for v in voitures:
         for a in v.arrets_mesures:
-            if a.get("plein_ajoute_pct") is not None and 0 < a["duree_arret_s"] < 180:
+            if a.get("plein_ajoute_pct") is not None and a["pneus"] is not None and 0 < a["duree_arret_s"] < 180:
                 lignes.append((1.0, a["plein_ajoute_pct"] / 100, float(bool(a["pneus"])), a["duree_arret_s"]))
         voies += _pertes_voie(suivi, v)
     # Moindres carrés, tirés vers l'hypothèse de départ : quelques arrêts suffisent à corriger, un seul arrêt
@@ -364,8 +364,22 @@ def _analyse(suivi):
     tour = j["tours_completes"] + 1
     r["tour"] = tour
     r["fcy"] = fcy
+    # Dans LMU le menu des stands demande un NIVEAU à atteindre, pas une quantité à ajouter : on suit donc la
+    # jauge jusqu'à chaque arrêt. (reste à mon arrivée au stand, conso par tour, maximum, clé, tour du dernier point)
+    jauges = [["niveau_energie_pct", cb.get("ve_pct"), cb.get("conso_ve_moy"), 100.0],
+              ["niveau_essence_l", cb.get("litres"), cb.get("conso_moy"), cb.get("capacite_l")]]
+    dernier = tour - 1 + f
     for a in r["arrets"]:
         a["tour"] = tour + a["dans_tours"]
+        for g in jauges:
+            cle, reste, conso, maxi = g
+            if reste is None or not conso:
+                continue
+            arrivee = max(0.0, reste - conso * max(0.0, a["tour"] - dernier))
+            niveau = maxi if a.get("plein") and maxi else arrivee + a["remettre_tours"] * conso
+            a[cle] = min(math.ceil(niveau), int(maxi)) if maxi else math.ceil(niveau)
+            g[1] = niveau
+        dernier = a["tour"]
         a["essence_l"] = round(a["remettre_tours"] * cb["conso_moy"], 1) if cb.get("conso_moy") else None
         a["energie_pct"] = round(a["remettre_tours"] * cb["conso_ve_moy"]) if cb.get("conso_ve_moy") else None
     r["cout_arret"] = arret
@@ -379,13 +393,14 @@ AVANTAGE_MINI_S = 3.0          # en dessous, l'écart est dans le bruit des mesu
 
 
 def quoi_faire(a):
-    """« plein, pneus neufs » / « ajoute 62 pour cent d'énergie, garde les pneus » pour un arrêt du plan."""
+    """« plein, pneus neufs » / « règle l'énergie à 82 pour cent, garde les pneus » pour un arrêt du plan.
+    Le chiffre est celui à afficher dans le menu des stands (niveau visé), jamais la quantité à ajouter."""
     if a.get("plein"):
         quantite = "plein"
-    elif a.get("energie_pct"):
-        quantite = f"ajoute {a['energie_pct']} pour cent d'énergie"
-    elif a.get("essence_l"):
-        quantite = f"ajoute {a['essence_l']:.0f} litres"
+    elif a.get("niveau_energie_pct"):
+        quantite = "plein" if a["niveau_energie_pct"] >= 100 else f"règle l'énergie à {a['niveau_energie_pct']} pour cent"
+    elif a.get("niveau_essence_l"):
+        quantite = f"règle l'essence à {a['niveau_essence_l']} litres"
     else:
         quantite = "plein"
     return quantite + (", pneus neufs" if a["pneus"] else ", garde les pneus")
