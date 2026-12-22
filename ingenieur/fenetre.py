@@ -25,6 +25,7 @@ from pathlib import Path
 
 from ingenieur import assistant, config, diagnostic, tableau
 from telemetrie.archive import DOSSIER, Archives
+from telemetrie.autodiagnostic import Autodiagnostic
 from telemetrie.circuits import identifiant
 
 ORDRE = ("claude", "jeu", "micro", "voix", "volant")
@@ -95,6 +96,7 @@ class Pont:
         self._archives = Archives(config.dossier() / DOSSIER)
         self._session_vue = None        # dernière session ouverte sur Revoir, pour l'assistant
         self._diag = diagnostic.DiagnosticLMU()
+        self._controle = None           # autodiagnostic de la télémétrie, en cours ou terminé
         self._lampes = {c: {"ok": False, "attente": True, "texte": "Je vérifie..."} for c in ORDRE}
         if manettes is None:
             from ingenieur.manettes import surveillance
@@ -121,6 +123,7 @@ class Pont:
                 "capture": self._capture > time.monotonic(),
                 "suivi": self._suivi() is not None,
                 "demande": dict(self._demande) if self._demande else None,
+                "controle": self._controle.bilan() if self._controle else None,
             }
 
     def journal(self):
@@ -145,7 +148,9 @@ class Pont:
         elif cle == "jeu":
             p["menus"] = [["source", "Que lire ?", self._cfg["telemetrie"]["source"],
                            [["lmu", "Le Mans Ultimate"], ["simulation", "Une fausse course, pour essayer"]]]]
-            p["boutons"] = [["lancer_jeu", "Lancer le jeu"]]
+            en_cours = self._controle and self._controle.bilan()["en_cours"]
+            p["boutons"] = [["ne_plus_controler", "Arrêter la vérification"] if en_cours
+                            else ["controler", "Vérifier la télémétrie"], ["lancer_jeu", "Lancer le jeu"]]
             p["aide"] = diagnostic.AIDE_LMU
         elif cle == "micro":
             p["menus"] = [["micro", "Micro", self._trouver(self._cfg["micro"]["appareil"], self._micros),
@@ -367,7 +372,13 @@ class Pont:
             if valeur not in ("lmu", "simulation"):
                 return "Source inconnue."
             self._modifier("telemetrie", "source", valeur)
+            self._ne_plus_controler()
+            self._controle = None       # ce résultat parlait de l'autre source
             self._verifier_jeu()
+        elif action == "controler":
+            self._controler()
+        elif action == "ne_plus_controler":
+            self._ne_plus_controler()
         elif action == "lancer_jeu":
             webbrowser.open(f"steam://rungameid/{diagnostic.ID_STEAM_LMU}")
         elif action == "micro":
@@ -561,6 +572,25 @@ class Pont:
             self._lampe("jeu", r[0] in ("vert", "orange"), r[1])
 
         self._tache("jeu", self._diag.verifier, fin)
+
+    def _controler(self):
+        """Autodiagnostic : une lecture à part, sans boîte noire, qui ne gêne ni la radio ni les tableaux."""
+        self._ne_plus_controler()
+        nom = self._cfg["telemetrie"]["source"]
+
+        def ouvrir():
+            if nom == "lmu":
+                from telemetrie.lecteur_lmu import SourceLMU
+                return SourceLMU()
+            from ingenieur.sources import ouvrir_source
+            return ouvrir_source(nom)
+
+        self._controle = Autodiagnostic(ouvrir, lambda: diagnostic.sans_donnees()[1])
+        self._controle.start()
+
+    def _ne_plus_controler(self):
+        if self._controle:
+            self._controle.arreter()
 
     def _modele_present(self):
         m = self._cfg["ecoute"]["modele"]
@@ -766,6 +796,7 @@ class Pont:
 
     def _fermer(self):
         self._ferme.set()
+        self._ne_plus_controler()
         radio = self._radio
         if radio:
             radio.arreter()
