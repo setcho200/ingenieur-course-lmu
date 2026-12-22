@@ -216,11 +216,23 @@ async function remplir() {
     l.append(nom, s); return l;
   }));
   $('p-boutons').replaceChildren(...p.boutons.map(([action, nom]) => { const b = document.createElement('button'); b.className = 'bt'; b.textContent = nom; b.onclick = () => agir(ouvert, action); return b; }));
+  controle();
   cacher($('p-journal'), !radio);
   if (radio) {
     const noms = { pilote: 'Toi', inge: 'Ingénieur', annonce: 'Ingénieur', strategie: 'Stratège', annonce_strategie: 'Stratège', erreur: 'Problème', info: 'Appli' };
     $('p-journal').replaceChildren(...(await pont().journal()).reverse().map(([h, genre, t]) => { const li = document.createElement('li'), b = document.createElement('b'); li.className = genre; b.textContent = `${noms[genre] || genre} `; li.append(b, t); li.title = h; return li; }));
   }
+}
+
+// Autodiagnostic de la télémétrie, dans le panneau du jeu : une phrase, puis une ligne par famille de données.
+const ETATS_CONTROLE = { ok: 'Bien lu', souci: 'Mal lu', attente: 'Pas encore', absent: 'Non reçu' };
+let controleTournait = false;
+function controle() {
+  const c = ouvert === 'jeu' ? etat?.controle : null, P = $('p-controle');
+  cacher(P, !c); if (!c) return;
+  texte(P.querySelector('p'), c.phrase); P.className = c.etat;
+  const cle = JSON.stringify(c.lignes); if (P.dataset.cle === cle) return; P.dataset.cle = cle;
+  P.querySelector('dl').innerHTML = c.lignes.map((l) => `<div class="${l.etat}"><dt>${esc(l.nom)}</dt><dd><b>${ETATS_CONTROLE[l.etat]}</b>${esc(l.lu)}</dd></div>`).join('');
 }
 
 // ---------------------------------------------------------------- parler : bouton à l'écran ou barre d'espace
@@ -245,6 +257,11 @@ async function lire() {
   etat = await pont().etat();
   afficher();
   if ($('panneau').open && etat.lampes.some((l) => l.cle === ouvert)) texte($('p-texte'), etat.lampes.find((l) => l.cle === ouvert).texte);
+  if ($('panneau').open && ouvert === 'jeu') {
+    const tourne = !!etat.controle?.en_cours; controle();
+    if (controleTournait && !tourne) await remplir(); // il a fini tout seul : le bouton redevient « Vérifier »
+    controleTournait = tourne;
+  }
 }
 let prochainDirect = 0;
 async function boucle() {

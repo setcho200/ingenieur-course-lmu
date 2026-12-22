@@ -156,6 +156,9 @@ dialog{margin:auto;width:min(560px,92vw);max-height:84vh;overflow-y:auto;backgro
 dialog::backdrop{background:rgba(2,6,5,.72)}dialog h2{font-size:22px;outline:none}dialog>*+*{margin-top:12px}
 #p-texte,#p-aide{color:var(--doux);white-space:pre-line;user-select:text}#p-menus{display:grid;gap:10px}#p-menus label{display:grid;grid-template-columns:170px 1fr;align-items:center;gap:12px}#p-menus select{min-height:38px}
 #p-boutons{display:flex;flex-wrap:wrap;gap:8px}#p-boutons .bt{min-height:38px;font-size:14px;padding:4px 14px}
+#p-controle p{font-size:17px;font-weight:600}#p-controle.ok p{color:#6fe3a6}#p-controle.souci p{color:var(--alerte)}
+#p-controle dl{margin-top:10px;font-size:14px;user-select:text}#p-controle dl div{display:grid;grid-template-columns:170px 1fr;gap:12px;border-top:1px solid var(--bord);padding:6px 0}
+#p-controle dt{font-weight:600}#p-controle dd{color:var(--doux);display:grid;grid-template-columns:82px 1fr}#p-controle dd b{color:var(--doux);font-weight:600}#p-controle .ok dd b{color:#6fe3a6}#p-controle .souci dd,#p-controle .souci dd b{color:var(--alerte)}
 #p-journal{list-style:none;padding:0;display:grid;gap:7px;user-select:text}#p-journal b{color:var(--acte)}#p-journal .pilote b{color:var(--encre)}#p-journal .erreur b{color:var(--alerte)}#p-journal .info{color:var(--doux)}
 
 @media(min-width:1800px){#app.assiste{grid-template-columns:78px minmax(0,1fr) 340px}body,.dt{font-size:14px}.lg,.pn header>span,.gf text,.dt th,.r,.axe,.leg{font-size:13px}.pn h2{font-size:15px}.kp b{font-size:27px}.kp .ti b{font-size:27px}.kp .ps b{font-size:40px;line-height:.8}#dit{font-size:21px}}
