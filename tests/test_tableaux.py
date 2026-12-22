@@ -191,6 +191,18 @@ class TestPagesDansLaFenetre(unittest.TestCase):
         self.pont.enregistrer_plans(p)
         self.assertEqual(fenetre.Pont("test", mock.Mock()).plans(), p)
 
+    def test_les_dashboards_crees_survivent(self):
+        t = {"Relais": {"x": 0, "y": 0, "w": 12, "h": 10}, "Préparation : Pilotes": {"x": 12, "y": 0, "w": 12, "h": 10}}
+        self.assertIsNone(self.pont.enregistrer_dashboards([{"id": "d1", "nom": "Muret", "page": "direct"}, {"id": "d2", "nom": "Vide", "page": "revoir"}]))
+        self.assertIsNone(self.pont.enregistrer_disposition("d1", t))
+        autre = fenetre.Pont("test", mock.Mock())
+        self.assertEqual([d["nom"] for d in autre.dashboards()], ["Muret", "Vide"])
+        self.assertEqual(autre.dispositions(), {"d1": t, "d2": {}})
+        for faux in ([{"id": "../x", "nom": "a", "page": "direct"}], [{"id": "d3", "nom": "", "page": "direct"}], [{"id": "d3", "nom": "a", "page": "course"}], {}):
+            self.assertTrue(self.pont.enregistrer_dashboards(faux))
+        self.pont.enregistrer_dashboards([])       # supprimé : ses tuiles ne reviennent pas
+        self.assertEqual(autre.dispositions(), {})
+
     def test_les_tuiles_deplacees_survivent(self):
         t = {"Météo": {"x": 0, "y": 0, "w": 8, "h": 10}, "Journal": {"x": 8, "y": 0, "w": 8, "h": 10, "off": True}}
         self.assertIsNone(self.pont.enregistrer_disposition("direct", t))

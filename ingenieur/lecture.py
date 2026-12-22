@@ -107,43 +107,41 @@ def _devant(a, e):
     r = _rival(a, "devant")
     if not r or (r.get("ecart_s") is None and not r.get("ecart_tours")):
         return None
-    nom = nom_rival(r["voiture"])
     if r.get("aux_stands"):
-        return "devant", 1, f"{nom} devant est aux stands"
+        return "devant", 1, "devant, ça s'arrête aux stands"
     if r.get("ecart_tours"):
-        return "devant", 0, f"{nom} devant a {_tours(abs(r['ecart_tours']))} d'avance, pas la peine de la regarder"
+        return "devant", 0, f"la voiture devant a {_tours(abs(r['ecart_tours']))} d'avance, pas la peine de la regarder"
     ecart, v, tours = abs(r["ecart_s"]), r.get("je_suis_plus_rapide_de_s_par_tour"), r.get("rattrape_dans_tours")
     if ecart < 0.7:
-        return "devant", 1, f"il est dans les roues de {nom}"
+        return "devant", 1, "le pilote est dans les roues de la voiture devant"
     if v is not None and v >= 0.1 and tours and tours <= 15:
-        return "devant", 0, f"il revient sur {nom}, au contact dans {_tours(max(1, round(tours)))} environ"
+        return "devant", 0, f"le pilote revient sur la voiture devant, au contact dans {_tours(max(1, round(tours)))} environ"
     if v is not None and v <= -0.1:
-        return "devant", 0, f"{nom} s'échappe doucement, inutile de s'épuiser derrière"
-    return "devant", 0, f"{nom} devant roule au même rythme, écart stable"
+        return "devant", 0, "la voiture devant s'éloigne doucement, inutile que le pilote s'épuise"
+    return "devant", 0, "même rythme, écart stable"
 
 
 def _derriere(a, e):
     r = _rival(a, "derri")
     if not r or (r.get("ecart_s") is None and not r.get("ecart_tours")):
         return None
-    nom = nom_rival(r["voiture"])
     if r.get("aux_stands"):
-        return "derrière", 0, f"{nom} derrière est aux stands, il est tranquille"
+        return "derrière", 0, "la voiture derrière s'arrête aux stands, le pilote est tranquille"
     if r.get("ecart_tours"):
         return "derrière", 0, "personne ne le menace derrière"
     ecart, v, tours = abs(r["ecart_s"]), r.get("je_suis_plus_rapide_de_s_par_tour"), r.get("sur_moi_dans_tours")
     if ecart < 0.7:
         plus = " et elle a plus de rythme que lui" if v is not None and v <= -0.1 else ""
-        return "derrière", 2, f"{nom} est dans ses échappements{plus}"
+        return "derrière", 2, f"la voiture derrière colle le pilote{plus}"
     if ecart <= 1.5:  # à portée d'une erreur ou d'un arrêt anticipé : jamais « tranquille derrière »
         if v is not None and v <= -0.1:
-            return "derrière", 1, f"{nom} est juste derrière et elle revient"
-        return "derrière", 1, f"{nom} est juste derrière, il la tient mais elle est à portée"
+            return "derrière", 1, "une voiture juste derrière le pilote, et elle revient"
+        return "derrière", 1, "une voiture juste derrière, le pilote la tient mais elle est à portée"
     if v is not None and v <= -0.1 and tours and tours <= 15:
-        return "derrière", 1, f"{nom} revient, sur lui dans {_tours(max(1, round(tours)))} environ"
+        return "derrière", 1, f"la voiture derrière revient, sur le pilote dans {_tours(max(1, round(tours)))} environ"
     if v is not None and v >= 0.1:
-        return "derrière", 0, f"il creuse sur {nom}, pas une menace"
-    return "derrière", 0, f"{nom} derrière reste à distance"
+        return "derrière", 0, "le pilote creuse, pas une menace"
+    return "derrière", 0, "ça reste à distance"
 
 
 def _meteo(a, e):

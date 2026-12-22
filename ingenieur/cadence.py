@@ -7,7 +7,8 @@ Règles :
 - priorité 1 (box ce tour, crevaison, gros choc, pénalité, drapeau sur ma trajectoire) : tout de suite ;
 - si ligne_droite = oui, le reste attend une ligne droite (accélérateur à fond, pas de frein, vite,
   depuis 1,5 s) ;
-- dans tous les cas, [annonces] max_par_tour messages par tour au plus (10 par défaut) ;
+- dans tous les cas, [annonces] max_par_tour messages par tour au plus (4 par défaut), et jamais deux à la suite :
+  [annonces] espace_s secondes au moins entre deux (15 par défaut) ;
 - pendant une urgence (telemetrie/force_majeure.py), seules les priorités 1 et ses propres annonces passent ;
 - ce que le pilote a demandé de taire (ingenieur/memoire_pilote.py) n'est pas dit, sauf priorité 1 ;
 - une annonce qui a trop attendu n'a plus de sens : elle est oubliée (« voiture derrière » vieille
@@ -35,11 +36,13 @@ def en_ligne_droite_brut(joueur):
 
 
 class Cadence:
-    def __init__(self, suivi, max_par_tour=10, horloge=time.monotonic, ligne_droite_seule=False):
+    def __init__(self, suivi, max_par_tour=4, horloge=time.monotonic, ligne_droite_seule=False, espace_s=0):
         self.suivi = suivi
         self.ligne_droite_seule = bool(ligne_droite_seule)  # attendre une ligne droite (coupé par défaut)
         self.max_par_tour = max(1, int(max_par_tour))
         self.horloge = horloge
+        self.espace_s = espace_s
+        self._derniere = None      # heure de la dernière annonce dite
         self.attente = []          # [priorité, catégorie, texte, arrivée]
         self._depuis = None        # début de la ligne droite en cours
         self._tour = None
@@ -49,14 +52,18 @@ class Cadence:
     @classmethod
     def depuis_config(cls, cfg, suivi):
         try:
-            n = cfg.getint("annonces", "max_par_tour", fallback=10)
+            n = cfg.getint("annonces", "max_par_tour", fallback=4)
         except (ValueError, AttributeError):
-            n = 10
+            n = 4
+        try:
+            espace = max(0.0, cfg.getfloat("annonces", "espace_s", fallback=15))
+        except (ValueError, AttributeError):
+            espace = 15
         try:
             ld = cfg.get("annonces", "ligne_droite", fallback="non").strip().lower() in ("oui", "yes", "true", "1")
         except AttributeError:
             ld = False
-        return cls(suivi, n, ligne_droite_seule=ld)
+        return cls(suivi, n, ligne_droite_seule=ld, espace_s=espace)
 
     # ------------------------------------------------------------ ligne droite
     def ligne_droite(self):
@@ -123,8 +130,10 @@ class Cadence:
         prio = self.attente[0][0]
         maxi = self.pilote.max_par_tour(self.max_par_tour) if self.pilote is not None else self.max_par_tour
         if prio > 1 and (self.dits_ce_tour >= maxi
+                         or (self._derniere is not None and maintenant - self._derniere < self.espace_s)
                          or (self.ligne_droite_seule and not self.ligne_droite())):
             return None
         a = self.attente.pop(0)
         self.dits_ce_tour += 1
+        self._derniere = maintenant
         return a[0], a[1], a[2]

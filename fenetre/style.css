@@ -108,6 +108,18 @@ select{min-height:30px;border:1px solid var(--trait);border-radius:4px;padding:2
 .modif .pn>header{padding-right:92px}.modif .pn header .c{display:none}
 #rail button:disabled{opacity:.45}
 
+#nom-dash{border:1px solid var(--trait);border-radius:4px;min-height:36px;padding:2px 12px;font-size:16px;font-weight:700;width:220px;user-select:text}
+#masquees{flex:1 0 100%}#masquees>div{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 380px}#masquees .bt{border-style:dashed;min-height:32px}
+
+/* courses et dashboards */
+#dashs{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 8px 0}#dashs .bt{min-height:36px;font-size:13px}#dashs .fin{margin-left:auto}
+.ong{display:flex;flex-wrap:wrap}.ong button{min-height:36px;padding:0 14px;font-size:15px;font-weight:600;color:var(--doux);border-bottom:3px solid transparent;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ong button:hover:not(:disabled){color:var(--encre)}.ong [aria-current]{color:var(--encre);border-bottom-color:var(--acte)}
+.moments{flex:none;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px 8px 0}
+.moments button{min-height:62px;border:1px solid var(--bord);border-radius:7px;background:linear-gradient(#0f211e,#0a1513);font-size:22px;font-weight:700;color:var(--doux)}.moments small{margin-left:10px;font-size:15px;font-weight:600}
+.moments button:hover{color:var(--encre)}.moments [aria-selected=true]{color:var(--encre);border-color:var(--acte);background:#122a1c}.moments [aria-selected=true] small{color:var(--acte)}
+input[type=date]{min-height:30px;border:1px solid var(--trait);border-radius:4px;padding:2px 8px;font-weight:600}.kp input[type=date]{font-size:15px;min-height:26px;padding:0 6px;display:block}
+
 /* pneus */
 .pnx{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}.pnx div{display:grid;grid-template-columns:30px 1fr;gap:0 9px;align-items:center}
 .pnx svg{grid-row:1/4;width:30px;height:62px}.pnx b{font-size:19px;line-height:1.05}.pnx b small{font-size:12px;font-weight:500;color:var(--doux);margin-left:5px}.pnx span{font-size:12px;color:var(--doux);white-space:nowrap}.pnx .us b{color:var(--alerte)}

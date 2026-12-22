@@ -33,9 +33,9 @@ DEFAUTS = {
     # modele vide = le même que pour les questions.
     "veille": {"niveau": "arret", "modele": ""},
     # Annonces spontanées de l'ingénieur : aucune, critiques, importantes (conseillé) ou toutes
-    # max_par_tour : annonces spontanées par tour au plus (sauf urgences)
+    # max_par_tour : annonces spontanées par tour au plus ; espace_s : secondes entre deux (sauf urgences)
     # ligne_droite : oui = attendre une ligne droite pour parler (sauf urgence) ; non = tout de suite
-    "annonces": {"niveau": "importantes", "max_par_tour": "10", "ligne_droite": "non"},
+    "annonces": {"niveau": "importantes", "max_par_tour": "4", "espace_s": "15", "ligne_droite": "non"},
     # Personnalité de l'ingénieur : style court / normal / detaille ; ton calme / motivant / direct
     "ingenieur": {"prenom": "", "style": "normal", "ton": "calme", "pression": "kPa"},
     # mode_bouton : maintenir (parler tant qu'on appuie) ou bascule (un appui ouvre, un appui ferme)
@@ -85,6 +85,9 @@ def charger():
         # V0.6.1 : voix plus rapide par défaut (+20 %), sauf si le pilote a choisi lui-même sa vitesse.
         if lu.get("voix", "vitesse", fallback="") == "+10%" and lu.get("voix", "vitesse_choisie", fallback="non") != "oui":
             config.set("voix", "vitesse", "+20%")
+        # V0.10 : dix annonces par tour, c'était trop. 10 était la valeur par défaut, jamais proposée à l'écran.
+        if lu.get("annonces", "max_par_tour", fallback="") == "10" and not lu.has_option("annonces", "espace_s"):
+            config.set("annonces", "max_par_tour", DEFAUTS["annonces"]["max_par_tour"])
         migrer_voix(lu, config)
     return config
 

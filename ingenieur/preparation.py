@@ -24,18 +24,22 @@ def separer(tableau):
     return tableau, ""
 
 
+def volume(memoire):
+    return memoire.volume if memoire is not None else "normal"
+
+
 def _partie_pilote(question, suivi, memoire):
     morceaux = []
     if memoire is not None and memoire.texte_ia():
         morceaux.append(memoire.texte_ia())
     if question:
-        morceaux.append(B.comprendre(question, suivi).texte())
+        morceaux.append(B.comprendre(question, suivi, volume(memoire)).texte())
     return PILOTE + "\n".join(morceaux) if morceaux else ""
 
 
 def tableau(suivi, question, agent=None, memoire=None, cfg=None, autre=None, avec_pretraitement=None):
     """autre : (nom de l'autre agent, question, réponse) de son dernier échange avec le pilote."""
-    besoin = B.comprendre(question, suivi) if question else None
+    besoin = B.comprendre(question, suivi, volume(memoire)) if question else None
     texte = construire_contexte(suivi, question, agent=agent, besoin=besoin)
     if avec_pretraitement if avec_pretraitement is not None else pretraitement.actif(cfg):
         texte = pretraitement.enrichir(texte, question, suivi)  # essai, coupé par défaut
