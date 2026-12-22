@@ -5,7 +5,8 @@ Pont.etat() et affiche ce qu'elle reçoit ; ses boutons appellent Pont.agir(), P
 
 - Avant de rouler : cinq lampes (Claude, le jeu, le micro, la voix, le volant). Une lampe éteinte = une chose à
   faire, et la page ne montre que la première.
-- En course : ce que dit l'ingénieur, et cinq chiffres.
+- En course, le pilote n'a que la voix : aucun écran n'est fait pour lui. Ce qu'elle dit s'affiche en haut d'En direct,
+  pour l'équipier qui regarde.
 - Endurance : trois tableaux de bord (Préparer, En direct, Revoir), chiffres calculés par ingenieur/tableau.py,
   et un assistant par page (ingenieur/assistant.py).
 - L'ancienne fenêtre (app.py --classique) garde tous les réglages avancés.
@@ -60,71 +61,11 @@ def sans_details(texte):
     return re.sub(r"\s{2,}\[[^\[\]]*\]\s*$", "", texte).strip()
 
 
-def _temps(s):
-    if not s or s <= 0:
-        return "–"
-    minutes, reste = divmod(round(float(s), 1), 60)
-    return f"{int(minutes)}:{reste:04.1f}".replace(".", ",")
-
-
-def _ecart(moi, lui):
-    if lui is None:
-        return "–"
-    tours = (lui.get("tours_derriere_leader") or 0) - (moi.get("tours_derriere_leader") or 0)
-    if tours:
-        return f"{abs(tours)} tour{'s' if abs(tours) > 1 else ''}"
-    return f"{abs((lui.get('ecart_leader_s') or 0) - (moi.get('ecart_leader_s') or 0)):.1f} s".replace(".", ",")
-
-
-def _duree(s):
-    minutes = int(s // 60)
-    return f"{minutes // 60} h {minutes % 60:02d}" if minutes >= 60 else f"{minutes} min"
-
-
-def resume_course(suivi):
-    """Les quelques chiffres de l'écran de course, ou None tant que la voiture n'est pas en piste."""
-    if suivi is None or not suivi.pret():
-        return None
-    e = suivi.instantane()
-    s, classement = e["session"], e.get("classement") or []
-    moi = next((l for l in classement if l.get("est_joueur")), None)
-    if moi is None:
-        return None
-    classe = [l for l in classement if l.get("classe") == moi.get("classe")]
-    i = classe.index(moi)
-    place = moi.get("position_classe") or moi.get("position")
-    try:
-        carburant = suivi.analyse_carburant()
-    except Exception:
-        carburant = {}
-    autonomie = carburant.get("tours_restants")
-    if autonomie is None:
-        autonomie = "–"
-    else:
-        n = int(autonomie)  # des tours entiers : c'est ce qu'on peut vraiment boucler
-        autonomie = f"{n} tour{'s' if n > 1 else ''}"
-    ecoule, restant = s.get("temps_ecoule_s") or 0, s.get("temps_restant_s")
-    tour, tours_max = (moi.get("tours") or 0) + 1, s.get("tours_max")
-    if restant and restant > 0:
-        fraction, reste = ecoule / (ecoule + restant), f"encore {_duree(restant)}"
-    elif tours_max:
-        fraction, reste = min(1.0, (tour - 1) / tours_max), f"sur {tours_max}"
-    else:
-        fraction, reste = None, ""
-    return {
-        "tour": tour, "reste": reste, "fraction": fraction,
-        "heure": s.get("heure_du_jour") or time.strftime("%H:%M"),
-        "numero": tableau.numero(moi.get("voiture")),
-        "simulation": bool(e.get("simulation")), "trace": suivi.plan_circuit is not None,
-        "f": round((moi.get("distance_tour_m") or 0) / suivi.longueur, 3),
-        "chiffres": [
-            ["Place", "1er" if place == 1 else f"{place}e"],
-            ["Devant", _ecart(moi, classe[i - 1] if i else None)],
-            ["Derrière", _ecart(moi, classe[i + 1] if i + 1 < len(classe) else None)],
-            ["Autonomie", autonomie],
-            ["Dernier tour", _temps(moi.get("dernier_tour_s"))],
-        ],
-    }
+def disposition_valide(tuiles):
+    """Un fichier abîmé ou modifié à la main ne doit pas casser la page : elle reprend alors sa disposition d'origine."""
+    return isinstance(tuiles, dict) and all(
+        isinstance(t, dict) and all(type(t.get(c)) is int and 0 <= t[c] <= 2000 for c in "xywh")
+        and t["w"] >= 1 and t["h"] >= 1 and t["x"] + t["w"] <= 24 for t in tuiles.values())
 
 
 class Pont:
@@ -142,7 +83,6 @@ class Pont:
         self._reponse_finie = True
         self._erreur = ""
         self._journal = []
-        self._course = None
         self._capture = 0.0
         self._connexion_jusqua = 0.0
         self._micros, self._sorties = [], []
@@ -181,7 +121,6 @@ class Pont:
                 "erreur": self._erreur, "niveau": round(min(1.0, self._niveau * 2), 2),
                 "lignes": len(self._journal),
                 "capture": self._capture > time.monotonic(),
-                "course": self._course,
                 "suivi": self._suivi() is not None,
                 "demande": dict(self._demande) if self._demande else None,
                 "controle": self._controle.bilan() if self._controle else None,
@@ -250,7 +189,6 @@ class Pont:
             from ingenieur.moteur import Radio
             self._cfg = config.charger()
             self._question = self._reponse = self._qui = self._erreur = ""
-            self._course = None
             self._etat_radio = "demarrage"
             radio = Radio(self._cfg, self._manettes, journal=self._ecrire, niveau=self._recevoir_niveau,
                           fin=self._radio_finie, etat=self._changer_etat)
@@ -337,11 +275,29 @@ class Pont:
     def enregistrer_plans(self, plans):
         if not isinstance(plans, list):
             return "Plannings illisibles."
-        chemin = config.dossier() / "plannings.json"
+        self._ranger("plannings.json", plans)
+
+    def dispositions(self):
+        """Les tuiles de chaque tableau, telles que l'utilisateur les a placées : {page: {tuile: {x, y, w, h, off}}}."""
+        try:
+            d = json.loads((config.dossier() / "tuiles.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return {p: t for p, t in d.items() if p in assistant.PAGES and disposition_valide(t)} if isinstance(d, dict) else {}
+
+    def enregistrer_disposition(self, page, tuiles):
+        """tuiles = None : la page reprend sa disposition d'origine."""
+        if page not in assistant.PAGES or not (tuiles is None or disposition_valide(tuiles)):
+            return "Disposition illisible."
+        d = {**self.dispositions(), page: tuiles}
+        self._ranger("tuiles.json", {p: t for p, t in d.items() if t})
+
+    def _ranger(self, nom, contenu):
+        chemin = config.dossier() / nom
         provisoire = chemin.with_suffix(".tmp")
         with self._verrou:
             chemin.parent.mkdir(parents=True, exist_ok=True)
-            provisoire.write_text(json.dumps(plans, ensure_ascii=False), encoding="utf-8")
+            provisoire.write_text(json.dumps(contenu, ensure_ascii=False), encoding="utf-8")
             os.replace(provisoire, chemin)
 
     def demander(self, page, question, texte=""):
@@ -522,10 +478,7 @@ class Pont:
         while not self._ferme.wait(0.5):
             n += 1
             try:
-                radio, suivi = self._radio, self._suivi()
-                course = resume_course(suivi) if suivi else None
-                with self._verrou:
-                    self._course = course or (self._course if suivi else None)
+                radio = self._radio
                 if n % 4 == 0:
                     if self._capture and time.monotonic() > self._capture:
                         self._manettes.annuler_capture()
@@ -837,7 +790,7 @@ class Pont:
             arret_voulu = self._radio is None or self._radio.arret.is_set()
             if arret_voulu:
                 self._erreur = ""  # « Rentrer » : une vieille erreur n'a plus d'intérêt
-            self._radio, self._etat_radio, self._course = None, "arret", None
+            self._radio, self._etat_radio = None, "arret"
             self._niveau = 0.0
 
     def _fermer(self):

@@ -290,8 +290,13 @@ def optimiser(tours_restants, autonomie, relais, age, arret, deg, k_tour, age_ma
     for k in range(m, -1, -1):
         s, c, ch = force if k == m else tuple(x[e, a] for x in couches[k][1])
         if s:
+            C = couches[k][0]
+            garde, neufs = (float(np.min(C[e:, col] + plein * (E[e:] - E[e]))) for col in (a, 0))
+            ecart = neufs + gomme - garde
             plan.append({"dans_tours": m - k, "remettre_tours": round((int(c) - e) * PAS, 2),
-                         "plein": int(c) >= nE - 1, "pneus": bool(ch)})
+                         "plein": int(c) >= nE - 1, "pneus": bool(ch),
+                         # ce que changer les pneus à cet arrêt coûte (+) ou rapporte (-) d'ici l'arrivée
+                         "pneus_ecart_s": round(ecart, 1) if abs(ecart) < IMPOSSIBLE / 2 else None})
             e, a = int(c), 0 if ch else a
         besoin = (1 + MARGE_RELAIS) if k else phi
         manque = besoin - E[e]
