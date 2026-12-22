@@ -155,7 +155,8 @@ class TestCourse(unittest.TestCase):
         self.assertLessEqual(len(d["virages"]), 3)
         self.assertTrue(d["objectif"])
         radio = debrief.texte_radio(d)
-        self.assertIn("sur 100", radio)
+        self.assertNotIn("sur 100", radio)  # la note reste à l'écran, on ne lit pas un bulletin au pilote
+        self.assertIn("/100", debrief.texte_complet(d))
         self.assertLess(len(radio.split()), 70)
         self.assertTrue(debrief.est_demande("fais-moi le débrief"))
         self.assertFalse(debrief.est_demande("combien d'essence ?"))

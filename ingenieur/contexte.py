@@ -746,6 +746,11 @@ import re  # noqa: E402
 def sujets_question(question):
     """Les sujets dont parle la question (vide = on ne sait pas : on enverra tout)."""
     q = _sans_accents(question or "")
+    precis = re.search(r"\b(?:point|bilan|resume)\b\s+(.+)", q)  # « un point météo », « le bilan des pneus » : ce sujet-là
+    if precis:
+        nommes = {sujet for sujet, mots in SUJETS.items() if any(_contient(precis.group(1), m) for m in mots)}
+        if nommes and not re.search(r"\b(complet|tout|general|global|course)\b", precis.group(1)):
+            return nommes
     if any(_contient(q, m) and not re.search(re.escape(m) + r"e", q) for m in TOUT):  # « point » oui, « pointe » non
         return set()
     return {sujet for sujet, mots in SUJETS.items() if any(_contient(q, m) for m in mots)}
@@ -830,15 +835,52 @@ def briefing(suivi, agent=None, role=None):
     return texte
 
 
-def construire_contexte(suivi, question=None, agent=None, role=None):
+# Ce que chaque besoin (ingenieur/besoin.py) fait partir : le sens d'abord, les chiffres seulement s'ils servent.
+SANS_CHIFFRES = ("emotion",)                    # il se livre : la lecture suffit
+SENS_ET_RESUME = ("point",)                     # il veut se resituer : la lecture + le briefing
+SENS_ET_SUJET = ("avis",)                       # il veut un verdict : la lecture + le détail du seul sujet
+
+
+def contexte_besoin(suivi, question, agent, besoin):
+    """Le tableau réduit pour les besoins qui n'appellent pas un relevé complet, ou None (tableau habituel)."""
+    from ingenieur import lecture
+    lu = lecture.bloc(suivi)
+    if not lu or besoin.nature not in SANS_CHIFFRES + SENS_ET_RESUME + SENS_ET_SUJET:
+        return None
+    if besoin.nature in SANS_CHIFFRES:
+        return ligne_session(suivi) + "\n" + lu
+    sujets = sujets_question(question)
+    if besoin.nature in SENS_ET_SUJET and not sujets:
+        return briefing(suivi, agent=agent) + "\n" + lu
+    voulues = {rub for sujet in sujets for rub in RUBRIQUES_SUJET[sujet]}
+    if agent:
+        voulues &= set(RUBRIQUES_AGENT[agent])
+    R = sections(suivi)
+    textes = [briefing(suivi, agent=agent) if besoin.nature in SENS_ET_RESUME and not sujets else ligne_session(suivi), lu]
+    detail = [txt for rub, txt in R.textes if rub in voulues]
+    if detail:
+        textes.append("MESURES (pour vérifier ton avis, pas pour les réciter) :\n" + "\n".join(detail))
+    manque = [txt for rub, txt in R.manques if rub in voulues]
+    if manque:
+        textes.append("NON DISPONIBLE POUR L'INSTANT : " + " ; ".join(manque) + ".")
+    return "\n".join(textes)
+
+
+def construire_contexte(suivi, question=None, agent=None, role=None, besoin=None):
     """Tableau de bord pour l'IA. Sans question (ou question générale) : tout.
     Avec une question précise : le briefing + le détail des seuls sujets concernés.
     agent = "strategie" | "ingenieur" (role= accepté aussi) : seulement les rubriques de son métier.
-    agent=None : comportement d'avant (tout)."""
+    agent=None : comportement d'avant (tout).
+    besoin (ingenieur/besoin.py) : ce que le pilote cherche ; ajoute la lecture de l'ingénieur et, pour un avis,
+    un point ou une émotion, retire les chiffres qui ne serviraient qu'à être récités."""
     e = suivi.instantane()
     if not e.get("joueur"):
         return "PAS DE TÉLÉMÉTRIE : le pilote n'est pas en piste. " + e.get("message", "")
     agent = _agent(agent, role)
+    if besoin is not None:
+        reduit = contexte_besoin(suivi, question, agent, besoin)
+        if reduit:
+            return reduit
     R = sections(suivi)
     permises = set(RUBRIQUES_AGENT[agent]) if agent else None
     sujets = sujets_question(question) if question is not None else set()
@@ -854,7 +896,10 @@ def construire_contexte(suivi, question=None, agent=None, role=None):
         textes.append("(Détail envoyé seulement pour : " + ", ".join(sorted(sujets)) + ". Le reste est dans le briefing.)")
     if manque:
         textes.append("NON DISPONIBLE POUR L'INSTANT : " + " ; ".join(manque) + ".")
-    return "\n".join(textes)
+    if besoin is not None:
+        from ingenieur import lecture
+        textes.insert(1, lecture.bloc(suivi))
+    return "\n".join(t for t in textes if t)
 
 
 def estimer_jetons(texte):
