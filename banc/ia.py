@@ -13,7 +13,7 @@ import tempfile
 import time
 
 from ingenieur import agents
-from ingenieur.contexte import construire_contexte
+from ingenieur.memoire_pilote import REGLE_RETENIR, sans_retenir
 
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 ALIAS = {"claude-haiku-5-5": "haiku", "claude-sonnet-5-5": "sonnet", "claude-opus-5-5": "opus"}
@@ -25,22 +25,9 @@ class ErreurBanc(Exception):
 
 
 def tableau(suivi, question, agent=None, pretraitement_actif=False):
-    """Le tableau de bord envoyé à l'agent, construit comme dans la radio (ingenieur/moteur.py, Radio.tableau)."""
-    from ingenieur import scenarios
-    try:
-        texte = construire_contexte(suivi, question, agent=agent) if agent else construire_contexte(suivi, question)
-    except TypeError:
-        texte = construire_contexte(suivi, question)
-    if pretraitement_actif:
-        from ingenieur import pretraitement
-        texte = pretraitement.enrichir(texte, question, suivi)
-    if agent:
-        texte += f"\nAGENT : {'stratège' if agent == agents.STRATEGIE else 'ingénieur'}"
-    if agent == agents.STRATEGIE:
-        bloc = scenarios.bloc(suivi)
-        if bloc:
-            texte += "\n\n" + bloc
-    return texte
+    """Le tableau de bord envoyé à l'agent, construit par le même code que la radio (ingenieur/preparation.py)."""
+    from ingenieur import preparation
+    return preparation.tableau(suivi, question, agent, avec_pretraitement=pretraitement_actif)
 
 
 def consignes(agent, cfg, candidat=None):
@@ -49,7 +36,7 @@ def consignes(agent, cfg, candidat=None):
     from ingenieur.cerveau import preferences_pilote
     c = candidat or {}
     role = c.get("ROLE_STRATEGE" if agent == agents.STRATEGIE else "ROLE_INGENIEUR") or agents.ROLES[agent]
-    return role + "\n" + (c.get("STYLE_RADIO") or agents.STYLE_RADIO) + preferences_pilote(cfg)
+    return role + "\n" + (c.get("STYLE_RADIO") or agents.STYLE_RADIO) + "\n" + REGLE_RETENIR + preferences_pilote(cfg)
 
 
 def creer_agents(cfg, candidat=None):
@@ -73,7 +60,7 @@ def interroger(cerveau, question, texte_tableau):
         cerveau.oublier()
     debut = time.monotonic()
     reponse = cerveau.repondre(question, texte_tableau, au_fil=lambda morceau: None)
-    return reponse.strip(), getattr(cerveau, "premier_mot_s", None), time.monotonic() - debut
+    return sans_retenir(reponse), getattr(cerveau, "premier_mot_s", None), time.monotonic() - debut
 
 
 # ---------------------------------------------------------------------- juge et optimiseur (Claude)

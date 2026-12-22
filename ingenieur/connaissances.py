@@ -23,18 +23,19 @@ def fiche_pluie(seuil=SEUIL_PNEUS_PLUIE_PCT):
     return f"""PLUIE ET PNEUS PLUIE (LMU)
 - Le chiffre qui décide, c'est l'humidité de la PISTE (moyenne, mini, maxi), pas le pourcentage de pluie qui tombe ni la prévision.
 - Dans LMU, le pneu pluie devient plus rapide que le slick dès environ {seuil} % d'humidité moyenne de piste. Au-dessus : pneus pluie. En dessous et piste qui sèche : slicks.
-- Entre {max(seuil - 2, 1)} et {seuil} % avec la pluie qui augmente : prépare le passage aux stands pour les pneus pluie, annonce-le ("box pluie au prochain tour si ça continue").
+- Les mesures du jeu avancent par paliers (environ 5, 12, 40, 60 % d'humidité) : la piste peut sembler sèche puis passer le seuil d'un coup. Dès qu'il pleut vraiment, prépare le passage aux stands pour les pneus pluie sans attendre un chiffre intermédiaire.
+- "Pluie en %" dans la télémétrie = la FORCE de la pluie qui tombe maintenant, pas une probabilité. Seul le "risque de pluie" des prévisions est une probabilité.
 - Piste qui sèche avec les pneus pluie : ils surchauffent et s'usent vite ; repasse en slicks dès que l'humidité moyenne redescend sous {seuil} %.
 - LMU n'a pas de trajectoire de pluie : on reste sur la trajectoire sèche, en évitant les flaques et les vibreurs mouillés. Freinages plus tôt, accélérations douces, contrôle de traction plus haut.
 - Sous la pluie, pneus et freins refroidissent : ne t'alarme pas de températures plus basses.
-- Prévisions : le jeu découpe la session en 5 blocs (début, 25, 50, 75 %, fin) avec un risque de pluie pour chacun. Un risque n'est pas une certitude : surveille l'humidité réelle."""
+- Prévisions : le jeu découpe la session en 5 blocs de même durée (0 à 20 %, 20 à 40 %, 40 à 60 %, 60 à 80 %, 80 à 100 %) avec un risque de pluie pour chacun ; on ne sait pas quand il pleut à l'intérieur du bloc. Un risque n'est pas une certitude : surveille l'humidité réelle."""
 
 
 FICHES = {
     "carburant": """ÉNERGIE ET CARBURANT (LMU)
 - L'énergie virtuelle (affichée NRG) est le budget d'énergie par relais imposé par le règlement WEC, en Hypercar ET en LMGT3. Pas d'énergie virtuelle en LMP2 ni en LMGTE : seulement l'essence.
 - Énergie virtuelle à 0 % pendant un relais : stop-and-go de 100 secondes, puis 100 de plus à chaque récidive. C'est la pire chose qui puisse arriver : préviens tôt.
-- À l'arrêt, l'énergie est remise au niveau choisi. Le rapport carburant (fuel ratio) dit combien de litres pour 1 % d'énergie ; trop d'essence n'apporte que du poids. Pour un ravitaillement court (splash), on baisse l'énergie à remettre, pas le rapport carburant.
+- À l'arrêt, le menu des stands demande un NIVEAU à atteindre (« VIRTUAL ENERGY 82 % » = tu repars à 82 %), pas une quantité à ajouter : donne toujours le niveau. Le rapport carburant (fuel ratio) dit combien de litres pour 1 % d'énergie ; trop d'essence n'apporte que du poids. Pour un ravitaillement court (splash), on baisse l'énergie à remettre, pas le rapport carburant.
 - Économiser : lever le pied avant les gros freinages (lift and coast), passer les rapports plus tôt. Jusqu'à 2 % c'est facile, jusqu'à 5 % en lift and coast, au-delà ça coûte vraiment du temps.
 - Box sous Full Course Yellow ou voiture de sécurité : l'arrêt coûte beaucoup moins de temps, c'est souvent le bon moment si la fenêtre est proche.""",
 

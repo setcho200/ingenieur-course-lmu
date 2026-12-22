@@ -1,0 +1,385 @@
+"""Ce que l'ingénieur apprend DE SON PILOTE : « parle moins », « pas besoin de me dire les écarts », « je préfère... ».
+
+Trois façons d'apprendre, toutes gardées dans pilote.json (dossier des réglages), donc d'une session à l'autre :
+1. en piste, tout de suite, sans IA : les consignes courantes sont reconnues ici (entendre) et appliquées dans la
+   seconde, y compris sur les annonces automatiques (autorise, max_par_tour) ;
+2. en piste, par l'IA : une consigne dite autrement est repérée par l'IA, qui termine sa réponse par une ligne cachée
+   [RETENIR ...] (FiltreRetenir l'enlève avant la voix) ;
+3. après la session : ingenieur/apprentissage.py relit la radio et en tire les leçons.
+
+Garde-fou : une annonce de priorité 1 (box ce tour, crevaison, pénalité, gros choc) passe TOUJOURS.
+Le pilote reste maître : « qu'est-ce que tu as retenu ? », « oublie ça », « oublie toutes mes consignes ».
+"""
+
+import json
+import re
+import threading
+import time
+from pathlib import Path
+
+from ingenieur.contexte import _sans_accents
+
+# thème : (mots du pilote, catégories d'annonces concernées, nom à l'oral)
+THEMES = {
+    "carburant": (r"essence|carbu|energie|\bconso|autonomie", ("carburant",), "l'essence et l'énergie"),
+    "pneus": (r"pneu|gomme", ("pneus",), "les pneus"),
+    "freins": (r"\bfreins?\b", ("freins",), "les freins"),
+    "rivaux": (r"rival|rivaux|ecart|derriere|devant|autres|adversaire|concurrent",
+               ("rivaux", "rivaux_carburant", "rivaux_arret"), "les rivaux"),
+    "position": (r"position|classement|\bplaces?\b", ("position",), "ta position"),
+    "meteo": (r"meteo|pluie|pleu|\btemps qu", ("meteo",), "la météo"),
+    "drapeaux": (r"drapeau|jaune|incident|accident", ("drapeau", "incident"), "les drapeaux"),
+    "limites": (r"limites?\b|track limit", ("limites",), "les limites de piste"),
+    "pilotage": (r"pilotage|virage|coach|freinage|trajectoire|conduite|conduire", ("coaching", "pilotage"), "le pilotage"),
+    "degats": (r"degat|contact|choc|carrosserie", ("degats", "voiture"), "les petits dégâts"),
+    "strategie": (r"strateg|\barrets?\b|stand", ("strategie", "arret", "projection"), "la stratégie"),
+    "temps": (r"temps restant|temps de course|fin de (la )?course", ("course",), "le temps restant"),
+}
+# Annonces automatiques qui existent vraiment : « préviens-moi si... » n'est promis que pour celles-là.
+SURVEILLES = ("carburant", "meteo", "drapeaux", "limites", "degats")
+VOLUMES = ("urgences", "moins", "normal")
+MAX_CONSIGNES = 25
+LONGUEUR_MAX = 160
+
+# ---------------------------------------------------------------------- reconnaissance locale
+_SILENCE = (r"^(la )?ferme(.la)?\b(?! la porte)", r"tais.toi", r"\bsilence( radio)?\b", r"laisse.moi (tranquille|me concentrer|rouler|conduire)",
+            r"\b(ne |me |ne me )parle plus( du tout)?$", r"\b(ne )?(me )?dis plus rien$", r"arrete de (me )?parler$", r"plus un mot")
+_MOINS = (r"(?<!il )(?<!elle )parles? (un peu |beaucoup )?moins", r"tu parles trop", r"trop bavard", r"moins (de )?(bavard|messages?|annonces?|blabla)",
+          r"tu me saoules")
+_NORMAL = (r"tu peux (me )?(re)?parler", r"parle (un peu )?plus( souvent)?\b", r"reparle(.moi)?$", r"parle normalement", r"tu ne dis plus rien",
+           r"plus d.(annonces|infos)")
+_MUET = (r"(arrete|evite|cesse|inutile|(pas|plus) (besoin|la peine)|pas necessaire|je veux plus|j.ai pas besoin).{0,25}"
+         r"(dire|parler|donner|annoncer|repeter|rappeler|prevenir|savoir|que tu (me )?(dises|parles|donnes))",
+         r"(ne )?me (dis|parle|donne|annonce|rappelle|previens) (plus|pas)\b", r"(je m.en|je me) (fous|fiche|moque|tape)",
+         r"m.interesse(nt)? pas")
+_REMETTRE = (r"(re)?parle.moi (a nouveau|encore|de nouveau)", r"reparle.moi", r"redonne.moi (les infos|les annonces)",
+             r"remets?.{0,15}(annonces|infos)", r"tu peux (me )?(reparler|redonner|redire)")
+_PREVENIR = (r"previens?.moi", r"alerte.moi", r"avertis.moi")
+_RETENIR = (r"^(alors )?(retiens|note|souviens.toi|rappelle.toi|sache) (bien )?que ", r"a partir de maintenant", r"\bdesormais\b",
+            r"a l.avenir", r"dorenavant", r"je prefere que tu", r"j.aime(rais)? (bien )?(quand|que) tu", r"je veux que tu\b",
+            r"appelle.moi ")
+_FORME = (
+    ((r"(moins|trop) de (chiffres|details)", r"trop precis"), "Donne-lui moins de chiffres : le sens d'abord.",
+     "Reçu, moins de chiffres."),
+    ((r"(sois|fais|reponds?|reponses?).{0,12}plus courte?s?", r"trop long"), "Fais des réponses encore plus courtes.", "Reçu, plus court."),
+    ((r"(donne|dis|fais).{0,20}plus de (chiffres|details)", r"sois plus precis"), "Donne-lui plus de détails et de chiffres.",
+     "Reçu, je détaille plus."),
+)
+_LISTE = (r"qu.est.ce que tu (as retenu|retiens|sais) (de|sur) moi", r"qu.est.ce que tu as retenu", r"c.est quoi mes consignes",
+          r"(liste|rappelle|redis).{0,8}mes consignes", r"tu as retenu quoi")
+_OUBLI_TOUT = (r"oublie (tout\b|toutes? mes consignes|toutes? les consignes)", r"efface (tout\b|mes consignes)")
+_OUBLI = (r"^(non )?oublie( ca| cette consigne| la derniere consigne| ce que (je viens de dire|j.ai dit))?$",
+          r"annule (ca|la consigne|la derniere consigne)")
+_OBJECTIF = r"(?:mon|notre|l.) ?objectif(?: (?:du jour|aujourd.?hui|de la course|ce soir))?,? (?:c.est|est)(?: de| d.)? ?(.+)"
+_SESSION = (r"pour l.instant", r"pour le moment", r"aujourd.?hui", r"cette (session|course|fois)", r"ce soir", r"\bla$",
+            r"pendant (ce|cette|le|la)")
+_QUESTION = (r"combien", r"\bquand\b", r"est.ce que", r"\bdis.moi\b(?! plus)", r"quel(le)?s?\b", r"et (l.ecart|mes|mon|ma|on|je)\b")
+
+
+def _m(q, motifs):
+    return any(re.search(m, q) for m in motifs)
+
+
+def _propre(question):
+    q = _sans_accents(question or "").replace("’", "'")
+    q = re.sub(r"^\s*(le )?(strateg\w*|inge\w*|coach|muret)\s*[,:!.]?\s*", "", q)
+    return re.sub(r"\s+", " ", re.sub(r"[?!.,;:]+", " ", q)).strip()
+
+
+def themes_dans(texte):
+    q = _propre(texte)
+    return [t for t, (motif, _, _) in THEMES.items() if re.search(motif, q)]
+
+
+def _liste_orale(noms):
+    return noms[0] if len(noms) == 1 else ", ".join(noms[:-1]) + " et " + noms[-1]
+
+
+class Reaction:
+    """Ce que la radio doit faire d'une phrase reconnue comme consigne.
+    reponse : à dire tout de suite ; continuer : la phrase contient aussi une question, l'IA doit y répondre."""
+
+    def __init__(self, reponse, continuer=False):
+        self.reponse, self.continuer = reponse, continuer
+
+
+class MemoirePilote:
+    def __init__(self, fichier=None):
+        self.fichier = Path(fichier) if fichier else None
+        self._verrou = threading.RLock()
+        self.consignes = []     # {id, texte, muets, volume, portee, origine, type, cree}
+        self.archives = []      # consignes oubliées (rien n'est perdu si le pilote s'est trompé)
+        self._prochain = 1
+        self._lire()
+
+    # ------------------------------------------------------------------ fichier
+    def _lire(self):
+        if not self.fichier or not self.fichier.exists():
+            return
+        try:
+            d = json.loads(self.fichier.read_text(encoding="utf-8"))
+            self.consignes = [c for c in d.get("consignes", []) if isinstance(c, dict) and c.get("texte")]
+            self.archives = d.get("archives", [])[-50:]
+            self._prochain = max([c.get("id", 0) for c in self.consignes + self.archives] + [0]) + 1
+        except (OSError, ValueError, AttributeError, TypeError):
+            try:  # fichier abîmé : on le garde de côté au lieu de l'écraser
+                self.fichier.replace(self.fichier.with_suffix(".abime.json"))
+            except OSError:
+                pass
+
+    def _ecrire(self):
+        if not self.fichier:
+            return
+        try:
+            self.fichier.parent.mkdir(parents=True, exist_ok=True)
+            provisoire = self.fichier.with_suffix(".tmp")
+            provisoire.write_text(json.dumps({"version": 1, "consignes": self.consignes, "archives": self.archives[-50:]},
+                                             ensure_ascii=False, indent=1), encoding="utf-8")
+            provisoire.replace(self.fichier)
+        except OSError:
+            pass
+
+    # ------------------------------------------------------------------ modifier
+    def ajouter(self, texte, muets=(), volume=None, portee="toujours", origine="dit", type_="consigne"):
+        """Ajoute une consigne (sans doublon). Renvoie la consigne, ou None si elle était déjà connue."""
+        texte = re.sub(r"\s+", " ", (texte or "").strip())[:LONGUEUR_MAX]
+        muets = [t for t in dict.fromkeys(muets) if t in THEMES]
+        volume = volume if volume in VOLUMES else None
+        portee = "session" if portee == "session" else "toujours"
+        if not texte:
+            return None
+        with self._verrou:
+            pareille = next((c for c in self.consignes if _propre(c["texte"]) == _propre(texte)), None)
+            if pareille:
+                if portee == "toujours" and pareille["portee"] == "session":
+                    pareille["portee"] = "toujours"
+                    self._ecrire()
+                return None
+            if volume:  # un seul volume à la fois
+                self._retirer(lambda c: c.get("volume"))
+            if type_ == "objectif":
+                self._retirer(lambda c: c.get("type") == "objectif")
+            c = {"id": self._prochain, "texte": texte, "muets": muets, "volume": volume, "portee": portee,
+                 "origine": origine, "type": type_, "cree": time.strftime("%Y-%m-%d %H:%M")}
+            self._prochain += 1
+            self.consignes.append(c)
+            while len(self.consignes) > MAX_CONSIGNES:
+                self.archives.append(self.consignes.pop(0))
+            self._ecrire()
+            return c
+
+    def _retirer(self, condition):
+        partis = [c for c in self.consignes if condition(c)]
+        self.consignes = [c for c in self.consignes if not condition(c)]
+        self.archives += partis
+        return partis
+
+    def supprimer(self, id_):
+        with self._verrou:
+            partis = self._retirer(lambda c: c["id"] == id_)
+            self._ecrire()
+            return bool(partis)
+
+    def oublier_derniere(self):
+        with self._verrou:
+            if not self.consignes:
+                return None
+            c = self.consignes[-1]
+            if c["origine"] == "appris":  # leçons tirées ensemble après une session : annoncées ensemble, oubliées ensemble
+                partis = self._retirer(lambda x: x["origine"] == "appris" and x["cree"] == c["cree"])
+            else:
+                partis = self._retirer(lambda x: x["id"] == c["id"])
+            self._ecrire()
+            return {**c, "texte": " ; ".join(x["texte"].rstrip(".") for x in partis) + "."}
+
+    def tout_oublier(self):
+        with self._verrou:
+            n = len(self._retirer(lambda c: True))
+            self._ecrire()
+            return n
+
+    def nouvelle_session(self):
+        """« Pour l'instant », « silence » et l'objectif du jour ne valent que pour une session."""
+        with self._verrou:
+            if self._retirer(lambda c: c.get("portee") == "session"):
+                self._ecrire()
+
+    # ------------------------------------------------------------------ lire
+    def lister(self):
+        """Pour l'affichage : copies des consignes, la plus ancienne d'abord."""
+        with self._verrou:
+            return [dict(c) for c in self.consignes]
+
+    @property
+    def muets(self):
+        with self._verrou:
+            return {t for c in self.consignes for t in c.get("muets") or []}
+
+    @property
+    def volume(self):
+        with self._verrou:
+            return next((c["volume"] for c in reversed(self.consignes) if c.get("volume")), "normal")
+
+    def autorise(self, priorite, categorie):
+        """Cette annonce automatique peut-elle être dite ? Une urgence passe toujours."""
+        if priorite <= 1 or categorie == "memoire":
+            return True
+        volume = self.volume
+        if volume == "urgences" or (volume == "moins" and priorite >= 3):
+            return False
+        return not any(categorie in THEMES[t][1] for t in self.muets)
+
+    def max_par_tour(self, normal):
+        return min(normal, 2) if self.volume == "moins" else normal
+
+    def texte_ia(self):
+        """Ce que l'IA doit savoir de lui (vide s'il n'a rien demandé)."""
+        with self._verrou:
+            objectifs = [c["texte"] for c in self.consignes if c.get("type") == "objectif"]
+            autres = [c["texte"] for c in self.consignes if c.get("type") != "objectif"]
+        t = ""
+        if autres:
+            t += ("CE QUE TON PILOTE T'A DEMANDÉ (ça passe avant tes habitudes ; ne le lui rappelle pas ; s'il pose lui-même "
+                  "la question, réponds-lui normalement) :\n" + "\n".join(f"- {x}" for x in autres))
+        if objectifs:
+            t += ("\n" if t else "") + f"SON OBJECTIF : {objectifs[-1]} Juge chaque décision par rapport à ça."
+        return t
+
+    def texte_oral(self):
+        cs = self.lister()
+        if not cs:
+            return "Rien de particulier pour l'instant. Dis-moi ce que tu veux changer."
+        derniers = [c["texte"].rstrip(".") for c in cs[-3:]]
+        suite = f" Et {len(cs) - 3} autres, dans le journal." if len(cs) > 3 else ""
+        return "J'ai retenu : " + " ; ".join(derniers) + "." + suite
+
+    # ------------------------------------------------------------------ écouter
+    def entendre(self, question, veille_active=False):
+        """La phrase est-elle une consigne ? Renvoie une Reaction, ou None (question normale, pour l'IA)."""
+        q = _propre(question)
+        if not q:
+            return None
+        court = len(q.split()) <= 14
+        portee = "session" if _m(q, _SESSION) else "toujours"
+        themes = themes_dans(q)
+        suite = _m(q, _QUESTION)
+        if _m(q, _LISTE):
+            return Reaction(self.texte_oral())
+        if _m(q, _OUBLI_TOUT) and court:
+            n = self.tout_oublier()
+            return Reaction("C'est oublié, on repart de zéro." if n else "Je n'avais rien retenu.")
+        if _m(q, _OUBLI):
+            c = self.oublier_derniere()
+            return Reaction(f"Oublié : {c['texte'][:1].lower() + c['texte'][1:]}" if c else "Je n'avais rien retenu.")
+        if _m(q, _REMETTRE) and themes:
+            return self._remettre(themes)
+        if _m(q, _MUET) and not re.search(r"^(pourquoi|est.ce que)|\btu (ne )?(me|m) ?(dis|parle|donne|annonce|rappelle|previens)", q):
+            # « ne me donne plus ma position, et dis-moi combien d'essence » : la consigne s'arrête à la question
+            fin = min((m.start() for motif in _QUESTION for m in re.finditer(motif, q)
+                       if m.start() > re.search("|".join(_MUET), q).start()), default=len(q))
+            if themes_dans(q[:fin]):
+                return self._taire(themes_dans(q[:fin]), portee, suite)
+            if themes:  # « pas besoin de me dire quand les autres s'arrêtent » : tout est la consigne
+                return self._taire(themes, portee, False)
+        if _m(q, _SILENCE) and court:
+            self.ajouter("Silence : seulement les urgences.", volume="urgences", portee="session")
+            return Reaction("Reçu. Je ne garde que les urgences.", suite)
+        if _m(q, _NORMAL) and court:
+            with self._verrou:
+                self._retirer(lambda c: c.get("volume"))
+                self._ecrire()
+            return Reaction("Reçu, je te reparle normalement.", suite)
+        if _m(q, _MOINS):
+            self.ajouter("Parle moins : seulement ce qui compte vraiment.", volume="moins", portee=portee)
+            return Reaction("Reçu, je parle moins.", suite)
+        for motifs, texte, reponse in _FORME:
+            if court and _m(q, motifs):
+                self.ajouter(texte, portee=portee)
+                return Reaction(reponse, suite)
+        if _m(q, _PREVENIR):
+            return self._prevenir(question, themes, portee, veille_active)
+        m = re.search(_OBJECTIF, q)
+        if m and not re.search(r"^(c.est quoi|quel)", q):
+            self.ajouter(self._phrase(question), portee="session", type_="objectif")
+            return Reaction("", continuer=True)  # l'ingénieur réagit à l'objectif, il ne dit pas juste « noté »
+        if _m(q, _RETENIR) and len(q.split()) >= 4:
+            self.ajouter(self._phrase(question), muets=(), portee=portee)
+            return Reaction("C'est noté.", suite)
+        return None
+
+    @staticmethod
+    def _phrase(question):
+        t = question.strip().rstrip("?!. ")
+        return "Il a dit : « " + t[:LONGUEUR_MAX - 20] + " »."
+
+    def _taire(self, themes, portee, suite):
+        noms = _liste_orale([THEMES[t][2] for t in themes])
+        self.ajouter(f"Ne parle plus de toi-même de : {noms}.", muets=themes, portee=portee)
+        garde = " Sauf urgence." if any(t in ("carburant", "drapeaux", "degats", "limites") for t in themes) else ""
+        return Reaction(f"Reçu, je te laisse tranquille avec {noms}.{garde}", suite)
+
+    def _remettre(self, themes):
+        with self._verrou:
+            for c in [c for c in self.consignes if set(c.get("muets") or []) & set(themes)]:
+                reste = [t for t in c["muets"] if t not in themes]
+                self._retirer(lambda x, i=c["id"]: x["id"] == i)
+                if reste:
+                    self.ajouter(f"Ne parle plus de toi-même de : {_liste_orale([THEMES[t][2] for t in reste])}.",
+                                 muets=reste, portee=c["portee"], origine=c["origine"])
+            self._ecrire()
+        return Reaction(f"Reçu, je te reparle de {_liste_orale([THEMES[t][2] for t in themes])}."
+                        .replace("de les ", "des ").replace("de le ", "du "))
+
+    def _prevenir(self, question, themes, portee, veille_active):
+        """Ne promettre que ce qui sera vraiment surveillé."""
+        surveilles = [t for t in themes if t in SURVEILLES]
+        if surveilles:
+            if set(surveilles) & self.muets:
+                self._remettre(surveilles)
+            self.ajouter(self._phrase(question), portee=portee)
+            return Reaction("Reçu, je te préviens.")
+        if veille_active:
+            self.ajouter(self._phrase(question), portee=portee)
+            return Reaction("Reçu, je garde un œil dessus.")
+        return Reaction("Ça, je ne sais pas encore le surveiller tout seul. Redemande-moi quand tu veux.")
+
+
+# ====================================================================== ce que l'IA retient elle-même
+REGLE_RETENIR = """APPRENDRE DE LUI
+- S'il te dit comment il veut que tu travailles ou quelque chose de durable sur lui (une préférence, un agacement, une habitude), réponds-lui, puis ajoute à la toute fin, sur une ligne à part : [RETENIR toujours | sujets | la consigne en une phrase]. "session" au lieu de "toujours" si ça ne vaut que pour aujourd'hui. Sujets à ne plus aborder de toi-même, parmi : """ + ", ".join(THEMES) + """ ; "aucun" sinon. Cette ligne n'est pas lue à voix haute.
+- Pas si c'est déjà dans CE QUE TON PILOTE T'A DEMANDÉ ou SON OBJECTIF. Seulement s'il l'a vraiment dit. Une question, un juron ou un commentaire sur la course n'est pas une consigne.
+"""
+_LIGNE_RETENIR = re.compile(r"\[\s*RETENIR\s+([^|\]]*)\|([^|\]]*)\|([^\]]*)\]?", re.I)
+
+
+def lire_retenir(texte):
+    """[(portée, thèmes, consigne)] trouvés dans la réponse de l'IA."""
+    res = []
+    for portee, sujets, consigne in _LIGNE_RETENIR.findall(texte or ""):
+        consigne = consigne.strip().strip("\"«» ")
+        if len(consigne) < 5:
+            continue
+        muets = [t for t in THEMES if t in _sans_accents(sujets)]
+        res.append(("session" if "session" in portee.lower() else "toujours", muets, consigne))
+    return res
+
+
+def sans_retenir(texte):
+    return re.sub(r"\s*\[\s*RETENIR.*", "", texte or "", flags=re.I | re.S).strip()
+
+
+class FiltreRetenir:
+    """Laisse passer la réponse mot à mot vers la voix, mais retient tout à partir de « [ » : jamais lu à voix haute."""
+
+    def __init__(self, sortie):
+        self.sortie, self.coupe = sortie, False
+
+    def __call__(self, morceau):
+        if self.coupe:
+            return
+        avant, crochet, _ = morceau.partition("[")
+        if crochet:
+            self.coupe = True
+            avant = avant.rstrip()
+        if avant:
+            self.sortie(avant)

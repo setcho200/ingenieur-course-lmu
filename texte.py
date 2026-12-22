@@ -5,7 +5,9 @@ Pratique pour tester le cerveau. Lancement : lancer_texte.bat (ou : python texte
 
 from ingenieur import config
 from ingenieur.cerveau import message_erreur
+from ingenieur import preparation
 from ingenieur.contexte import construire_contexte
+from ingenieur.memoire_pilote import FiltreRetenir, MemoirePilote, lire_retenir
 from ingenieur.moteur import creer_ingenieur
 from ingenieur.sources import ouvrir_suivi
 
@@ -19,6 +21,7 @@ Sinon, tape ta question (ex : « combien de tours avec l'essence ? »)."""
 
 def main():
     cfg = config.charger()
+    memoire = MemoirePilote(config.dossier() / "pilote.json")
     source_nom = cfg.get("telemetrie", "source", fallback="simulation")
     print("Démarrage du suivi de course...")
     suivi = ouvrir_suivi(source_nom)
@@ -49,16 +52,26 @@ def main():
             ingenieur.oublier()
             print("Mémoire effacée.")
             continue
+        reaction = memoire.entendre(question)
+        if reaction and reaction.reponse:
+            print("Ingé > " + reaction.reponse)
+        if reaction and not reaction.continuer:
+            continue
         if not suivi.pret():
             print(suivi.erreur or suivi.instantane().get("message", "Pas encore en piste."))
             continue
-        tableau = construire_contexte(suivi, None if question == "/etat" else question)
         if question == "/etat":
-            print(tableau)
+            print(construire_contexte(suivi))
             continue
+        tableau = preparation.tableau(suivi, question, memoire=memoire, cfg=cfg)
         print("Ingé > ", end="", flush=True)
         try:
-            ingenieur.repondre(question, tableau)
+            reponse = ingenieur.repondre(question, tableau,
+                                         au_fil=FiltreRetenir(lambda x: print(x, end="", flush=True)))
+            print()
+            for portee, muets, consigne in lire_retenir(reponse):
+                if memoire.ajouter(consigne, muets=muets, portee=portee):
+                    print(f"(consigne retenue : {consigne})")
         except Exception as err:  # erreurs de l API, clé absente...
             print("\n" + message_erreur(err))
     if hasattr(ingenieur, "fermer"):

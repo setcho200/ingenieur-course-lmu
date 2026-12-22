@@ -28,8 +28,9 @@ def trouver_micro(nom):
 
 
 class Enregistreur:
-    def __init__(self, appareil=None, niveau=None):
+    def __init__(self, appareil=None, niveau=None, nom=""):
         self.appareil = appareil
+        self.nom = nom        # nom choisi dans les réglages, pour le retrouver s'il est rebranché
         self.niveau = niveau  # niveau(volume entre 0 et 1), pour l'indicateur de l'application
         self.flux = None
         self.morceaux = []
@@ -41,6 +42,17 @@ class Enregistreur:
             self.niveau(float(abs(donnees[:, 0]).max()))
 
     def demarrer(self):
+        try:
+            self._ouvrir()
+        except Exception:
+            # Casque débranché ou rebranché : la liste des appareils a changé, on la relit et on réessaie une fois.
+            self._fermer()
+            sd._terminate()
+            sd._initialize()
+            self.appareil = trouver_micro(self.nom)
+            self._ouvrir()
+
+    def _ouvrir(self):
         self.morceaux = []
         try:
             self.frequence = FREQUENCE
@@ -53,12 +65,18 @@ class Enregistreur:
                                        device=self.appareil, callback=self._recevoir)
         self.flux.start()
 
+    def _fermer(self):
+        flux, self.flux = self.flux, None
+        if flux is not None:
+            try:
+                flux.stop()
+                flux.close()
+            except Exception:
+                pass  # micro débranché pendant la phrase : on garde ce qui a été entendu
+
     def arreter(self):
         """Arrête l'enregistrement et renvoie le son (tableau numpy, 16 kHz)."""
-        if self.flux is not None:
-            self.flux.stop()
-            self.flux.close()
-            self.flux = None
+        self._fermer()
         if self.niveau:
             self.niveau(0.0)
         if not self.morceaux:

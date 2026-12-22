@@ -50,7 +50,7 @@ class Roue(Struct):
         ("mSuspensionDeflection", c_double),
         ("mRideHeight", c_double),
         ("mSuspForce", c_double),
-        ("mBrakeTemp", c_double),            # °C
+        ("mBrakeTemp", c_double),            # kelvins
         ("mBrakePressure", c_double),
         ("mRotation", c_double),
         ("mLateralPatchVel", c_double),
