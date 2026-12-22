@@ -115,7 +115,7 @@ def essayer(cle, nom, longueur, classe):
     j = e["joueur"]
     verifier(direct["position"] == j["position_classe"], "place")
     propres = [t for _, _, t in ligne[2:] if t]
-    verifier(direct["tours"] and abs(direct["tours"][-1]["s"] - propres[-1]) < 0.5, "temps au tour")
+    verifier(direct["tours"] and abs(direct["tours"][-1]["s"] - propres[-1]) < 0.5, f"temps au tour {direct['tours'][-1]} au lieu de {propres[-3:]}")
     plein = 100 / conso_ve if conso_ve else CLASSES[classe][3] / conso_l
     prochain = next((b for b in direct["blocs"] if b["etat"] == "prévu"), None)
     restant = (DUREE_S - e["session"]["temps_ecoule_s"]) / (sorted(propres)[len(propres) // 2])
