@@ -94,11 +94,14 @@ class TestMenuUnique(DossierLivre):
         with mock.patch.object(V.Voix, "__init__", return_value=None) as init:
             V.Voix.depuis_config(reglages, "ingenieur")
             self.assertEqual(init.call_args.args[:2], ("kyutai:jean", "ingenieur"))
-            self.assertEqual(init.call_args.args[4], "50")
+            self.assertEqual(init.call_args.args[4:6], ("0", "aucun"))  # effet radio et bruits de micro retirés
             self.assertEqual(init.call_args.args[-1], "vivant")
             V.Voix.depuis_config(reglages, "strategie")
             self.assertEqual(init.call_args.args[:2], ("appli:Marc", "strategie"))
-            self.assertEqual(init.call_args.args[4], "30")  # radio plus propre pour le stratège
+            self.assertEqual(init.call_args.args[4:6], ("0", "aucun"))
+            with mock.patch.object(V, "EFFET_RADIO_ACTIF", True):  # le jour où il revient
+                V.Voix.depuis_config(reglages, "strategie")
+                self.assertEqual(init.call_args.args[4], "30")  # radio plus propre pour le stratège
 
     def test_dossier_livre_dans_le_depot(self):
         self._patch.stop()
