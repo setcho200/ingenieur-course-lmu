@@ -167,6 +167,13 @@ class TestBoucle(unittest.TestCase):
         self.assertEqual(radio.derniers[agents.INGENIEUR][1] if agents.INGENIEUR in radio.derniers else
                          radio.derniers[radio.dernier_agent][1], "Oui, tu peux y aller.")
 
+    def test_jamais_personne_derriere_si_une_voiture_colle(self):
+        """L'IA se trompe : ni la voix, ni le journal, ni la suite de la conversation ne gardent « personne derrière »."""
+        with mock.patch.object(Cerveau, "texte", "Personne derrière, aucun dépassement en vue."):
+            dits, radio, ecrit = self.jouer(["Il va me doubler dans combien de tours ?"])
+        self.assertRegex(dits[-1], "Ça colle derrière|Une voiture juste derrière")
+        self.assertFalse(any("ersonne derri" in x for x in [*dits, ecrit, *[r for _, r in radio.derniers.values()]]))
+
     def test_consigne_reperee_par_l_ia(self):
         dits, radio, _ = self.jouer(["Les vibreurs c'est voulu, t'inquiète."])
         self.assertIn("Ça marche.", [d.strip() for d in dits])

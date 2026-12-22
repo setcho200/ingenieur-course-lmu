@@ -36,6 +36,8 @@ jobs:
 
       - name: Banc d'essai de l'IA, partie gratuite (annonces, réponses locales, routage, couverture)
         continue-on-error: true
+        env:
+          PYTHONIOENCODING: utf-8
         run: python lancer_banc.py --sec --oui --sortie rapport_banc
 
       - uses: actions/upload-artifact@v4

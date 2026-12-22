@@ -13,6 +13,7 @@ on renvoie None et c'est l'IA qui répond.
 import re
 
 from telemetrie.plan_course import quoi_faire
+from ingenieur import voisins
 from ingenieur.contexte import _sans_accents
 
 # Ce qui demande du raisonnement : on laisse l'IA répondre.
@@ -110,10 +111,16 @@ def _rival(a, role):
     return next((r for r in a.get("rivaux", {}).get("classe", []) if r.get("role", "").startswith(role)), None)
 
 
+def _sans_rival(a, e, cote):
+    """Personne dans sa catégorie ; mais une voiture d'une autre catégorie peut être juste là."""
+    s = voisins.proche(a, e, cote)
+    return "Personne." if s is None else f"{_ecart(s)}, autre catégorie."
+
+
 def _ecart_devant(a, e):
     r = _rival(a, "devant")
     if not r or (r.get("ecart_s") is None and not r.get("ecart_tours")):
-        return "Personne." if a.get("rivaux") and not r else None
+        return _sans_rival(a, e, "devant") if a.get("rivaux") and not r else None
     v = r.get("je_suis_plus_rapide_de_s_par_tour")
     if r.get("ecart_tours"):
         n = abs(r["ecart_tours"])
@@ -127,7 +134,7 @@ def _ecart_devant(a, e):
 def _ecart_derriere(a, e):
     r = _rival(a, "derri")
     if not r or (r.get("ecart_s") is None and not r.get("ecart_tours")):
-        return "Personne." if a.get("rivaux") and not r else None
+        return _sans_rival(a, e, "derriere") if a.get("rivaux") and not r else None
     v = r.get("je_suis_plus_rapide_de_s_par_tour")
     if r.get("ecart_tours"):
         n = abs(r["ecart_tours"])
