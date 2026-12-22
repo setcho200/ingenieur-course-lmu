@@ -38,6 +38,14 @@ class TestFenetre(unittest.TestCase):
             correctif.start()
             self.addCleanup(correctif.stop)
         self.pont = fenetre.Pont("test", FauxVolant([MOZA]))
+        self.addCleanup(self.attendre_recolte)
+
+    def attendre_recolte(self):
+        """La récolte écrit en arrière-plan : elle doit avoir fini avant qu'on efface le dossier du test."""
+        fin = time.monotonic() + 10
+        while "recolte" in self.pont._occupe and time.monotonic() < fin:
+            time.sleep(0.01)
+        self.assertNotIn("recolte", self.pont._occupe)
 
     def pretes(self, *sauf):
         for cle in fenetre.ORDRE:
