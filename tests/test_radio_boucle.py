@@ -60,13 +60,14 @@ class Cerveau:
     premier_mot_s = 0.1
     consignes = ""
     recus = []
+    texte = "Ça marche."
 
     def __init__(self):
         self.echanges = []
 
     def repondre(self, question, tableau, afficher=print, au_fil=None):
         Cerveau.recus.append((question, tableau))
-        reponse = "Ça marche." + ("\n[RETENIR toujours | limites | Vibreurs exprès.]" if "vibreurs" in question else "")
+        reponse = self.texte + ("\n[RETENIR toujours | limites | Vibreurs exprès.]" if "vibreurs" in question else "")
         for m in reponse:
             au_fil(m)
         self.echanges.append((question, reponse))
@@ -121,11 +122,50 @@ class TestBoucle(unittest.TestCase):
 
     def test_consigne_en_piste_sans_ia(self):
         dits, radio, ecrit = self.jouer(["Parle moins.", "Où je perds du temps ?"])
-        self.assertIn("Reçu, je parle moins.", dits)
+        self.assertIn("Reçu.", dits)
         self.assertEqual([q for q, _ in Cerveau.recus], ["Où je perds du temps ?"])
         self.assertIn("CE QUE TON PILOTE T'A DEMANDÉ", Cerveau.recus[0][1])
         self.assertEqual(radio.memoire.volume, "moins")
         self.assertIn("Où je perds du temps", ecrit)
+
+    def test_stop_abandonne_ce_qui_attendait(self):
+        """Une analyse lancée avant « stop » s'écrit dans le journal mais ne se dit plus."""
+        from ingenieur import moteur
+        from ingenieur.cadence import Cadence
+        from ingenieur.memoire_pilote import MemoirePilote
+        journal, dits, ecrit = [], [], threading.Event()
+        cfg = config.configparser.ConfigParser(interpolation=None)
+        cfg.read_dict(config.DEFAUTS)
+        radio = moteur.Radio(cfg, None, lambda t, g: (journal.append(t), t == "Longue analyse." and ecrit.set()))
+        radio.memoire, radio.voix = MemoirePilote(), Voix(dits)
+        radio.cerveaux = {agents.INGENIEUR: Cerveau()}
+        radio.coupure = lambda: False
+        cadence = Cadence(None)
+        cadence.attente = [[2, "meteo", "Il pleut.", 0], [1, "degats", "Crevaison.", 0]]
+        radio.rappels.put((agents.INGENIEUR, "Analyse déjà prête.", "?"))
+
+        class Lent(Cerveau):
+            def repondre(self, question, tableau, afficher=print, au_fil=None):
+                self.stop.wait(5)
+                return "Longue analyse."
+        Lent.stop = threading.Event()
+        with mock.patch.object(moteur, "creer_ingenieur", lambda cfg, agent=None: Lent()):
+            radio.analyser_au_calme("analyse", "", agents.INGENIEUR, False)
+            self.assertTrue(radio.memoire.entendre("Stop.").silence)
+            radio.tout_abandonner(cadence)
+            Lent.stop.set()
+            self.assertTrue(ecrit.wait(5))
+        self.assertTrue(radio.rappels.empty())
+        self.assertIn("Analyse déjà prête.", journal)
+        self.assertEqual(dits, ["Je regarde, je reviens vers toi."])
+        self.assertEqual([a[2] for a in cadence.attente], ["Crevaison."])
+
+    def test_reponse_bavarde_coupee(self):
+        with mock.patch.object(Cerveau, "texte", "Oui, tu peux y aller. " + "Et puis la voiture devant est une très belle auto rouge pilotée par un très bon pilote. "):
+            dits, radio, _ = self.jouer(["Ça va les pneus ?"])
+        self.assertEqual(dits[-1].strip(), "Oui, tu peux y aller.")
+        self.assertEqual(radio.derniers[agents.INGENIEUR][1] if agents.INGENIEUR in radio.derniers else
+                         radio.derniers[radio.dernier_agent][1], "Oui, tu peux y aller.")
 
     def test_consigne_reperee_par_l_ia(self):
         dits, radio, _ = self.jouer(["Les vibreurs c'est voulu, t'inquiète."])
@@ -141,7 +181,7 @@ class TestBoucle(unittest.TestCase):
 
     def test_grosse_analyse_rappelle(self):
         dits, radio, _ = self.jouer(["Stratège, analyse ma stratégie jusqu'à la fin."])
-        i = dits.index("Je regarde ça, je reviens vers toi.")
+        i = dits.index("Je regarde, je reviens vers toi.")
         self.assertIn("Ça marche.", dits[i + 1:])
         self.assertIn(agents.STRATEGIE, radio.derniers)
 

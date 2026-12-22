@@ -7,7 +7,8 @@ Trois façons d'apprendre, toutes gardées dans pilote.json (dossier des réglag
    [RETENIR ...] (FiltreRetenir l'enlève avant la voix) ;
 3. après la session : ingenieur/apprentissage.py relit la radio et en tire les leçons.
 
-Garde-fou : une annonce de priorité 1 (box ce tour, crevaison, pénalité, gros choc) passe TOUJOURS.
+Il obéit sans commenter : « Reçu. », et c'est tout (le détail s'écrit dans le journal, pas dans le casque).
+Garde-fou : une annonce de priorité 1 (box ce tour, crevaison, pénalité, gros choc) passe TOUJOURS, même après « stop ».
 Le pilote reste maître : « qu'est-ce que tu as retenu ? », « oublie ça », « oublie toutes mes consignes ».
 """
 
@@ -37,17 +38,29 @@ THEMES = {
 }
 # Annonces automatiques qui existent vraiment : « préviens-moi si... » n'est promis que pour celles-là.
 SURVEILLES = ("carburant", "meteo", "drapeaux", "limites", "degats")
-VOLUMES = ("urgences", "moins", "normal")
+VOLUMES = ("urgences", "minimum", "moins", "normal", "plus")    # du plus silencieux au plus bavard
+PAR_TOUR = {"minimum": 1, "moins": 2}       # annonces spontanées par tour, hors urgences
+TEXTES_VOLUME = {
+    "minimum": "Parle le moins possible : le strict nécessaire, en quelques mots.",
+    "moins": "Parle moins : seulement ce qui compte vraiment.",
+    "plus": "Il veut que tu parles davantage : plus d'infos, plus d'explications.",
+}
+RECU = "Reçu."
 MAX_CONSIGNES = 25
 LONGUEUR_MAX = 160
 
 # ---------------------------------------------------------------------- reconnaissance locale
+# « Stop. » : la phrase entière, pour ne pas confondre avec « stop and go » ou « je stoppe quand ? »
+_STOP = re.compile(r"((ok|non|bon|allez|he|oh|c'est bon|merci) )*(stop|chut|silence|assez|arrete( ca)?|ca suffit|la ferme|on se tait)"
+                   r"( (stop|merci|c'est bon|arrete|ca suffit|assez|maintenant|la|chut|silence))*")
+_STOP_SUJET = r"^(ok |bon |non )?(stop|arrete|assez|ca suffit|fini)( avec| de| sur)?( les?| la| l'| des| du| tes| mes| ta| ma)"
 _SILENCE = (r"^(la )?ferme(.la)?\b(?! la porte)", r"tais.toi", r"\bsilence( radio)?\b", r"laisse.moi (tranquille|me concentrer|rouler|conduire)",
             r"\b(ne |me |ne me )parle plus( du tout)?$", r"\b(ne )?(me )?dis plus rien$", r"arrete de (me )?parler$", r"plus un mot")
 _MOINS = (r"(?<!il )(?<!elle )parles? (un peu |beaucoup )?moins", r"tu parles trop", r"trop bavard", r"moins (de )?(bavard|messages?|annonces?|blabla)",
           r"tu me saoules")
-_NORMAL = (r"tu peux (me )?(re)?parler", r"parle (un peu )?plus( souvent)?\b", r"reparle(.moi)?$", r"parle normalement", r"tu ne dis plus rien",
-           r"plus d.(annonces|infos)")
+_NORMAL = (r"tu peux (me )?(re)?parler", r"^reprends( la radio| les annonces)?$", r"reparle(.moi)?$", r"parle normalement", r"tu ne dis plus rien",
+           r"^tu peux y aller$")
+_PLUS = (r"(?<!ne )(?<!me )\bparles? (un peu |beaucoup )?plus( souvent)?$", r"plus d.(annonces|infos)", r"tu (ne )?parles pas assez")
 _MUET = (r"(arrete|evite|cesse|inutile|(pas|plus) (besoin|la peine)|pas necessaire|je veux plus|j.ai pas besoin).{0,25}"
          r"(dire|parler|donner|annoncer|repeter|rappeler|prevenir|savoir|que tu (me )?(dises|parles|donnes))",
          r"(ne )?me (dis|parle|donne|annonce|rappelle|previens) (plus|pas)\b", r"(je m.en|je me) (fous|fiche|moque|tape)",
@@ -59,11 +72,14 @@ _RETENIR = (r"^(alors )?(retiens|note|souviens.toi|rappelle.toi|sache) (bien )?q
             r"a l.avenir", r"dorenavant", r"je prefere que tu", r"j.aime(rais)? (bien )?(quand|que) tu", r"je veux que tu\b",
             r"appelle.moi ")
 _FORME = (
-    ((r"(moins|trop) de (chiffres|details)", r"trop precis"), "Donne-lui moins de chiffres : le sens d'abord.",
-     "Reçu, moins de chiffres."),
-    ((r"(sois|fais|reponds?|reponses?).{0,12}plus courte?s?", r"trop long"), "Fais des réponses encore plus courtes.", "Reçu, plus court."),
-    ((r"(donne|dis|fais).{0,20}plus de (chiffres|details)", r"sois plus precis"), "Donne-lui plus de détails et de chiffres.",
-     "Reçu, je détaille plus."),
+    ((r"(moins|trop) de (chiffres|details)", r"trop precis"), "Donne-lui moins de chiffres : le sens d'abord."),
+    ((r"(reponds?|dis|donne).{0,12}(juste|seulement|uniquement|que) (a |la |ce que )?(ma question|la reponse|je (te )?demande)",
+      r"rien d.autre que (ce que|ma question|la reponse)"),
+     "Réponds seulement à ce qu'il demande, sans rien ajouter."),
+    ((r"quelle voiture c.est", r"(marque|modele|nom)s? (des?|de la|du) (voiture|rival|rivaux|autres)"),
+     "Ne nomme pas les autres voitures : « devant », « derrière », il sait qui c'est."),
+    ((r"(sois|fais|reponds?|reponses?).{0,12}plus courte?s?", r"trop long"), "Fais des réponses encore plus courtes."),
+    ((r"(donne|dis|fais).{0,20}plus de (chiffres|details)", r"sois plus precis"), "Donne-lui plus de détails et de chiffres."),
 )
 _LISTE = (r"qu.est.ce que tu (as retenu|retiens|sais) (de|sur) moi", r"qu.est.ce que tu as retenu", r"c.est quoi mes consignes",
           r"(liste|rappelle|redis).{0,8}mes consignes", r"tu as retenu quoi")
@@ -97,10 +113,13 @@ def _liste_orale(noms):
 
 class Reaction:
     """Ce que la radio doit faire d'une phrase reconnue comme consigne.
-    reponse : à dire tout de suite ; continuer : la phrase contient aussi une question, l'IA doit y répondre."""
+    reponse : à dire tout de suite, un mot si possible ; continuer : la phrase contient aussi une question, l'IA doit
+    y répondre (et cette réponse suffit : pas de « reçu » avant) ; note : ce qui a été compris, pour le journal ;
+    silence : il a dit stop, tout ce qui attendait d'être dit est abandonné."""
 
-    def __init__(self, reponse, continuer=False):
-        self.reponse, self.continuer = reponse, continuer
+    def __init__(self, reponse, continuer=False, note="", silence=False):
+        self.reponse, self.continuer = "" if continuer else reponse, continuer
+        self.note, self.silence = note, silence
 
 
 class MemoirePilote:
@@ -155,8 +174,8 @@ class MemoirePilote:
                     pareille["portee"] = "toujours"
                     self._ecrire()
                 return None
-            if volume:  # un seul volume à la fois
-                self._retirer(lambda c: c.get("volume"))
+            if volume:  # un seul volume à la fois ; « stop » (une session) ne fait pas oublier « parle moins » (toujours)
+                self._retirer(lambda c: c.get("volume") and (portee == "toujours" or c["portee"] == "session"))
             if type_ == "objectif":
                 self._retirer(lambda c: c.get("type") == "objectif")
             c = {"id": self._prochain, "texte": texte, "muets": muets, "volume": volume, "portee": portee,
@@ -222,15 +241,17 @@ class MemoirePilote:
 
     def autorise(self, priorite, categorie):
         """Cette annonce automatique peut-elle être dite ? Une urgence passe toujours."""
+        volume = self.volume
+        if volume == "urgences" and (categorie or "").startswith("analyse"):
+            return False  # après « stop », l'IA ne décide pas seule que c'est urgent : seules les alertes mesurées passent
         if priorite <= 1 or categorie == "memoire":
             return True
-        volume = self.volume
-        if volume == "urgences" or (volume == "moins" and priorite >= 3):
+        if volume == "urgences" or (volume in PAR_TOUR and priorite >= 3):
             return False
         return not any(categorie in THEMES[t][1] for t in self.muets)
 
     def max_par_tour(self, normal):
-        return min(normal, 2) if self.volume == "moins" else normal
+        return min(normal, PAR_TOUR.get(self.volume, normal))
 
     def texte_ia(self):
         """Ce que l'IA doit savoir de lui (vide s'il n'a rien demandé)."""
@@ -248,7 +269,7 @@ class MemoirePilote:
     def texte_oral(self):
         cs = self.lister()
         if not cs:
-            return "Rien de particulier pour l'instant. Dis-moi ce que tu veux changer."
+            return "Rien pour l'instant."
         derniers = [c["texte"].rstrip(".") for c in cs[-3:]]
         suite = f" Et {len(cs) - 3} autres, dans le journal." if len(cs) > 3 else ""
         return "J'ai retenu : " + " ; ".join(derniers) + "." + suite
@@ -263,14 +284,19 @@ class MemoirePilote:
         portee = "session" if _m(q, _SESSION) else "toujours"
         themes = themes_dans(q)
         suite = _m(q, _QUESTION)
+        if _STOP.fullmatch(q):
+            return self._silence()
         if _m(q, _LISTE):
             return Reaction(self.texte_oral())
+        sujet = re.search(_STOP_SUJET, q)
+        if sujet and court and not suite and themes_dans(q[sujet.end():]):
+            return self._taire(themes_dans(q[sujet.end():]), portee, False)
         if _m(q, _OUBLI_TOUT) and court:
             n = self.tout_oublier()
-            return Reaction("C'est oublié, on repart de zéro." if n else "Je n'avais rien retenu.")
+            return Reaction("Oublié." if n else "Je n'avais rien retenu.", note="toutes les consignes sont effacées" if n else "")
         if _m(q, _OUBLI):
             c = self.oublier_derniere()
-            return Reaction(f"Oublié : {c['texte'][:1].lower() + c['texte'][1:]}" if c else "Je n'avais rien retenu.")
+            return Reaction("Oublié." if c else "Je n'avais rien retenu.", note=f"oublié : {c['texte']}" if c else "")
         if _m(q, _REMETTRE) and themes:
             return self._remettre(themes)
         if _m(q, _MUET) and not re.search(r"^(pourquoi|est.ce que)|\btu (ne )?(me|m) ?(dis|parle|donne|annonce|rappelle|previens)", q):
@@ -282,20 +308,21 @@ class MemoirePilote:
             if themes:  # « pas besoin de me dire quand les autres s'arrêtent » : tout est la consigne
                 return self._taire(themes, portee, False)
         if _m(q, _SILENCE) and court:
-            self.ajouter("Silence : seulement les urgences.", volume="urgences", portee="session")
-            return Reaction("Reçu. Je ne garde que les urgences.", suite)
+            return self._silence(suite)
         if _m(q, _NORMAL) and court:
-            with self._verrou:
-                self._retirer(lambda c: c.get("volume"))
-                self._ecrire()
-            return Reaction("Reçu, je te reparle normalement.", suite)
-        if _m(q, _MOINS):
-            self.ajouter("Parle moins : seulement ce qui compte vraiment.", volume="moins", portee=portee)
-            return Reaction("Reçu, je parle moins.", suite)
-        for motifs, texte, reponse in _FORME:
+            return self._reparler(suite)
+        if _m(q, _MOINS):  # le redire, c'est vouloir encore moins
+            if self.volume == "urgences":
+                return Reaction(RECU, suite, "déjà silencieux")
+            return self._regler("minimum" if self.volume in PAR_TOUR else "moins", portee, suite)
+        if _m(q, _PLUS) and court:
+            if self.volume == "urgences":
+                return self._reparler(suite)
+            return self._regler({"minimum": "moins", "normal": "plus", "plus": "plus"}.get(self.volume, "normal"), portee, suite)
+        for motifs, texte in _FORME:
             if court and _m(q, motifs):
                 self.ajouter(texte, portee=portee)
-                return Reaction(reponse, suite)
+                return Reaction(RECU, suite, texte)
         if _m(q, _PREVENIR):
             return self._prevenir(question, themes, portee, veille_active)
         m = re.search(_OBJECTIF, q)
@@ -304,8 +331,29 @@ class MemoirePilote:
             return Reaction("", continuer=True)  # l'ingénieur réagit à l'objectif, il ne dit pas juste « noté »
         if _m(q, _RETENIR) and len(q.split()) >= 4:
             self.ajouter(self._phrase(question), muets=(), portee=portee)
-            return Reaction("C'est noté.", suite)
+            return Reaction(RECU, suite, "c'est noté")
         return None
+
+    def _silence(self, suite=False):
+        self.ajouter("Silence : seulement les urgences.", volume="urgences", portee="session")
+        return Reaction(RECU, suite, "silence, sauf urgence, jusqu'à « tu peux parler » ou la prochaine session", silence=True)
+
+    def _reparler(self, suite=False):
+        """Fin du silence : on revient au volume d'avant (« parle moins » reste), sinon à la normale."""
+        with self._verrou:
+            if not self._retirer(lambda c: c.get("volume") and c["portee"] == "session"):
+                self._retirer(lambda c: c.get("volume"))
+            self._ecrire()
+        return Reaction(RECU, suite, TEXTES_VOLUME.get(self.volume, "je reparle normalement"))
+
+    def _regler(self, volume, portee, suite):
+        if volume not in TEXTES_VOLUME:
+            with self._verrou:
+                self._retirer(lambda c: c.get("volume"))
+                self._ecrire()
+        if volume in TEXTES_VOLUME:
+            self.ajouter(TEXTES_VOLUME[volume], volume=volume, portee=portee)
+        return Reaction(RECU, suite, TEXTES_VOLUME.get(volume, "je reparle normalement"))
 
     @staticmethod
     def _phrase(question):
@@ -315,8 +363,7 @@ class MemoirePilote:
     def _taire(self, themes, portee, suite):
         noms = _liste_orale([THEMES[t][2] for t in themes])
         self.ajouter(f"Ne parle plus de toi-même de : {noms}.", muets=themes, portee=portee)
-        garde = " Sauf urgence." if any(t in ("carburant", "drapeaux", "degats", "limites") for t in themes) else ""
-        return Reaction(f"Reçu, je te laisse tranquille avec {noms}.{garde}", suite)
+        return Reaction(RECU, suite, f"plus rien sur {noms}, sauf urgence")
 
     def _remettre(self, themes):
         with self._verrou:
@@ -327,8 +374,7 @@ class MemoirePilote:
                     self.ajouter(f"Ne parle plus de toi-même de : {_liste_orale([THEMES[t][2] for t in reste])}.",
                                  muets=reste, portee=c["portee"], origine=c["origine"])
             self._ecrire()
-        return Reaction(f"Reçu, je te reparle de {_liste_orale([THEMES[t][2] for t in themes])}."
-                        .replace("de les ", "des ").replace("de le ", "du "))
+        return Reaction(RECU, note=f"je reparle de : {_liste_orale([THEMES[t][2] for t in themes])}")
 
     def _prevenir(self, question, themes, portee, veille_active):
         """Ne promettre que ce qui sera vraiment surveillé."""
@@ -337,16 +383,16 @@ class MemoirePilote:
             if set(surveilles) & self.muets:
                 self._remettre(surveilles)
             self.ajouter(self._phrase(question), portee=portee)
-            return Reaction("Reçu, je te préviens.")
+            return Reaction(RECU, note="je te préviendrai")
         if veille_active:
             self.ajouter(self._phrase(question), portee=portee)
-            return Reaction("Reçu, je garde un œil dessus.")
-        return Reaction("Ça, je ne sais pas encore le surveiller tout seul. Redemande-moi quand tu veux.")
+            return Reaction(RECU, note="je garde un œil dessus")
+        return Reaction("Ça, je ne sais pas le surveiller.")
 
 
 # ====================================================================== ce que l'IA retient elle-même
 REGLE_RETENIR = """APPRENDRE DE LUI
-- S'il te dit comment il veut que tu travailles ou quelque chose de durable sur lui (une préférence, un agacement, une habitude), réponds-lui, puis ajoute à la toute fin, sur une ligne à part : [RETENIR toujours | sujets | la consigne en une phrase]. "session" au lieu de "toujours" si ça ne vaut que pour aujourd'hui. Sujets à ne plus aborder de toi-même, parmi : """ + ", ".join(THEMES) + """ ; "aucun" sinon. Cette ligne n'est pas lue à voix haute.
+- S'il te dit comment il veut que tu travailles ou quelque chose de durable sur lui (une préférence, un agacement, une habitude), réponds "Reçu." et rien de plus (sauf s'il a aussi posé une question), puis ajoute à la toute fin, sur une ligne à part : [RETENIR toujours | sujets | la consigne en une phrase]. "session" au lieu de "toujours" si ça ne vaut que pour aujourd'hui. Sujets à ne plus aborder de toi-même, parmi : """ + ", ".join(THEMES) + """ ; "aucun" sinon. Cette ligne n'est pas lue à voix haute.
 - Pas si c'est déjà dans CE QUE TON PILOTE T'A DEMANDÉ ou SON OBJECTIF. Seulement s'il l'a vraiment dit. Une question, un juron ou un commentaire sur la course n'est pas une consigne.
 """
 _LIGNE_RETENIR = re.compile(r"\[\s*RETENIR\s+([^|\]]*)\|([^|\]]*)\|([^\]]*)\]?", re.I)

@@ -85,6 +85,9 @@ PILOTAGE = (r"\bfreine\b", r"freinage", r"trajectoire", r"remise des gaz", r"poi
 STRATEGIE_ARRET = (r"box ce tour", r"rentre au tour", r"fenetre d.arret", r"undercut", r"overcut", r"un arret de moins")
 
 
+MARQUES = r"\b(porsche|toyota|bmw|ferrari|cadillac|peugeot|alpine|lamborghini|aston|corvette|mclaren|lexus|mercedes|ford|oreca)\b"
+
+
 def _cherche(t, motifs):
     return [m for m in motifs if re.search(m, t)]
 
@@ -141,6 +144,10 @@ def verifier_forme(reponse, question=None, agent=None, prenom=""):
         fautes.append(("hors_role", 8, "L'ingénieur décide de la stratégie d'arrêt (rôle du stratège)."))
     if q.get("type") == "combien" and not nombres(r) and not re.search(r"je n.ai pas", t):
         fautes.append(("sans_chiffre", 10, "Question « combien » sans aucun chiffre dans la réponse."))
+    question_dite = sans_accents(q.get("q"))
+    if (re.search(r"devant|derriere", question_dite) and re.search(MARQUES, t) and not re.search(r"\bqui\b|quelle voiture", question_dite)
+            and not re.search(MARQUES, question_dite)):
+        fautes.append(("voiture_decrite", 8, "Nomme la voiture dont le pilote parle : « devant », il sait qui c'est."))
     fautes += _dosage(r, q)
     return fautes
 

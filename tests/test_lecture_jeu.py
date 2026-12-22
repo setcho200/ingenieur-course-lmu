@@ -177,7 +177,7 @@ class TestEcarts(unittest.TestCase):
         s = SuiviCourse(j)
         s.ingerer(j.lire())
         self.assertIsNone(j.lire()["joueur"]["ecart_derriere_meme_classe_s"])
-        self.assertIn("2 tours derrière", reponses_rapides.repondre("Quel est l'écart derrière ?", s))
+        self.assertEqual("2 tours.", reponses_rapides.repondre("Quel est l'écart derrière ?", s))
 
     def test_grille(self):
         """Avant la ligne, une voiture est « au bout du tour 0 » : elle ne doit pas passer pour en avance d'un tour."""
