@@ -8,6 +8,7 @@ Trois façons d'apprendre, toutes gardées dans pilote.json (dossier des réglag
 3. après la session : ingenieur/apprentissage.py relit la radio et en tire les leçons.
 
 Il obéit sans commenter : « Reçu. », et c'est tout (le détail s'écrit dans le journal, pas dans le casque).
+« Stop » s'adapte : ce qu'il vise et jusqu'à quand sont décidés dans ingenieur/silence.py.
 Garde-fou : une annonce de priorité 1 (box ce tour, crevaison, pénalité, gros choc) passe TOUJOURS, même après « stop ».
 Le pilote reste maître : « qu'est-ce que tu as retenu ? », « oublie ça », « oublie toutes mes consignes ».
 """
@@ -18,6 +19,7 @@ import threading
 import time
 from pathlib import Path
 
+from ingenieur import silence
 from ingenieur.contexte import _sans_accents
 
 # thème : (mots du pilote, catégories d'annonces concernées, nom à l'oral)
@@ -53,6 +55,9 @@ LONGUEUR_MAX = 160
 # « Stop. » : la phrase entière, pour ne pas confondre avec « stop and go » ou « je stoppe quand ? »
 _STOP = re.compile(r"((ok|non|bon|allez|he|oh|c'est bon|merci) )*(stop|chut|silence|assez|arrete( ca)?|ca suffit|la ferme|on se tait)"
                    r"( (stop|merci|c'est bon|arrete|ca suffit|assez|maintenant|la|chut|silence))*")
+_STOP_DUREE = re.compile(r"((ok|bon|non) )*(stop|chut|silence|tais.toi|arrete( de (me )?parler)?|(ne )?(me )?parle plus|laisse.moi( tranquille| me concentrer| rouler)?) "
+                         r"(?=(pendant|pour|encore|jusqu|avant la fin))")
+_PAS_MAINTENANT = re.compile(r"((ok|non|bon) )*((c'est |ce n'est |c est )?pas (maintenant|le moment)|pas la)( merci| stop)?")
 _STOP_SUJET = r"^(ok |bon |non )?(stop|arrete|assez|ca suffit|fini)( avec| de| sur)?( les?| la| l'| des| du| tes| mes| ta| ma)"
 _SILENCE = (r"^(la )?ferme(.la)?\b(?! la porte)", r"tais.toi", r"\bsilence( radio)?\b", r"laisse.moi (tranquille|me concentrer|rouler|conduire)",
             r"\b(ne |me |ne me )parle plus( du tout)?$", r"\b(ne )?(me )?dis plus rien$", r"arrete de (me )?parler$", r"plus un mot")
@@ -129,6 +134,7 @@ class MemoirePilote:
         self.consignes = []     # {id, texte, muets, volume, portee, origine, type, cree}
         self.archives = []      # consignes oubliées (rien n'est perdu si le pilote s'est trompé)
         self._prochain = 1
+        self.silence = silence.Silence()    # « stop » : ce qu'il vise, et jusqu'à quand
         self._lire()
 
     # ------------------------------------------------------------------ fichier
@@ -220,6 +226,7 @@ class MemoirePilote:
     def nouvelle_session(self):
         """« Pour l'instant », « silence » et l'objectif du jour ne valent que pour une session."""
         with self._verrou:
+            self.silence.nouvelle_session()
             if self._retirer(lambda c: c.get("portee") == "session"):
                 self._ecrire()
 
@@ -237,18 +244,33 @@ class MemoirePilote:
     @property
     def volume(self):
         with self._verrou:
-            return next((c["volume"] for c in reversed(self.consignes) if c.get("volume")), "normal")
+            volume = next((c["volume"] for c in reversed(self.consignes) if c.get("volume")), "normal")
+            if volume == "urgences" and not self.silence.actif():
+                self._retirer(lambda c: c.get("volume") == "urgences")  # le silence a fait son temps : retour au réglage d'avant
+                self._ecrire()
+                return self.volume
+            return volume
 
     def autorise(self, priorite, categorie):
         """Cette annonce automatique peut-elle être dite ? Une urgence passe toujours."""
-        volume = self.volume
-        if volume == "urgences" and (categorie or "").startswith("analyse"):
-            return False  # après « stop », l'IA ne décide pas seule que c'est urgent : seules les alertes mesurées passent
-        if priorite <= 1 or categorie == "memoire":
-            return True
-        if volume == "urgences" or (volume in PAR_TOUR and priorite >= 3):
-            return False
-        return not any(categorie in THEMES[t][1] for t in self.muets)
+        return self._verdict(priorite, categorie) == "oui"
+
+    def plus_tard(self, priorite, categorie):
+        """Utile, mais pas maintenant (il vient de dire stop, il se bat) : à garder un peu au lieu de l'oublier."""
+        return self._verdict(priorite, categorie) == "attendre"
+
+    def _verdict(self, priorite, categorie):
+        volume = self.volume        # termine aussi un silence qui a fait son temps
+        if priorite > 1 and categorie != "memoire" and (
+                any(categorie in THEMES[t][1] for t in self.muets) or (volume in PAR_TOUR and priorite >= 3)):
+            return "non"
+        if categorie == "memoire":
+            return "oui"
+        return self.silence.verdict(priorite, categorie, self._sujet(categorie))
+
+    @staticmethod
+    def _sujet(categorie):
+        return next((t for t, (_, categories, _) in THEMES.items() if categorie in categories), None)
 
     def max_par_tour(self, normal):
         return min(normal, PAR_TOUR.get(self.volume, normal))
@@ -284,8 +306,8 @@ class MemoirePilote:
         portee = "session" if _m(q, _SESSION) else "toujours"
         themes = themes_dans(q)
         suite = _m(q, _QUESTION)
-        if _STOP.fullmatch(q):
-            return self._silence()
+        if _STOP.fullmatch(q) or _PAS_MAINTENANT.fullmatch(q) or (_STOP_DUREE.match(q) and silence.duree(q)):
+            return self._silence(q)
         if _m(q, _LISTE):
             return Reaction(self.texte_oral())
         sujet = re.search(_STOP_SUJET, q)
@@ -308,7 +330,7 @@ class MemoirePilote:
             if themes:  # « pas besoin de me dire quand les autres s'arrêtent » : tout est la consigne
                 return self._taire(themes, portee, False)
         if _m(q, _SILENCE) and court:
-            return self._silence(suite)
+            return self._silence(q, suite)
         if _m(q, _NORMAL) and court:
             return self._reparler(suite)
         if _m(q, _MOINS):  # le redire, c'est vouloir encore moins
@@ -334,12 +356,19 @@ class MemoirePilote:
             return Reaction(RECU, suite, "c'est noté")
         return None
 
-    def _silence(self, suite=False):
-        self.ajouter("Silence : seulement les urgences.", volume="urgences", portee="session")
-        return Reaction(RECU, suite, "silence, sauf urgence, jusqu'à « tu peux parler » ou la prochaine session", silence=True)
+    def _silence(self, q, suite=False):
+        """Ce que « stop » vise et jusqu'à quand dépend de ce qu'on disait et de la piste (ingenieur/silence.py)."""
+        note, sujet = self.silence.commencer(q, self._sujet)
+        self.ajouter("Il a dit stop : ne dis rien de toi-même, sauf ce qui change sa course.", volume="urgences", portee="session")
+        if sujet:
+            self.ajouter(f"Ne parle plus de toi-même de : {THEMES[sujet][2]}.", muets=[sujet], portee="session")
+            note += f" ; plus rien sur {THEMES[sujet][2]} cette session, tu l'as coupé deux fois"
+        return Reaction(RECU, suite, note, silence=True)
 
     def _reparler(self, suite=False):
         """Fin du silence : on revient au volume d'avant (« parle moins » reste), sinon à la normale."""
+        self.silence.finir()
+        self.silence.pauses.clear()
         with self._verrou:
             if not self._retirer(lambda c: c.get("volume") and c["portee"] == "session"):
                 self._retirer(lambda c: c.get("volume"))
