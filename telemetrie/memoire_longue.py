@@ -43,7 +43,7 @@ import weakref
 from pathlib import Path
 
 from . import resultats_xml
-from .circuits import CIRCUITS, trouver_circuit
+from .circuits import identifiant, nom_circuit, trouver_circuit
 
 SEUIL_HUMIDE_PCT = 5.0        # humidité de piste (%) à partir de laquelle la piste est « humide »
 TRANCHE_TEMP_C = 5            # tranches de température de piste : 20-25, 25-30...
@@ -107,17 +107,9 @@ def _normaliser(texte):
     return "".join(c for c in texte if unicodedata.category(c) != "Mn")
 
 
-def cle_circuit(nom):
-    """Nom de circuit donné par le jeu (ou le XML) -> clé stable : « le_mans », « spa »... ou le nom simplifié.
-
-    Remarque : deux tracés d'un même lieu (Monza GP / Curva Grande) ont la même clé ; references()
-    accepte longueur_m pour les séparer.
-    """
-    connu = trouver_circuit(nom or "")
-    if connu:
-        return connu
-    n = re.sub(r"[^a-z0-9]+", "_", _normaliser(nom)).strip("_")
-    return n or "inconnu"
+def cle_circuit(nom, longueur=None):
+    """Nom de circuit donné par le jeu (ou le XML) -> clé stable : « le_mans », « bahrain_outer »... ou le nom simplifié."""
+    return identifiant(nom, longueur)
 
 
 def cle_voiture(nom):
@@ -424,7 +416,7 @@ class MemoireLongue:
                 sid = self._cx.execute(
                     "INSERT INTO sessions (cle, source, circuit, circuit_nom, longueur_m, voiture, voiture_nom, classe,"
                     " type_session, debut, fin, capacite_l, fichier) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (cle, source, cle_circuit(circuit_nom), circuit_nom, contexte.get("longueur_m"),
+                    (cle, source, cle_circuit(circuit_nom, contexte.get("longueur_m")), circuit_nom, contexte.get("longueur_m"),
                      cle_voiture(voiture_nom), voiture_nom, contexte.get("classe"), contexte.get("type_session"),
                      maintenant, maintenant, contexte.get("capacite_l"), contexte.get("fichier"))).lastrowid
             self._sessions[cle] = sid
@@ -488,7 +480,7 @@ class MemoireLongue:
                  *(usure.get(r) for r in ROUES), gomme, age, temp, hum,
                  tour.get("carbu_fin_l", tour.get("carbu_l")), tour.get("carbu_pct"), compose or None,
                  int(bool(propre)), int(stands), tour.get("relais"),
-                 cle_circuit(contexte.get("circuit")), cle_voiture(contexte.get("voiture")), cond,
+                 cle_circuit(contexte.get("circuit"), contexte.get("longueur_m")), cle_voiture(contexte.get("voiture")), cond,
                  contexte.get("date") or time.time()))
             self._ecrit()
             return sid
@@ -506,7 +498,7 @@ class MemoireLongue:
             self._cx.execute(
                 "INSERT OR REPLACE INTO arrets (session_id, circuit, voiture, conditions, tour, perte_s, duree_arret_s,"
                 " essence_l, energie_pct, pneus, reparation, details, date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (sid, cle_circuit(contexte.get("circuit")), cle_voiture(contexte.get("voiture")), cond,
+                (sid, cle_circuit(contexte.get("circuit"), contexte.get("longueur_m")), cle_voiture(contexte.get("voiture")), cond,
                  arret.get("tour"), arret.get("perte_s"), arret.get("duree_arret_s"), arret.get("essence_l"),
                  arret.get("energie_pct"), int(bool(arret.get("pneus"))), int(bool(arret.get("reparation"))),
                  arret.get("details"), contexte.get("date") or time.time()))
@@ -595,6 +587,9 @@ class MemoireLongue:
         if l_tour is None and ve_tour is None:
             return
         with self._verrou:
+            if session_cle:  # une seule ligne par modèle et par session : la dernière mesure est la meilleure
+                self._cx.execute("DELETE FROM rivaux WHERE circuit=? AND modele=? AND source=? AND session_cle=?",
+                                 (cle_circuit(circuit), cle_voiture(modele), source, session_cle))
             self._cx.execute(
                 "INSERT INTO rivaux (circuit, modele, modele_nom, classe, l_tour, ve_tour, source, session_cle, date)"
                 " VALUES (?,?,?,?,?,?,?,?,?)",
@@ -661,7 +656,10 @@ class MemoireLongue:
                 return {"importe": False, "raison": "déjà importé"}
         r = resultats_xml.lire_fichier(chemin_xml)
         # Clé du circuit : le tracé (TrackCourse) s'il est reconnu, sinon le lieu (TrackVenue).
-        c = trouver_circuit(r["trace"] or "") or trouver_circuit(r["lieu"] or "") or cle_circuit(r["trace"] or r["lieu"])
+        circuit = " ".join(x for x in (r["lieu"], r["trace"]) if x)     # le tracé est parfois dit par un seul des deux
+        if trouver_circuit(circuit) is None:
+            circuit = r["trace"] or r["lieu"]
+        c = cle_circuit(circuit, r["longueur_m"])
         cle_s = f"xml|{c}|{r['session']}|{r['date'] or empreinte}"
         bilan = {"importe": True, "raison": None, "session": cle_s, "tours": 0, "arrets": 0, "rivaux": 0,
                  "evenements": len(r["evenements"])}
@@ -695,7 +693,7 @@ class MemoireLongue:
                 if deja:
                     bilan["raison"] = "tours déjà enregistrés en direct"
                     continue
-                contexte = {"circuit": r["trace"] or r["lieu"], "voiture": v["voiture"], "classe": v["classe"],
+                contexte = {"circuit": circuit, "voiture": v["voiture"], "classe": v["classe"],
                             "type_session": r["type_session"], "longueur_m": r["longueur_m"],
                             "capacite_l": _capacite(v["tours"]), "fichier": str(chemin_xml)}
                 sid = self._session(contexte, source="xml", cle=cle_s, date=date)
@@ -827,7 +825,7 @@ class MemoireLongue:
     def briefing_avant_course(self, circuit, voiture=None, conditions=None, duree_s=None):
         """Briefing radio d'avant-course, en français, 8 lignes au plus, calculé en local (pas d'IA)."""
         ref = self.references(circuit, voiture, conditions)
-        nom_c = CIRCUITS.get(ref["circuit"], {}).get("nom") or circuit
+        nom_c = nom_circuit(ref["circuit"], circuit)
         if not ref["tours_propres"] and not ref["conso_l_tour"] and not ref["habitudes"]:
             return f"Première fois ici avec cette voiture ({nom_c}) : on apprend pendant la session."
         lignes = []

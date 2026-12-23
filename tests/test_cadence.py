@@ -36,6 +36,15 @@ class TestSansLigneDroite(unittest.TestCase):
         self.assertIsNotNone(c.prochaine(3))
         self.assertIsNone(c.prochaine(3))
 
+    def test_degats_dits_meme_si_la_limite_du_tour_est_atteinte(self):
+        suivi = _Suivi()
+        c = Cadence(suivi, max_par_tour=1, horloge=lambda: 0.0, espace_s=15)
+        suivi.alertes += [(2, "rivaux", "info 1"), (2, "rivaux", "info 2")]
+        self.assertEqual(c.prochaine(3)[2], "info 1")
+        suivi.alertes.append((2, "degats", "Aéro touché."))
+        self.assertEqual(c.prochaine(3)[2], "Aéro touché.")
+        self.assertIsNone(c.prochaine(3))      # le reste attend toujours
+
     def test_reglage(self):
         cfg = configparser.ConfigParser()
         self.assertFalse(Cadence.depuis_config(cfg, _Suivi()).ligne_droite_seule)

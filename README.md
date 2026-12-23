@@ -56,7 +56,16 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 - Il cherche ce que tu veux derrière ta question : « ça va les pneus ? » reçoit un avis (« ils tiennent, tu peux
   attaquer »), pas un relevé. Tu veux les chiffres ? Demande-les, ou dis « détaille ».
 - Dis-lui comment tu veux qu'il te parle : **« parle moins »**, **« pas besoin de me parler des freins »**. C'est appliqué
-  tout de suite, y compris aux annonces, et retenu pour les prochaines courses. Les vrais dangers passent toujours.
+  tout de suite, aux annonces comme aux réponses, et retenu pour les prochaines courses. Il répond « Reçu. », rien d'autre.
+  Redis « parle moins » pour encore moins, « parle plus » pour l'inverse.
+- **« Stop »** s'adapte à ce qui se passe :
+  - il parle : il lâche sa phrase, te laisse une minute et met ce sujet de côté (toute la session si tu le coupes deux fois) ;
+  - tu te bats, ou tu dis « laisse-moi me concentrer » : il se tait jusqu'à ce que ça se calme ;
+  - tu redis « stop », tu le dis à froid, ou « tais-toi » : silence jusqu'à « tu peux parler » ou la prochaine session ;
+  - « stop pendant deux tours », « silence jusqu'à l'arrêt » : il reparle au moment dit. « Stop les écarts » ne coupe que ce sujet.
+- Pendant un silence, il répond toujours à tes questions. Les urgences passent (box ce tour, crevaison, pénalité). Ce qui change
+  ta course (essence, pluie, dégâts, drapeau) attend un moment calme, une fois par tour au plus.
+- Une info demandée, une info donnée : le bavardage de l'IA est coupé avant la voix.
 - **« Qu'est-ce que tu as retenu ? »** pour l'entendre, **« oublie ça »** pour effacer la dernière consigne.
 - Après la session, il relit vos échanges et en tire des leçons, seulement à partir de phrases que tu as vraiment dites.
 
@@ -99,6 +108,26 @@ sont conservés. Le numéro de version est affiché dans le titre de la fenêtre
 Les nouveautés de chaque version sont sur la page **[Toutes les versions](https://github.com/setcho200/ingenieur-course-lmu/releases)**.
 
 ---
+
+## La fenêtre (depuis la V0.10)
+
+- **Accueil** : cinq vérifications (Claude, le jeu, ton micro, sa voix, ton volant). L'appli te montre la prochaine
+  chose à régler. Clique sur une case pour la régler ou la tester.
+- **En piste**, tu n'as que la voix : aucun écran n'est fait pour le pilote. « Prendre la piste » lance la radio et
+  ouvre En direct, pour l'équipier qui regarde.
+- **Créer** et **Préparer** : le planning des relais, les stratégies de pneus et tes essais comparés. Tout se recalcule
+  quand tu changes une hypothèse.
+- **En direct** : la course en cours (relais, classement, arrêt au stand, énergie, pneus, météo). « Suivre la course »
+  l'ouvre sans micro ni voix.
+  En haut, ce que l'ingénieur vient de dire au pilote ; radio éteinte, une phrase qu'un équipier peut lui dire.
+- **Revoir** : chaque session roulée avec l'appli est gardée sur ton PC, dans le dossier `courses` des réglages.
+- **Modifier mon dashboard** (Préparer, En direct, Revoir) : glisse une tuile pour la déplacer, tire son coin pour
+  changer sa taille, masque celles qui ne te servent pas. L'appli s'en souvient, page par page.
+- **Assistant** (à droite de Préparer, En direct et Revoir) : il connaît ce que la page affiche. Il peut proposer un
+  changement de planning ; rien ne change sans ton appui sur « Appliquer ».
+- Le repère « à vérifier en jeu » signale un chiffre jamais encore comparé au vrai jeu.
+- **Tous les réglages** (bouton « Réglages », puis « Tous les réglages ») : ouvre la fenêtre classique décrite
+  ci-dessous. Elle s'ouvre aussi toute seule si Windows ne peut pas afficher la nouvelle.
 
 ## Premier lancement : fais passer les pastilles au vert
 
@@ -145,7 +174,7 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
 - **Deux voix à la radio** : le **stratège** (carburant, arrêts, météo, rivaux) et l'**ingénieur**
   (pilotage, pneus, freins, voiture, réglages). Chaque question va automatiquement au bon ; pour
   choisir, commence par « Stratège, … » ou « Ingé, … », ou lie un 2e bouton au stratège.
-- Les annonces arrivent **dès qu'il y a quelque chose à dire** (10 par tour au plus, sauf urgence :
+- Les annonces arrivent **dès qu'il y a quelque chose à dire** (4 par tour au plus, espacées, sauf urgence :
   box ce tour, crevaison, drapeau). Dis **« débrief »** pour ce que tu as réussi, où tu perds et un
   objectif pour le relais suivant (la note sur 100 reste à l'écran).
 
@@ -155,6 +184,9 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
 - « Mes pneus tiennent un double relais ? » · « Il va pleuvoir ? On passe en pluie quand ? »
 - « La voiture derrière revient ? » · « Quand est-ce que la voiture devant s'arrête ? »
 - « J'ai des dégâts ? » · « Combien de temps il reste ? »
+- « Je rentre » · « Je reste en piste » · « Je rentre ou je reste ? » · « Je perds combien au tour ? » : après un choc,
+  réponse immédiate, sans IA. Si tu appuies sur la demande d'arrêt du jeu, il te dit aussitôt ce que l'arrêt comprend,
+  le temps perdu et la place où tu ressors.
 - « Et si je rentre maintenant ? » · « Et s'il y a une Full Course Yellow ? » · « Ça sous-vire en entrée, je règle quoi ? »
 
 ---
@@ -226,6 +258,9 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
 - Ta voix est transcrite **sur ton PC** : aucun enregistrement n'est envoyé sur Internet.
 - Seuls le texte de ta question et un résumé de la télémétrie partent vers l'IA que tu as choisie.
 - L'historique de tes tours est enregistré dans `%APPDATA%\IngenieurCourseIA\historique` pour les analyses.
+- Pour améliorer l'IA un jour, l'appli range aussi tes sessions et tes réactions à l'ingénieur dans le dossier `recolte`
+  des réglages : sans ton nom ni ta voix, les phrases de la radio à part. **Rien n'est envoyé.** Dans Réglages, tu peux
+  les voir, les effacer ou arrêter. Les effacer ne touche ni à la page Revoir ni aux dernières radios (dossier `radio`).
 
 ---
 
@@ -248,8 +283,12 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 
 | Dossier / fichier | Rôle |
 |---|---|
-| `app.py` | l'application (fenêtre customtkinter) |
+| `app.py` | le lancement et la fenêtre classique (customtkinter, `--classique`) |
+| `ingenieur/fenetre.py` | la fenêtre : lien entre la page et le moteur (pywebview, WebView2) |
+| `fenetre/` | la page affichée : écrans, tableaux, graphiques, police Saira (licence OFL) |
+| `ingenieur/tableau.py`, `ingenieur/assistant.py` | les chiffres des tableaux, et l'assistant de chaque page |
 | `ingenieur/` | cerveau, savoir LMU, écoute, voix, effet radio, micro, manettes, radio, analyse continue |
+| `ingenieur/recolte.py` | les données rangées sur le PC pour améliorer l'IA plus tard (aucun envoi) |
 | `telemetrie/` | lecture de la mémoire partagée `LMU_Data`, suivi de course, circuits, rangement par thèmes |
 | `texte.py` / `lancer_texte.bat` | discuter au clavier, sans micro ni voix |
 | `telemetrie_lmu.py` / `lmu_*.bat` | afficher la télémétrie, imiter le jeu, serveur local |

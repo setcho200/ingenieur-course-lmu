@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Ingénieur de course</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <nav id="rail" aria-label="Pages"></nav>
+
+  <div id="scene">
+    <main id="accueil" class="large">
+      <h1 id="titre" class="gros"></h1>
+      <p id="aide"></p>
+      <div class="rang">
+        <button id="regler" class="go"></button>
+        <button id="rouler" class="go">Prendre la piste</button>
+        <button id="suivre" class="sec">Suivre la course sans la voix</button>
+      </div>
+      <div id="lampes"></div>
+      <div id="relief-accueil" class="relief"></div>
+    </main>
+    <nav id="dashs" aria-label="Dashboards de la course" hidden></nav>
+    <section id="voix" aria-label="La radio" hidden>
+      <div><b id="qui"></b><small id="quand"></small></div>
+      <div><small id="question"></small><p id="dit" aria-live="polite"></p></div>
+      <button id="suivante" class="bt" data-a="dire">Phrase suivante</button>
+      <button id="parler" class="bt">Parler</button>
+      <button id="ouvrir-journal" class="bt">Tout ce qui s'est dit</button>
+      <button id="arreter" class="bt">Couper la radio</button>
+    </section>
+    <div id="modif" role="toolbar" aria-label="Modifier mon dashboard" hidden>
+      <p><b>Glisse une tuile</b> pour la déplacer. <b>Tire son coin</b> pour l'agrandir ou la réduire.</p>
+      <input id="nom-dash" maxlength="30" aria-label="Nom du dashboard" autocomplete="off">
+      <button id="jeter-dash" class="bt" data-a="jeter-dash">Supprimer ce dashboard</button>
+      <button id="retour-origine" class="bt" data-a="origine">Remettre comme à l'origine</button>
+      <button class="bt" data-a="annuler-modif">Annuler</button>
+      <button id="fini" class="bt" data-a="fini">Terminé</button>
+      <div id="masquees"></div>
+    </div>
+    <main id="page" hidden></main>
+  </div>
+
+  <aside aria-label="Assistant" hidden>
+    <h2 id="ti"></h2><p id="vu"></p>
+    <div id="fil" aria-live="polite"></div>
+    <div id="sug"></div>
+    <form id="poser"><input id="q" autocomplete="off" maxlength="1000" placeholder="Pose ta question" aria-label="Pose ta question"><button>Envoyer</button></form>
+  </aside>
+</div>
+
+<dialog id="panneau" aria-labelledby="p-titre">
+  <h2 id="p-titre" tabindex="-1" autofocus></h2>
+  <p id="p-texte"></p>
+  <div id="p-menus"></div>
+  <div id="p-boutons"></div>
+  <section id="p-controle" hidden><p role="status"></p><dl></dl></section>
+  <details id="p-aide"><summary>Le jeu n'envoie rien ?</summary><p></p></details>
+  <ol id="p-journal"></ol>
+  <button id="p-fermer" class="sec">Fermer</button>
+</dialog>
+<script src="outils.js"></script>
+<script src="endurance.js"></script>
+<script src="courses.js"></script>
+<script src="tuiles.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

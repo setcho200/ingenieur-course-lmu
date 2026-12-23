@@ -9,9 +9,10 @@ import threading
 import time
 
 from ingenieur.cerveau import message_erreur
-from ingenieur import agents, apprentissage, besoin, config, debrief, preparation, reponses_rapides
+from ingenieur import agents, apprentissage, besoin, config, debrief, preparation, recolte, reponses_rapides, voisins
 from ingenieur.cadence import Cadence
 from ingenieur.contexte import estimer_jetons
+from ingenieur.discipline import Discipline, tenir
 from ingenieur.memoire_pilote import FiltreRetenir, MemoirePilote, lire_retenir, sans_retenir
 from ingenieur.micro import FREQUENCE, Enregistreur, trouver_micro
 from ingenieur.sources import ouvrir_suivi
@@ -71,17 +72,21 @@ class Radio(threading.Thread):
         self.appui_ecran = threading.Event()  # bouton « parler » de la fenêtre / barre d'espace
         self.ingenieur = None           # cerveau de l'ingénieur (gardé pour compatibilité)
         self.cerveaux = {}              # agent -> cerveau (stratège, ingénieur)
-        self.suivi = None
+        self.suivi = None               # peut être fourni déjà lancé par la fenêtre (suivi sans la voix)
         self.veille = None  # analyse continue par Claude (ingenieur/veille.py)
         self.voix = None
         self.voix_strategie = None      # voix du stratège (la fenêtre règle son effet radio en direct)
         self.dernier_agent = None
         self.bouton_strategie_utilise = False
+        self.au_fil_ecran = None        # au_fil_ecran(agent, morceau) : la fenêtre écrit la réponse pendant qu'il parle
         self.derniers = {}              # agent -> (question, réponse) : chacun sait ce que l'autre a dit
         self.memoire = None             # ce que le pilote a demandé (ingenieur/memoire_pilote.py)
         self.radio_ecrite = None        # journal de la session, relu après coup (ingenieur/apprentissage.py)
         self.rappels = queue.Queue()    # grosses analyses finies en arrière-plan : (agent, texte, question)
         self.dernier_debrief = ""
+        self.silences = 0               # nombre de « stop » : une analyse lancée avant n'est plus dite, seulement écrite
+        self.version = ""               # version de l'appli
+        self.appli = {}                 # version et IA de cette radio, notées avec chaque phrase (ingenieur/recolte.py)
 
     # ------------------------------------------------------------------ bouton
     def appuye_strategie(self):
@@ -113,6 +118,10 @@ class Radio(threading.Thread):
             self._parole_ouverte = not self._parole_ouverte
         self._etait_appuye = brut
         return self._parole_ouverte
+
+    def coupure(self):
+        """Faut-il se taire tout de suite ? Le pilote appuie, ou la radio s'arrête."""
+        return self.arret.is_set() or self.appuye()
 
     def arreter(self):
         self.arret.set()
@@ -162,9 +171,9 @@ class Radio(threading.Thread):
             self.voix_strategie = Voix.depuis_config(v, agent="strategie")
         if v["sortie"] and not voix.sortie_trouvee:
             self.journal(f"Sortie audio « {v['sortie']} » introuvable : j'utilise celle par défaut.", "erreur")
-        micro = Enregistreur(trouver_micro(c["micro"]["appareil"]), self.niveau)
+        micro = Enregistreur(trouver_micro(c["micro"]["appareil"]), self.niveau, c["micro"]["appareil"])
         self.journal("Démarrage du suivi de course (télémétrie lue 10 fois par seconde)...", "info")
-        suivi = self.suivi = ouvrir_suivi(c["telemetrie"]["source"])
+        suivi = self.suivi = self.suivi or ouvrir_suivi(c["telemetrie"]["source"])
         # --- analyse continue par Claude (veille) : réglage [veille] niveau
         niveau_veille = c.get("veille", "niveau", fallback="arret")
         if niveau_veille != "arret":
@@ -187,12 +196,30 @@ class Radio(threading.Thread):
                          "Garde le bouton appuyé pour parler ; dis « stratège » ou « ingé » pour choisir.", "info")
         else:
             self.journal(f"Radio prête (réponses avec {mode}). Garde le bouton appuyé pour parler.", "info")
-        voix.dire("Radio OK, je t'écoute.")
+        try:
+            voix.dire("Radio OK.", interrompre=self.arret.is_set)
+        except Exception as err:
+            self.journal(f"Pas de son pour l'instant : {err}. Les réponses s'affichent ici.", "erreur")
         if voix.dernier_moteur and voix.dernier_moteur != voix.moteur:
             nom = {"edge": "la voix en ligne", "kyutai": "Kyutai (sur ton PC)",
                    "windows": "Windows (robotique)"}.get(voix.dernier_moteur, voix.dernier_moteur)
             self.journal(f"La voix choisie ne répond pas encore : j'utilise {nom} en attendant.", "info")
 
+        # Un micro débranché ou une voix en panne ne doit pas couper la radio en pleine course : on le dit
+        # une fois dans le journal et on reprend.
+        derniere_erreur = None
+        while not self.arret.is_set():
+            try:
+                self._servir(ecoute, voix, micro, suivi, cadence, niveau_annonces, deux)
+            except Exception as err:
+                micro.arreter()
+                if str(err) != derniere_erreur:
+                    derniere_erreur = str(err)
+                    self.journal(f"Problème, je continue : {err}", "erreur")
+                self.arret.wait(1)
+
+    def _servir(self, ecoute, voix, micro, suivi, cadence, niveau_annonces, deux):
+        """La radio en service : annonces spontanées, et question → réponse à chaque appui du pilote."""
         deja_appuye = False
         while not self.arret.is_set():
             self.etat("prete")
@@ -205,8 +232,9 @@ class Radio(threading.Thread):
                     if niveau_annonces >= 2:  # coaching (erreur répétée) : niveaux « importantes » et « toutes »
                         self.coaching(suivi, cadence)
                     self.suivre_session(suivi)
+                    self.memoire.silence.observer()
                     if self.bilan.session_terminee(suivi):
-                        coupe = self.dire_debrief(suivi)
+                        coupe = self.dire_debrief(suivi, muet=self.memoire.volume == "urgences")
                         self.relire_radio(finie=True)
                         if coupe:
                             break  # le pilote a appuyé pendant le débrief
@@ -215,13 +243,15 @@ class Radio(threading.Thread):
                     # (en ligne droite seulement, sauf urgence ; réparties entre stratège et ingénieur)
                     prochaine = cadence.prochaine(niveau_annonces) if niveau_annonces else None
                     if prochaine:
-                        _, categorie, annonce = prochaine
+                        priorite, categorie, annonce = prochaine
                         self.coaching_dit(suivi, annonce)
+                        annonce = voisins.corriger(annonce, suivi)  # la piste a pu changer depuis qu'elle attend
                         qui = agents.agent_annonce(categorie) if deux else agents.INGENIEUR
                         self.etat("parle")
                         self.journal(annonce, "annonce_strategie" if qui == agents.STRATEGIE else "annonce")
                         suivi.noter_annonce(annonce)
-                        coupe = bool(self.voix_de(qui).dire(annonce, interrompre=self.appuye))
+                        coupe = bool(self.voix_de(qui).dire(annonce, interrompre=self.coupure))
+                        self.memoire.silence.parole(categorie, priorite)
                         self.noter("annonce", annonce, categorie=categorie, coupe=coupe)
                         if coupe:
                             break  # le pilote a appuyé pour parler
@@ -229,6 +259,9 @@ class Radio(threading.Thread):
                     time.sleep(0.01)
                 if self.arret.is_set():
                     return
+            if deja_appuye:
+                self.memoire.silence.parole()     # il vient de couper la voix
+            self.memoire.silence.ecoute()
             deja_appuye = False
 
             self.etat("ecoute")
@@ -248,18 +281,22 @@ class Radio(threading.Thread):
             question = ecoute.transcrire(son)
             if not question:
                 self.journal("(rien compris)", "info")
-                voix.dire("Pas compris, répète.")
+                voix.dire("Répète ?")
                 continue
             self.journal(f"{question}   [{time.monotonic() - debut:.1f} s]", "pilote")
 
             self.noter("pilote", question)
             # « Parle moins », « pas besoin de me dire... » : appliqué dans la seconde, sans IA, en piste ou au garage
             reaction = self.memoire.entendre(question, veille_active=self.veille is not None)
+            if reaction and reaction.silence:
+                self.tout_abandonner(cadence)
+            if reaction and reaction.note and not reaction.reponse:
+                self.journal(f"[{reaction.note}]", "info")
             if reaction and reaction.reponse:
-                self.journal(f"{reaction.reponse}   [consigne retenue]", "inge")
+                self.journal(reaction.reponse + (f"   [{reaction.note}]" if reaction.note else ""), "inge")
                 self.noter("ingenieur", reaction.reponse)
                 self.etat("parle")
-                deja_appuye = bool(voix.dire(reaction.reponse, interrompre=self.appuye))
+                deja_appuye = bool(voix.dire(reaction.reponse, interrompre=self.coupure))
             if reaction and (not reaction.continuer or deja_appuye):
                 continue
 
@@ -271,7 +308,7 @@ class Radio(threading.Thread):
                 self.etat("reflexion")
                 self.jetons = estimer_jetons(tableau) + estimer_jetons(getattr(self.cerveaux[agent], "consignes", ""))
                 deja_appuye = self._repondre(question, tableau, self.voix_de(agent), self.cerveaux[agent],
-                                             agent if deux else None)
+                                             agent if deux else None, mots_max=None)
                 continue
             if debrief.est_demande(question):
                 self.dernier_agent = agents.INGENIEUR
@@ -288,8 +325,9 @@ class Radio(threading.Thread):
                 self.journal(f"{rapide}   [réponse immédiate, sans IA]", genre)
                 cerveau.echanges.append((question, rapide))
                 self.derniers[agent] = (question, rapide)
-                self.noter(genre if genre == "strategie" else "ingenieur", rapide)
-                deja_appuye = bool(voix_agent.dire(rapide, interrompre=self.appuye))
+                deja_appuye = bool(voix_agent.dire(rapide, interrompre=self.coupure))
+                self.noter(genre if genre == "strategie" else "ingenieur", rapide, coupe=deja_appuye)
+                self.memoire.silence.parole()
                 continue
             try:
                 tableau = self.tableau(suivi, q, agent if deux else None)
@@ -303,20 +341,37 @@ class Radio(threading.Thread):
                 continue
             self.etat("reflexion")
             self.jetons = estimer_jetons(tableau) + estimer_jetons(getattr(cerveau, "consignes", ""))
-            deja_appuye = self._repondre(question, tableau, voix_agent, cerveau, agent)
+            limite = besoin.comprendre(q, suivi, self.memoire.volume).mots_max
+            deja_appuye = self._repondre(question, tableau, voix_agent, cerveau, agent, mots_max=limite)
+            self.memoire.silence.parole()
 
-    def dire_debrief(self, suivi):
+    def tout_abandonner(self, cadence):
+        """« Stop » : les annonces en attente et les analyses en cours ne seront plus dites (les urgences, si ; ce qui
+        change sa course attendra le bon moment)."""
+        self.silences += 1
+        cadence.attente = [a for a in cadence.attente if self.memoire.autorise(a[0], a[1]) or self.memoire.plus_tard(a[0], a[1])]
+        while True:
+            try:
+                agent, texte, _ = self.rappels.get_nowait()
+            except queue.Empty:
+                return
+            self.journal(texte, "strategie" if agent == agents.STRATEGIE else "inge")
+
+    def dire_debrief(self, suivi, muet=False):
         """Débrief calculé en local, dit par l'ingénieur, détaillé dans le journal et gardé dans l'historique.
+        muet : il a dit « stop », le débrief de fin de session s'écrit sans être dit.
         Renvoie True si le pilote a appuyé pour parler pendant qu'on le disait."""
         d = debrief.calculer(suivi, getattr(self, "bilan", None))
-        self.etat("parle")
+        self.etat("prete" if muet else "parle")
         self.journal(debrief.texte_complet(d) + "   [débrief local, sans IA]", "inge")
         if d:
             debrief.enregistrer(d, getattr(suivi, "dossier_historique", None))
             self.derniers[agents.INGENIEUR] = ("débrief", debrief.texte_radio(d))
             self.dernier_debrief = debrief.texte_complet(d)
+        if muet:
+            return False
         self.noter("ingenieur", debrief.texte_radio(d))
-        coupe = bool(self.voix.dire(debrief.texte_radio(d), interrompre=self.appuye))
+        coupe = bool(self.voix.dire(debrief.texte_radio(d), interrompre=self.coupure))
         self.etat("prete")
         return coupe
 
@@ -325,8 +380,11 @@ class Radio(threading.Thread):
         """La mémoire du pilote et le journal de la radio, dans le dossier des réglages."""
         dossier = config.dossier()
         self.memoire = MemoirePilote(dossier / "pilote.json")
+        self.memoire.silence.suivi = self.suivi     # « stop » se comprend d'après la piste
         self.memoire.nouvelle_session()
         if self.apprend():
+            from ingenieur.fournisseurs import modele
+            self.appli = {"version": self.version, "ia": modele(self.cfg)}
             self.radio_ecrite = apprentissage.JournalRadio(dossier / "radio")
         n = len(self.memoire.lister())
         if n:
@@ -339,7 +397,8 @@ class Radio(threading.Thread):
 
     def noter(self, genre, texte, **plus):
         if self.radio_ecrite is not None and texte:
-            self.radio_ecrite.noter(genre, texte, **plus)
+            self.radio_ecrite.noter(genre, texte, **plus, situation=recolte.situation(self.suivi),
+                                    appli=self.appli)
 
     def suivre_session(self, suivi):
         """Nouvelle session dans le jeu : les consignes « pour l'instant » et l'objectif du jour s'effacent."""
@@ -372,9 +431,9 @@ class Radio(threading.Thread):
     def analyser_au_calme(self, question, tableau, agent, deux):
         """Grosse analyse : l'agent le dit, travaille en arrière-plan (la radio reste libre), puis rappelle le pilote."""
         voix = self.voix_de(agent)
-        attente = "Je regarde ça, je reviens vers toi."
+        attente = "Je regarde, je reviens vers toi."
         self.journal(attente, "strategie" if agent == agents.STRATEGIE else "inge")
-        echanges = list(self.cerveaux[agent].echanges)
+        echanges, silences = list(self.cerveaux[agent].echanges), self.silences
 
         def travail():
             cerveau = None
@@ -383,15 +442,19 @@ class Radio(threading.Thread):
                 cerveau = creer_ingenieur(self.cfg, agent if deux else None)
                 cerveau.echanges = echanges
                 texte = cerveau.repondre(question, tableau, au_fil=lambda morceau: None)
-                self.rappels.put((agent, self.apprendre_de(texte), question))
+                texte = self.apprendre_de(texte)
+                if self.silences != silences:  # il a dit stop entre-temps
+                    self.journal(texte, "strategie" if agent == agents.STRATEGIE else "inge")
+                    return
+                self.rappels.put((agent, texte, question))
             except Exception as err:
-                self.rappels.put((agent, "Je n'ai pas pu finir l'analyse. " + message_erreur(err), None))
+                self.rappels.put((agent, "Analyse impossible. " + message_erreur(err), None))
             finally:
                 if cerveau is not None and hasattr(cerveau, "fermer"):
                     cerveau.fermer()
         threading.Thread(target=travail, daemon=True, name="analyse").start()
         self.etat("parle")
-        return bool(voix.dire(attente, interrompre=self.appuye))
+        return bool(voix.dire(attente, interrompre=self.coupure))
 
     def dire_rappel(self):
         """Dit la prochaine analyse prête. Renvoie True si le pilote a appuyé pour parler."""
@@ -399,6 +462,7 @@ class Radio(threading.Thread):
             agent, texte, question = self.rappels.get_nowait()
         except queue.Empty:
             return False
+        texte = voisins.corriger(texte, self.suivi)
         if question:
             self.derniers[agent] = (question, texte)
             self.cerveaux[agent].echanges.append((question, texte))
@@ -407,7 +471,9 @@ class Radio(threading.Thread):
             return False  # il a demandé le silence : c'est écrit dans le journal, on ne le dérange pas
         self.etat("parle")
         self.noter("strategie" if agent == agents.STRATEGIE else "ingenieur", texte)
-        coupe = bool(self.voix_de(agent).dire(texte, interrompre=self.appuye))
+        coupe = bool(self.voix_de(agent).dire(texte, interrompre=self.coupure))
+        if self.memoire is not None:
+            self.memoire.silence.parole()
         self.etat("prete")
         return coupe
 
@@ -482,23 +548,37 @@ class Radio(threading.Thread):
                 autre = (agents.NOMS[nom], *self.derniers[nom])
         return preparation.tableau(suivi, question, agent, memoire=self.memoire, cfg=self.cfg, autre=autre)
 
-    def _repondre(self, question, etat, voix, cerveau=None, agent=None):
-        """Claude écrit la réponse pendant que la voix lit les phrases déjà finies."""
+    def _repondre(self, question, etat, voix, cerveau=None, agent=None, mots_max=None):
+        """Claude écrit la réponse pendant que la voix lit les phrases déjà finies.
+        mots_max : au-delà, le bavardage n'est pas lu (ingenieur/discipline.py) ; None = conversation libre au garage."""
         cerveau = cerveau or self.ingenieur
         parole = voix.parole()
         resultat = {}
+        self._derniere_question = question
         debut = time.monotonic()
 
         def au_fil(morceau):
+            if parole.annule:
+                return  # le pilote a repris la parole : la suite ne sert plus qu'au journal
             if not resultat.get("parle"):
                 resultat["parle"] = True
                 self.etat("parle")
+            if self.au_fil_ecran:
+                self.au_fil_ecran(agent, morceau)
             parole.ajouter(morceau)
-        au_fil = FiltreRetenir(au_fil)  # la ligne [RETENIR ...] n'est jamais lue à voix haute
+        def corriger(phrase):
+            return voisins.corriger(phrase, self.suivi)
+
+        discipline = Discipline(au_fil, mots_max, corriger) if mots_max else None
+        au_fil = FiltreRetenir(discipline or au_fil)  # la ligne [RETENIR ...] n'est jamais lue à voix haute
 
         def demander():
             try:
-                resultat["texte"] = self.apprendre_de(cerveau.repondre(question, etat, au_fil=au_fil))
+                texte = self.apprendre_de(cerveau.repondre(question, etat, au_fil=au_fil))
+                if discipline:
+                    discipline.terminer()
+                    texte = discipline.dit or tenir(texte, mots_max, corriger)  # le journal garde ce qui a été dit
+                resultat["texte"] = texte
                 if cerveau.echanges:
                     cerveau.echanges[-1] = (question, resultat["texte"])
                 parole.terminer()
@@ -508,10 +588,21 @@ class Radio(threading.Thread):
 
         fil = threading.Thread(target=demander, daemon=True)
         fil.start()
-        coupe = parole.attendre(self.appuye)
+        coupe = parole.attendre(self.coupure)
+        if coupe:
+            # Le pilote reprend la parole : on l'écoute tout de suite, la réponse finit de s'écrire à côté.
+            threading.Thread(target=self._conclure, daemon=True,
+                             args=(fil, question, resultat, debut, parole, cerveau, agent, True)).start()
+        else:
+            self._conclure(fil, question, resultat, debut, parole, cerveau, agent)
+        return coupe
+
+    def _conclure(self, fil, question, resultat, debut, parole, cerveau, agent, coupe=False):
+        """Attend la fin de la réponse écrite, puis la note dans le journal avec les délais."""
         fil.join()
         if "erreur" in resultat:
-            self.journal(resultat["erreur"], "erreur")
+            if not coupe:  # réponse abandonnée par le pilote : son erreur ne l'intéresse plus
+                self.journal(resultat["erreur"], "erreur")
         else:
             duree = time.monotonic() - debut
             mot = getattr(cerveau, "premier_mot_s", None)
@@ -530,10 +621,9 @@ class Radio(threading.Thread):
             else:
                 detail = ", ".join(delais) + f", {getattr(cerveau, 'dernier_cout', 0) * 100:.3f} centime"
             self.noter("strategie" if agent == agents.STRATEGIE else "ingenieur", resultat["texte"], coupe=bool(coupe))
-            if agent:
+            if agent and self._derniere_question is question:  # sinon une question plus récente a déjà sa réponse
                 self.derniers[agent] = (question, resultat["texte"])
             self.journal(f"{resultat['texte']}   [{detail}]", "strategie" if agent == agents.STRATEGIE else "inge")
             if mot is not None and mot > 6 and not getattr(self, "_conseil_latence", False):
                 self._conseil_latence = True
                 self.journal("Astuce : réponses lentes ? Choisis Haiku 5.5 (étape 1), c'est le plus rapide en course.", "info")
-        return coupe

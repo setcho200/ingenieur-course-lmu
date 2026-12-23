@@ -28,7 +28,7 @@ QUESTIONS = [
                  "laisse passer et que je joue par rapport à mon rythme de course ?",
      "sujets": {"rivaux"}, "doit_contenir": ["RIVAUX", "SESSION : Course"]},
     {"question": "Quelles sont les conditions météo ? Est-ce qu'il y a de la pluie prévue ? Et à partir de quand ?",
-     "sujets": {"meteo"}, "doit_contenir": ["PISTE ET MÉTÉO", "Prévisions : dans", "risque de pluie"]},
+     "sujets": {"meteo"}, "doit_contenir": ["PISTE ET MÉTÉO", "Prévisions : ", "risque de pluie"]},
     {"question": "Est-ce que tu es capable de me dire exactement quand est-ce que les pneus pluie seront plus "
                  "performants que les pneus secs ?",
      "sujets": {"meteo", "pneus"}, "doit_contenir": ["Pneus pluie plus rapides dès 5 %", "humidité de la piste moyenne"]},

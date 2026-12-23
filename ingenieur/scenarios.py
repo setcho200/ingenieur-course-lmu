@@ -7,6 +7,8 @@ suivi de course, et envoyés au stratège dans un bloc SCÉNARIOS déjà chiffr�
 elle choisit et formule.
 """
 
+from telemetrie.ecarts import ecart
+
 # Sous Full Course Yellow, tout le monde roule à 80 km/h : un arrêt coûte beaucoup moins par rapport
 # aux autres. Ordre de grandeur WEC : environ la moitié de la perte habituelle (estimation).
 FACTEUR_FCY = 0.5
@@ -23,9 +25,9 @@ def _ecarts_classe(etat):
     for l in etat.get("classement", []):
         if l is moi or l.get("classe") != moi.get("classe") or l.get("statut", "en course") != "en course":
             continue
-        if l.get("ecart_leader_s") is None or (l.get("tours_derriere_leader") or 0) != (moi.get("tours_derriere_leader") or 0):
-            continue
-        res.append((l.get("voiture"), round(l["ecart_leader_s"] - moi["ecart_leader_s"], 1), l.get("aux_stands")))
+        s, _ = ecart(moi, l)
+        if s is not None:
+            res.append((l.get("voiture"), round(s, 1), l.get("aux_stands")))
     return res
 
 
@@ -95,7 +97,7 @@ def scenarios(suivi):
         if fin is not None:
             avis = "possible" if fin >= USURE_MINI_DOUBLE else "déconseillé, pneus trop usés"
             lignes.append(f"DOUBLER LES PNEUS : {pire} à ≈ {fin:.0f} % à la fin du prochain relais : {avis}"
-                          f" (seuil {USURE_MINI_DOUBLE} %), sur {pn.get('tours_sur_ces_pneus', '?')} tours de pneus "
+                          f" (seuil {USURE_MINI_DOUBLE} %), sur {'au moins ' if pn.get('age_connu') is False else ''}{pn.get('tours_sur_ces_pneus', '?')} tours de pneus "
                           f"aujourd'hui.")
 
     # 5) Un tour de plus / un arrêt de moins

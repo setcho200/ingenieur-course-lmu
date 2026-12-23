@@ -1,0 +1,451 @@
+"""
+Le PLAN DE COURSE : la suite d'arrêts qui coûte le moins de temps d'ici l'arrivée, recalculée à chaque tour.
+
+L'ancien calcul comparait trois options (maintenant, au plus tôt, au plus tard) avec un plein à chaque fois.
+Ici on cherche parmi TOUTES les suites possibles : à chaque passage devant les stands, rester ou s'arrêter,
+combien remettre, changer les pneus ou non. C'est une programmation dynamique : on part de l'arrivée et on
+remonte tour par tour, en gardant pour chaque situation (autonomie, âge des pneus) le meilleur choix.
+Le hasard est compté : un full course yellow peut offrir un arrêt à moitié prix et raccourcir la course d'un tour,
+donc rester dehors ou remplir un peu plus garde parfois une chance d'économiser un arrêt.
+
+Tout est mesuré en course (arrêts de toutes les voitures de la classe, conso, usure, FCY déjà vus). Quand une
+valeur n'a pas encore été vue, on prend une hypothèse, et `sources` le dit.
+Aucune IA : l'ingénieur reçoit la décision et son coût en secondes, il n'a plus qu'à la dire.
+
+Ce que le plan ne sait pas : pluie, trafic à la sortie, trains de pneus restants, bagarre avec un rival précis.
+"""
+
+import math
+
+import numpy as np
+
+from .memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets
+
+PAS = 0.125                    # l'autonomie est comptée par huitièmes de tour
+MARGE_RELAIS = 0.2             # tours gardés en réserve pour rejoindre les stands
+MARGE_ARRIVEE = 0.3            # tours gardés en réserve pour l'arrivée
+PNEUS_FROIDS_S = 1.5           # HYPOTHÈSE : perte du tour de sortie avec des pneus neufs
+DEGRADATION_DEFAUT = 0.05      # HYPOTHÈSE : s par tour d'âge, tant que rien n'est mesuré
+USURE_MINI_PCT = 25            # on ne prévoit jamais de descendre sous ce reste de gomme
+VOIE_STANDS_DEFAUT_S = 25.0    # HYPOTHÈSE : perte dans la voie des stands, sans l'arrêt
+ARRET_DEFAUT = (10.0, 30.0, 8.0)   # HYPOTHÈSE : fixe, plein complet, quatre pneus (s)
+FCY_COUT = 0.42                # sous FCY, une seconde aux stands n'en coûte que 0,42 (les autres sont à 80 km/h)
+FCY_COUT_ATTENDU = 0.55        # au moment de décider : il peut finir pendant l'arrêt, qui redevient plus cher
+FCY_DUREE_S = 300.0            # HYPOTHÈSE : passé ce temps, il risque de finir d'une seconde à l'autre
+FCY_A_PRIORI = (1.0, 3 * 3600.0)   # HYPOTHÈSE de départ : 1 FCY toutes les 3 heures, corrigée par ce qu'on voit
+FCY_PART_UTILE = 0.45          # part des FCY pendant lesquels on passe vraiment devant l'entrée des stands
+FCY_TOURS_PERDUS = 0.9         # HYPOTHÈSE : un FCY de 4 à 5 minutes supprime environ un tour de course
+FCY_RESTE_S = 90.0             # HYPOTHÈSE : temps que le FCY en cours va encore coûter à tout le monde
+DERIVE = 0.01                  # le reste (petites fautes, trafic) : un tour de moins tous les 100 tours
+ECONOMIE_MAXI = 0.04           # lever le pied : on ne demande jamais plus de 4 % d'économie
+PRIX_ECONOMIE_S = 60.0         # HYPOTHÈSE : économiser l'équivalent d'un tour coûte 60 s (0,6 s par tour pour 1 %)
+PRIX_RESERVE_S = 20.0          # entamer toute la réserve d'arrivée « vaut » 20 s de risque : moins qu'un arrêt
+RISQUE_TOUR_DE_PLUS = 0.15     # à moins de 0,15 tour de la limite, on prévoit le tour de plus
+IMPOSSIBLE = 1e5
+
+
+def _mediane(x):
+    x = sorted(v for v in x if v is not None)
+    if not x:
+        return None
+    n = len(x)
+    return x[n // 2] if n % 2 else (x[n // 2 - 1] + x[n // 2]) / 2
+
+
+# ====================================================================== l'arrivée
+def _passages(fraction, tour_s, autonomie, relais, perte, jusqua):
+    """Temps (s, à partir de maintenant) des prochains passages sur la ligne, arrêts prévisibles compris."""
+    t, reste, passages = 0.0, autonomie, []
+    a_faire = 1.0 - fraction
+    while not passages or passages[-1] < jusqua:
+        t += a_faire * tour_s
+        if reste is not None and relais and perte:
+            reste -= a_faire
+            if reste < 1.0 and t < jusqua - (reste + 0.1) * tour_s:   # il ne peut pas finir sans s'arrêter
+                t += perte
+                reste = relais
+        passages.append(t)
+        a_faire = 1.0
+        if len(passages) > 2000:
+            break
+    return passages
+
+
+def fin_de_course(suivi, tour_moyen, autonomie=None, relais=None, perte=None):
+    """Tours restants dans une course au temps.
+
+    La course s'arrête quand le LEADER passe la ligne une fois le chrono écoulé ; je termine à mon passage
+    suivant. Compter à mon seul rythme se trompe d'un tour dès que je suis loin derrière lui, et oublier les
+    arrêts à venir annonce des tours qui n'existeront pas."""
+    from .muret import fiche_rival
+    e = suivi.dernier
+    chrono = e["session"].get("temps_restant_s")
+    j = e["joueur"]
+    if chrono is None or not tour_moyen:
+        return None
+    L = suivi.longueur or 1.0
+    f = min(1.0, max(0.0, (j.get("distance_tour_m") or 0) / L))
+    fin_leader = None
+    tete = next((l for l in e.get("classement", []) if l.get("position") == 1), None)
+    if tete and not tete.get("est_joueur"):
+        v = suivi.voitures.get(tete["_id"])
+        tours = [t["temps"] for t in list(v.tours)[-8:] if not t["stands"] and t.get("temps")] if v else []
+        son_tour = _mediane(tours) or tete.get("meilleur_tour_s")
+        if son_tour:
+            fiche = fiche_rival(suivi, tete)
+            fin_leader = _passages(min(1.0, (tete.get("distance_tour_m") or 0) / L), son_tour,
+                                   fiche.get("autonomie_tours"), fiche.get("relais_typique_tours") or relais,
+                                   fiche.get("perte_stands_s") or perte, chrono)[-1]
+    if e.get("drapeaux", {}).get("full_course_yellow"):     # au ralenti, il passera moins de tours
+        chrono = max(0.0, chrono - FCY_RESTE_S)
+        fin_leader = None if fin_leader is None else max(0.0, fin_leader - FCY_RESTE_S)
+    if suivi.drapeau_a_damier:                              # le leader a fini : ce tour est le dernier
+        return {"tours_avant_arrivee": 1 - f, "tour_arrivee": j["tours_completes"] + 1,
+                "risque_tour_de_plus": False, "avance_sur_drapeau": 0.5}
+    drapeau = fin_leader if fin_leader is not None else chrono
+    miens = _passages(f, tour_moyen, autonomie, relais, perte, drapeau)
+    n = len(miens)
+    return {"tours_avant_arrivee": n - f, "tour_arrivee": j["tours_completes"] + n,
+            # ma dernière ligne tombe juste après le drapeau : un rien plus vite et il y a un tour de plus
+            "risque_tour_de_plus": (miens[-1] - drapeau) / tour_moyen < RISQUE_TOUR_DE_PLUS,
+            "avance_sur_drapeau": min(1.0, max(0.0, (miens[-1] - drapeau) / tour_moyen))}
+
+
+# ====================================================================== ce qu'on mesure
+def cout_arret(suivi):
+    """Décompose un arrêt : voie des stands, part fixe, plein complet, pneus (s). Mesuré sur toute la classe."""
+    moi = suivi.voitures.get(suivi.dernier["joueur"]["_id"])
+    voitures = [v for v in suivi.voitures.values() if moi is None or v.classe == moi.classe]
+    lignes, voies = [], []
+    for v in voitures:
+        for a in v.arrets_mesures:
+            if a.get("reparation"):     # la durée d'une réparation ne dit rien des arrêts suivants
+                continue
+            if a.get("plein_ajoute_pct") is not None and a["pneus"] is not None and 0 < a["duree_arret_s"] < 180:
+                lignes.append((1.0, a["plein_ajoute_pct"] / 100, float(bool(a["pneus"])), a["duree_arret_s"]))
+        voies += _pertes_voie(suivi, v)
+    # Moindres carrés, tirés vers l'hypothèse de départ : quelques arrêts suffisent à corriger, un seul arrêt
+    # bizarre ne renverse pas tout.
+    a_priori = np.array(ARRET_DEFAUT)
+    poids = np.diag([0.02, 0.1, 0.1])
+    if lignes:
+        M = np.array(lignes)
+        X, y = M[:, :3], M[:, 3]
+        coef = np.linalg.solve(X.T @ X + poids, X.T @ y + poids @ a_priori)
+        coef = np.clip(coef, [0.0, 0.0, 0.0], [120.0, 150.0, 60.0])
+    else:
+        coef = a_priori
+        estime = suivi.dernier.get("carburant", {}).get("arret_estime_s")
+        if estime:
+            estime -= suivi.dernier.get("degats", {}).get("reparation_estimee_s") or 0     # comptée à part
+        if estime and estime > 0:
+            coef = a_priori * min(3.0, max(0.5, estime / a_priori.sum()))
+    voie = _mediane(voies)
+    return {"voie_s": VOIE_STANDS_DEFAUT_S if voie is None else voie, "fixe_s": float(coef[0]),
+            "plein_s": float(coef[1]), "pneus_s": float(coef[2]), "arrets_mesures": len(lignes),
+            "voie_mesuree": voie is not None}
+
+
+def _pertes_voie(suivi, v):
+    """Perte d'un arrêt moins le temps immobile : ce que coûte la voie des stands. Les tours sous FCY sont exclus."""
+    tours = {t["num"]: t for t in v.tours if t.get("temps")}
+    normaux = [t["temps"] for t in tours.values() if not t["stands"] and not _sous_fcy(suivi, t)]
+    if len(normaux) < 2:
+        return []
+    ref, res = _mediane(normaux), []
+    for a in v.arrets_mesures:
+        # selon le circuit, l'arrêt est compté dans le tour d'entrée ou dans celui de sortie
+        for n in (a["tour"], a["tour"] + 1):
+            t1, t2 = tours.get(n), tours.get(n + 1)
+            if t1 and t2 and t1["stands"] and t2["stands"] and not _sous_fcy(suivi, t1) and not _sous_fcy(suivi, t2):
+                p = t1["temps"] + t2["temps"] - 2 * ref - a["duree_arret_s"]
+                if 0 < p < 90:
+                    res.append(p)
+                break
+    return res
+
+
+def _sous_fcy(suivi, tour):
+    fin = tour.get("fin_et")
+    if fin is None:
+        return False
+    debut = fin - (tour.get("temps") or 0)
+    return any(a < fin and (b is None or b > debut) for a, b in suivi.periodes_fcy)
+
+
+def pneus(suivi):
+    """(s perdues par tour d'âge, s par litre à bord, âge maxi, mesuré ?)"""
+    lignes = [{"temps": t["temps"], "age": t.get("age_pneus"), "carbu": t.get("carbu_fin_l"), "session": 0}
+              for t in suivi.tours_joueur if t.get("propre") and t.get("temps") and t.get("age_pneus") is not None]
+    if lignes:
+        ref = min(x["temps"] for x in lignes)
+        lignes = [x for x in lignes if x["temps"] <= ref * 1.03]
+    eff = _estimer_effets(lignes) if len(lignes) >= 6 else {}
+    n, b = len(lignes), eff.get("degradation")
+    k = eff.get("effet_carburant") or EFFET_CARBURANT_DEFAUT
+    if b is None:
+        deg = DEGRADATION_DEFAUT
+    else:
+        # Peu de tours : la pente mesurée est bruitée, on la mélange à l'hypothèse de départ.
+        deg = (max(0.0, b) * n + DEGRADATION_DEFAUT * 8) / (n + 8)
+    usures = [max(t["usure_pct"].values()) for t in suivi.tours_joueur[-12:]
+              if t.get("usure_pct") and not t["sortie_stands"] and not t["jaune"]]
+    par_tour = _mediane(usures)
+    age_maxi = int((100 - USURE_MINI_PCT) / par_tour) if par_tour else 40
+    return deg, k, max(8, min(80, age_maxi)), b is not None
+
+
+def chance_fcy(suivi, tour_s):
+    """À chaque tour : (chance d'arriver devant les stands pendant un FCY, chance que la course perde un tour)."""
+    ecoule = max(0.0, (suivi.dernier_et or 0.0) - (suivi.debut_et or 0.0))
+    k0, t0 = FCY_A_PRIORI
+    par_s = (k0 + len(suivi.periodes_fcy)) / (t0 + ecoule)
+    return min(0.25, par_s * tour_s * FCY_PART_UTILE), min(0.3, par_s * tour_s * FCY_TOURS_PERDUS + DERIVE)
+
+
+def cout_sous_fcy(suivi):
+    """Part du prix normal d'un arrêt décidé maintenant : plus le FCY est vieux, plus il risque de finir avant."""
+    age = (suivi.dernier_et or 0.0) - suivi.periodes_fcy[-1][0] if suivi.periodes_fcy else 0.0
+    return FCY_COUT + (1.0 - FCY_COUT) * min(0.8, 0.2 + 0.6 * max(0.0, age) / FCY_DUREE_S)
+
+
+def chances_tours(avance, restant):
+    """Chances que la course fasse (un tour de moins, le compte prévu, un tour de plus).
+
+    avance : de combien (en tours) ma dernière ligne tombe après le drapeau. L'incertitude grandit avec la
+    distance qui reste : environ 0,15 tour, plus deux centièmes par tour (erreurs constatées)."""
+    if restant <= 1.0:               # dernier tour : le compte ne bouge plus
+        return 0.0, 1.0, 0.0
+    ecart = 0.15 + 0.02 * max(0.0, restant)
+    queue = lambda x: 0.5 * math.erfc(x / ecart / math.sqrt(2))
+    plus, moins = queue(avance), queue(1.0 - avance)
+    return moins, max(0.0, 1.0 - moins - plus), plus
+
+
+# ====================================================================== la recherche
+def optimiser(tours_restants, autonomie, relais, age, arret, deg, k_tour, age_maxi, p_fcy, fcy=None,
+              p_tour_perdu=0.0, chances=(0.0, 1.0, 0.0)):
+    """Meilleure décision MAINTENANT (juste avant l'entrée des stands), et ce que coûte l'autre choix.
+
+    tours_restants : jusqu'au drapeau, depuis ici ; autonomie et relais en tours ; k_tour : s perdues par tour
+    pour chaque tour d'essence à bord ; fcy : part du prix normal d'un arrêt maintenant (None : drapeau vert).
+    Renvoie {box, cout_s, avantage_s, remettre_tours, plein, pneus, arrets}."""
+    nE = int(relais / PAS) + 1
+    m = max(0, int(math.floor(tours_restants)))          # passages devant les stands encore à venir
+    phi = tours_restants - m                              # bout de tour entre ici et la ligne
+    nA = max(age_maxi, age + 1) + 2
+    E = np.arange(nE) * PAS
+    A = np.arange(nA)
+    un = int(round(1 / PAS))
+    roule = deg * A[None, :] + k_tour * E[:, None]
+    roule = roule + np.where(A[None, :] >= age_maxi, 30.0, 0.0)   # pneus au bout : très cher
+    fixe, plein = arret["voie_s"] + arret["fixe_s"], arret["plein_s"] / max(relais, 1.0)
+    gomme = arret["pneus_s"] + PNEUS_FROIDS_S
+
+    # Ce qu'il manque en fin de relais peut se gagner en levant le pied AVANT, dans la limite de 4 %.
+    # Dans le relais en cours, il ne reste que l'autonomie actuelle pour le faire.
+    def dette_maxi(k):
+        return ECONOMIE_MAXI * (autonomie if m - k <= autonomie + 1 else relais)
+
+    def finir(k):
+        """Rouler jusqu'au drapeau sans s'arrêter : gratuit, ou au prix d'une économie, ou sur la réserve."""
+        manque = phi + MARGE_ARRIVEE - E
+        reserve = np.where(E >= phi, PRIX_RESERVE_S * np.clip(manque / MARGE_ARRIVEE, 0.0, 1.0), IMPOSSIBLE)
+        eco = np.where(manque <= dette_maxi(k), PRIX_ECONOMIE_S * np.maximum(0.0, manque), IMPOSSIBLE)
+        return np.minimum(reserve, eco)[:, None] * np.ones((1, nA))
+    couches, V, V_moins = [], None, None                  # V_moins : la même situation avec un tour de moins à faire
+    for k in range(m + 2):          # un tour de plus que prévu, au cas où
+        if k == 0:
+            C = finir(k)
+        else:
+            W = V if V_moins is None else (1 - p_tour_perdu) * V + p_tour_perdu * V_moins
+            futur = np.full((nE, nA), IMPOSSIBLE)
+            futur[un:, :-1] = W[:-un, 1:]
+            futur[un:, -1] = W[:-un, -1]
+            C = roule + futur
+            manque = 1 + MARGE_RELAIS - E
+            eco = (manque > 0) & (manque <= dette_maxi(k))
+            ici = int(round(MARGE_RELAIS / PAS))
+            apres = np.append(W[ici, 1:], W[ici, -1])
+            C[manque > 0, :] = IMPOSSIBLE
+            C[eco, :] = roule[eco, :] + PRIX_ECONOMIE_S * manque[eco, None] + apres[None, :]
+            tendu = (manque > 0) & (E >= 1.0)            # ou entamer la réserve, sans économiser
+            C[tendu, :] = np.minimum(C[tendu, :], roule[tendu, :] + futur[tendu, :]
+                                     + PRIX_RESERVE_S * manque[tendu, None] / MARGE_RELAIS)
+        V_moins = V
+        V, choix = _etape(C, E, fixe, plein, gomme, p_fcy)
+        couches.append((C, choix))
+    # Le nombre de tours n'est pas sûr : on pèse chaque choix sur un tour de moins, le compte prévu, un de plus.
+    C = sum(p * couches[max(0, m + d)][0] for p, d in zip(chances, (-1, 0, 1)) if p > 0)
+    e0 = min(nE - 1, max(0, int(math.floor(autonomie / PAS + 1e-6))))
+    a0 = min(nA - 1, int(age))
+    cout = 1.0 if fcy is None else fcy
+    rester = float(C[e0, a0])
+    options = []
+    for change, col in ((True, 0), (False, a0)):
+        total = C[e0:, col] + cout * plein * (E[e0:] - E[e0])
+        i = int(np.argmin(total))
+        options.append((float(total[i]) + cout * (fixe + (gomme if change else 0.0)), change, e0 + i))
+    stop, change, cible = min(options)
+    box = stop < rester
+    # Déroulé du plan si tout se passe normalement (sans FCY) : (dans combien de tours, remettre, pneus)
+    plan, e, a, force = [], e0, a0, (box, cible, change)
+    dette, longueur = 0.0, 0                             # économie à faire sur le relais en cours
+    for k in range(m, -1, -1):
+        s, c, ch = force if k == m else tuple(x[e, a] for x in couches[k][1])
+        if s:
+            C = couches[k][0]
+            garde, neufs = (float(np.min(C[e:, col] + plein * (E[e:] - E[e]))) for col in (a, 0))
+            ecart = neufs + gomme - garde
+            plan.append({"dans_tours": m - k, "remettre_tours": round((int(c) - e) * PAS, 2),
+                         "plein": int(c) >= nE - 1, "pneus": bool(ch),
+                         # ce que changer les pneus à cet arrêt coûte (+) ou rapporte (-) d'ici l'arrivée
+                         "pneus_ecart_s": round(ecart, 1) if abs(ecart) < IMPOSSIBLE / 2 else None})
+            e, a = int(c), 0 if ch else a
+        besoin = (1 + MARGE_RELAIS) if k else phi
+        manque = besoin - E[e]
+        if len(plan) == (1 if box else 0):
+            longueur += 1
+            if manque > 1e-9 and not s:
+                dette = max(dette, manque)
+        e, a = max(int(round(MARGE_RELAIS / PAS)) if manque > 0 else 0, e - un), min(nA - 1, a + 1)
+    economie = min(100 * ECONOMIE_MAXI, 100 * dette / max(1, longueur))
+    return {"box": bool(box), "cout_s": round(min(rester, stop), 2), "avantage_s": round(min(999.0, abs(rester - stop)), 1),
+            "economie_pct": round(economie, 1),
+            "obligatoire": rester >= IMPOSSIBLE / 2, "remettre_tours": round(max(0.0, cible * PAS - autonomie), 2),
+            "plein": cible >= nE - 1, "pneus": bool(change), "arrets": plan,
+            # les deux choix chiffrés, même celui qu'on ne retient pas (telemetrie/force_majeure.py)
+            "rester_s": rester, "arret_s": stop,
+            "arret": {"dans_tours": 0, "remettre_tours": round(max(0.0, cible * PAS - autonomie), 2),
+                      "plein": cible >= nE - 1, "pneus": bool(change)},
+            "infaisable": min(rester, stop) >= IMPOSSIBLE / 2}
+
+
+def _etape(C, E, fixe, plein, gomme, p_fcy):
+    """Une couche : valeur attendue de chaque situation, et le choix sous drapeau vert."""
+    nE, nA = C.shape
+    valeurs, choix = [], None
+    for cout in (1.0, FCY_COUT_ATTENDU):
+        T = C + cout * plein * E[:, None]
+        # meilleur niveau de remplissage au-dessus de l'autonomie actuelle : minimum cumulé depuis le haut
+        mini = np.minimum.accumulate(T[::-1], axis=0)[::-1]
+        garder = mini - cout * plein * E[:, None] + cout * fixe
+        neufs = garder[:, :1] + cout * gomme
+        S = np.minimum(garder, neufs)
+        valeurs.append(np.minimum(C, S))
+        if cout == 1.0:
+            change = neufs < garder
+            egal = T[::-1] <= mini[::-1]
+            ou = np.where(egal, np.arange(nE)[:, None], 0)
+            cible = (nE - 1) - np.maximum.accumulate(ou, axis=0)[::-1]
+            choix = (S < C, np.where(change, cible[:, :1], cible), change & np.ones((nE, nA), bool))
+    return (1 - p_fcy) * valeurs[0] + p_fcy * valeurs[1], choix
+
+
+# ====================================================================== pour l'appli
+def analyse(suivi):
+    """La décision du moment et le plan jusqu'à l'arrivée, ou {} s'il manque une donnée indispensable."""
+    if "plan" in suivi._memo:
+        return suivi._memo["plan"]
+    suivi._memo["plan"] = res = _analyse(suivi)
+    return res
+
+
+def _analyse(suivi):
+    e = suivi.dernier
+    j = e.get("joueur")
+    if not j or not e["session"].get("est_course") or j.get("aux_stands"):
+        return {}
+    st, cb = suivi.analyse_strategie(), suivi.analyse_carburant()
+    restant, relais = st.get("tours_avant_arrivee"), st.get("tours_par_relais_plein")
+    tour_s = suivi.analyse_rythme().get("moyenne_3")
+    autonomie = suivi.autonomie_precise()
+    if restant is None or not relais or relais < 2 or not tour_s or autonomie is None or cb.get("estimation_provisoire"):
+        return {}
+    f = cb["fraction_tour"]
+    # On se place au prochain passage devant les stands, en fin de tour.
+    avant_entree = max(0.0, 0.95 - f)
+    restant_ici = restant - avant_entree
+    deg, k_l, age_maxi, deg_mesuree = pneus(suivi)
+    arret = cout_arret(suivi)
+    age = max(0, j["tours_completes"] - suivi.tour_debut_pneus)
+    fcy = bool(e.get("drapeaux", {}).get("full_course_yellow"))
+    p_fcy, p_tour = chance_fcy(suivi, tour_s)
+    r = optimiser(restant_ici, max(0.0, autonomie - avant_entree), relais, age, arret, deg,
+                  k_l * (cb.get("conso_moy") or 0), age_maxi, p_fcy, cout_sous_fcy(suivi) if fcy else None, p_tour,
+                  chances_tours(st.get("avance_sur_drapeau", 0.5), restant) if st.get("base_fin") == "temps" else (0, 1, 0))
+    tour = j["tours_completes"] + 1
+    r["tour"] = tour
+    r["fcy"] = fcy
+    _niveaux(r["arrets"], cb, tour, f)
+    _niveaux([r["arret"]], cb, tour, f)
+    r["cout_arret"] = arret
+    r["degradation_s_par_tour"] = round(deg, 3)
+    r["sources"] = {"arret": arret["arrets_mesures"] > 0 and arret["voie_mesuree"], "pneus": deg_mesuree}
+    return r
+
+
+def _niveaux(arrets, cb, tour, f):
+    """Dans LMU le menu des stands demande un NIVEAU à atteindre, pas une quantité à ajouter : on suit donc la
+    jauge jusqu'à chaque arrêt. (reste à mon arrivée au stand, conso par tour, maximum, clé, tour du dernier point)"""
+    jauges = [["niveau_energie_pct", cb.get("ve_pct"), cb.get("conso_ve_moy"), 100.0],
+              ["niveau_essence_l", cb.get("litres"), cb.get("conso_moy"), cb.get("capacite_l")]]
+    dernier = tour - 1 + f
+    for a in arrets:
+        a["tour"] = tour + a["dans_tours"]
+        for g in jauges:
+            cle, reste, conso, maxi = g
+            if reste is None or not conso:
+                continue
+            arrivee = max(0.0, reste - conso * max(0.0, a["tour"] - dernier))
+            niveau = maxi if a.get("plein") and maxi else arrivee + a["remettre_tours"] * conso
+            a[cle] = min(math.ceil(niveau), int(maxi)) if maxi else math.ceil(niveau)
+            g[1] = niveau
+        dernier = a["tour"]
+        a["essence_l"] = round(a["remettre_tours"] * cb["conso_moy"], 1) if cb.get("conso_moy") else None
+        a["energie_pct"] = round(a["remettre_tours"] * cb["conso_ve_moy"]) if cb.get("conso_ve_moy") else None
+
+
+# ====================================================================== en mots
+AVANTAGE_MINI_S = 3.0          # en dessous, l'écart est dans le bruit des mesures : on ne le chiffre pas
+
+
+def quoi_faire(a):
+    """« plein, pneus neufs » / « règle l'énergie à 82 pour cent, garde les pneus » pour un arrêt du plan.
+    Le chiffre est celui à afficher dans le menu des stands (niveau visé), jamais la quantité à ajouter."""
+    if a.get("plein"):
+        quantite = "plein"
+    elif a.get("niveau_energie_pct"):
+        quantite = "plein" if a["niveau_energie_pct"] >= 100 else f"règle l'énergie à {a['niveau_energie_pct']} pour cent"
+    elif a.get("niveau_essence_l"):
+        quantite = f"règle l'essence à {a['niveau_essence_l']} litres"
+    else:
+        quantite = "plein"
+    return quantite + (", pneus neufs" if a["pneus"] else ", garde les pneus")
+
+
+def lignes(p):
+    """Le plan pour le tableau de bord de l'IA."""
+    if not p or p.get("infaisable"):
+        return []
+    res = []
+    a = p["arrets"]
+    if p["box"]:
+        res.append(f"DÉCISION : BOX À LA FIN DE CE TOUR (tour {p['tour']}), {quoi_faire(a[0])}"
+                   + ("" if p["obligatoire"] or p["avantage_s"] < AVANTAGE_MINI_S else f" ; rester dehors coûterait environ {p['avantage_s']:.0f} s"))
+    elif not a:
+        res.append("DÉCISION : plus d'arrêt, aller au bout")
+    else:
+        res.append(f"DÉCISION : RESTER DEHORS, prochain arrêt à la fin du tour {a[0]['tour']}, {quoi_faire(a[0])}"
+                   + (f" ; s'arrêter maintenant coûterait environ {p['avantage_s']:.0f} s"
+                      if not p["box"] and p["avantage_s"] >= AVANTAGE_MINI_S and p["avantage_s"] < 999 else ""))
+    if p.get("economie_pct", 0) >= 0.5:
+        res.append(f"lever le pied : {p['economie_pct']:.1f} % d'économie jusqu'à la fin du relais pour tenir ce plan")
+    if len(a) > 1:
+        res.append("arrêts suivants : " + " ; ".join(f"tour {x['tour']}, {quoi_faire(x)}" for x in a[1:4])
+                   + (f" ; puis {len(a) - 4} autre(s)" if len(a) > 4 else ""))
+    if not all(p["sources"].values()):
+        res.append("plan provisoire : " + " et ".join(
+            t for k, t in (("arret", "la durée des arrêts"), ("pneus", "l'usure des pneus")) if not p["sources"][k])
+            + " pas encore mesurée en course")
+    return res
