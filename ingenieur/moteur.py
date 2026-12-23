@@ -9,7 +9,7 @@ import threading
 import time
 
 from ingenieur.cerveau import message_erreur
-from ingenieur import agents, apprentissage, besoin, config, debrief, preparation, reponses_rapides
+from ingenieur import agents, apprentissage, besoin, config, debrief, preparation, recolte, reponses_rapides
 from ingenieur.cadence import Cadence
 from ingenieur.contexte import estimer_jetons
 from ingenieur.memoire_pilote import FiltreRetenir, MemoirePilote, lire_retenir, sans_retenir
@@ -83,6 +83,8 @@ class Radio(threading.Thread):
         self.radio_ecrite = None        # journal de la session, relu après coup (ingenieur/apprentissage.py)
         self.rappels = queue.Queue()    # grosses analyses finies en arrière-plan : (agent, texte, question)
         self.dernier_debrief = ""
+        self.version = ""               # version de l'appli
+        self.appli = {}                 # version et IA de cette radio, notées avec chaque phrase (ingenieur/recolte.py)
 
     # ------------------------------------------------------------------ bouton
     def appuye_strategie(self):
@@ -350,6 +352,8 @@ class Radio(threading.Thread):
         self.memoire = MemoirePilote(dossier / "pilote.json")
         self.memoire.nouvelle_session()
         if self.apprend():
+            from ingenieur.fournisseurs import modele
+            self.appli = {"version": self.version, "ia": modele(self.cfg)}
             self.radio_ecrite = apprentissage.JournalRadio(dossier / "radio")
         n = len(self.memoire.lister())
         if n:
@@ -362,7 +366,8 @@ class Radio(threading.Thread):
 
     def noter(self, genre, texte, **plus):
         if self.radio_ecrite is not None and texte:
-            self.radio_ecrite.noter(genre, texte, **plus)
+            self.radio_ecrite.noter(genre, texte, **plus, situation=recolte.situation(self.suivi),
+                                    appli=self.appli)
 
     def suivre_session(self, suivi):
         """Nouvelle session dans le jeu : les consignes « pour l'instant » et l'objectif du jour s'effacent."""

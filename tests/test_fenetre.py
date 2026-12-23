@@ -33,10 +33,19 @@ class TestFenetre(unittest.TestCase):
     def setUp(self):
         dossier = tempfile.TemporaryDirectory()
         self.addCleanup(dossier.cleanup)
-        correctif = mock.patch.object(config, "FICHIER", Path(dossier.name) / "config.ini")
-        correctif.start()
-        self.addCleanup(correctif.stop)
+        for nom, valeur in (("FICHIER", Path(dossier.name) / "config.ini"), ("dossier", lambda: Path(dossier.name))):
+            correctif = mock.patch.object(config, nom, valeur)
+            correctif.start()
+            self.addCleanup(correctif.stop)
         self.pont = fenetre.Pont("test", FauxVolant([MOZA]))
+        self.addCleanup(self.attendre_recolte)
+
+    def attendre_recolte(self):
+        """La récolte écrit en arrière-plan : elle doit avoir fini avant qu'on efface le dossier du test."""
+        fin = time.monotonic() + 10
+        while "recolte" in self.pont._occupe and time.monotonic() < fin:
+            time.sleep(0.01)
+        self.assertNotIn("recolte", self.pont._occupe)
 
     def pretes(self, *sauf):
         for cle in fenetre.ORDRE:
@@ -102,6 +111,17 @@ class TestFenetre(unittest.TestCase):
         self.pont._radio = mock.Mock(**{"arret.is_set.return_value": True})  # arrêt demandé : rien à expliquer
         self.pont._radio_finie()
         self.assertIsNone(self.pont.etat()["manque"])
+
+    def test_effacer_mes_donnees_demande_un_deuxieme_clic(self):
+        fiche = config.dossier() / "recolte" / "piste" / "x.json"
+        fiche.parent.mkdir(parents=True)
+        fiche.write_text("{}", encoding="utf-8")
+        self.assertIsNone(self.pont.agir("reglages", "effacer_donnees"))
+        self.assertTrue(fiche.exists())
+        self.assertIn(["effacer_donnees", "Confirmer : tout effacer"], self.pont.panneau("reglages")["boutons"])
+        self.assertIsNone(self.pont.agir("reglages", "effacer_donnees"))
+        self.assertFalse(fiche.exists())
+        self.assertIn(["effacer_donnees", "Effacer ces données"], self.pont.panneau("reglages")["boutons"])
 
     def test_page_complete(self):
         page = fenetre.dossier_page()

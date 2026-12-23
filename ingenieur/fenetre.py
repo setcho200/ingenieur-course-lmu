@@ -23,7 +23,7 @@ import traceback
 import webbrowser
 from pathlib import Path
 
-from ingenieur import assistant, config, diagnostic, tableau
+from ingenieur import assistant, config, diagnostic, recolte, tableau
 from telemetrie.archive import DOSSIER, Archives
 from telemetrie.autodiagnostic import Autodiagnostic
 from telemetrie.circuits import identifiant
@@ -32,6 +32,7 @@ ORDRE = ("claude", "jeu", "micro", "voix", "volant")
 NOMS = {"claude": "Claude", "jeu": "Le jeu", "micro": "Ton micro", "voix": "Sa voix", "volant": "Ton volant"}
 PAR_DEFAUT = "Par défaut de Windows"
 SUIVI_CONNEXION_S = 180    # après « Se connecter », on revérifie pendant 3 minutes
+CONFIRMER_S = 15           # « Effacer ces données » demande un deuxième clic, dans ce délai
 CAPTURE_S = 15             # temps laissé pour appuyer sur le bouton du volant
 GENRES_REPONSE = {"inge": "Ingénieur", "annonce": "Ingénieur", "strategie": "Stratège", "annonce_strategie": "Stratège"}
 
@@ -47,6 +48,8 @@ REGLAGES = (  # (nom affiché, section, clé, [(valeur, libellé), ...])
      [("0", "Voix propre"), ("35", "Léger"), ("60", "Radio"), ("80", "Radio franche")]),
     ("Bouton du volant", "radio", "mode_bouton",
      [("maintenir", "Maintenir pour parler"), ("bascule", "Un appui ouvre, un appui ferme")]),
+    ("Garder mes données pour améliorer l'IA", "donnees", "recolte",
+     [("oui", "Oui, sur ce PC seulement"), ("non", "Non")]),
 )
 
 
@@ -91,6 +94,7 @@ class Pont:
         self._erreur = ""
         self._journal = []
         self._capture = 0.0
+        self._effacer_jusqua = 0.0
         self._connexion_jusqua = 0.0
         self._micros, self._sorties = [], []
         self._kyutai_rate = False
@@ -113,6 +117,7 @@ class Pont:
     def _demarrer(self):
         """Vérifications de départ, puis petit contrôle régulier (jeu lancé, volant branché, chiffres)."""
         self._verifier_tout()
+        self._recolter()
         threading.Thread(target=self._boucle, daemon=True, name="fenetre").start()
 
     # ------------------------------------------------------------------ appelé par la page
@@ -201,6 +206,7 @@ class Pont:
                           fin=self._radio_finie, etat=self._changer_etat)
             radio.au_fil_ecran = self._au_fil
             radio.suivi, self._suivi_seul = self._suivi_seul, None  # la voix reprend la course déjà suivie
+            radio.version = self._version
             self._radio = radio
         radio.start()
 
@@ -379,12 +385,24 @@ class Pont:
             permis = next((c for _, s, k, c in REGLAGES if (s, k) == (section, nom)), None)
             if permis is None or v not in [x for x, _ in permis]:
                 return "Réglage inconnu."
+            if (section, nom, v) == ("donnees", "recolte", "oui") and not recolte.active(self._cfg):
+                recolte.repartir(config.dossier())
             self._modifier(section, nom, v)
             radio = self._radio
             if radio and nom == "effet_radio" and radio.voix is not None:
                 radio.voix.effet_radio = float(v)
         elif action == "classique":
             self._ouvrir_classique()
+        elif action == "voir_donnees":
+            if not recolte.active(self._cfg) and not (config.dossier() / recolte.DOSSIER / "bilan.txt").exists():
+                return "Rien n'est gardé : tu as choisi « Non »."
+            self._recolter(ouvrir=True)
+        elif action == "effacer_donnees":
+            if time.monotonic() > self._effacer_jusqua:
+                self._effacer_jusqua = time.monotonic() + CONFIRMER_S
+            else:
+                self._effacer_jusqua = 0.0
+                recolte.effacer(config.dossier())
         elif action == "verifier":
             {"claude": self._verifier_claude, "micro": self._verifier_micro}[cle]()
         elif action == "connecter":
@@ -434,7 +452,20 @@ class Pont:
                 choix = choix + [(valeur, f"{valeur} (réglé à la main)")]
             menus.append([f"{section}.{cle}", nom, valeur, [list(c) for c in choix]])
         return {"titre": "Réglages", "texte": "Le volume, le ton et la longueur changent à la prochaine prise de piste.",
-                "menus": menus, "boutons": [["classique", "Tous les réglages"]]}
+                "menus": menus, "boutons": [
+                    ["classique", "Tous les réglages"], ["voir_donnees", "Voir mes données"],
+                    ["effacer_donnees", "Confirmer : tout effacer" if time.monotonic() < self._effacer_jusqua else "Effacer ces données"]]}
+
+    def _recolter(self, ouvrir=False):
+        """Range les données de la dernière session (ingenieur/recolte.py). Rien ne sort du PC."""
+        dossier = config.dossier()
+
+        def fin(r):
+            fichier = dossier / recolte.DOSSIER / "bilan.txt"
+            if ouvrir and fichier.exists():
+                os.startfile(fichier) if sys.platform == "win32" else webbrowser.open(fichier.as_uri())
+
+        self._tache("recolte", lambda: recolte.recolter(dossier, self._cfg), fin)
 
     def _modifier(self, section, cle, valeur):
         self._cfg = config.modifier(section, cle, valeur)
@@ -814,6 +845,7 @@ class Pont:
                 self._erreur = ""  # « Rentrer » : une vieille erreur n'a plus d'intérêt
             self._radio, self._etat_radio = None, "arret"
             self._niveau = 0.0
+        self._recolter()
 
     def _fermer(self):
         self._ferme.set()
