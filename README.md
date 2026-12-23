@@ -58,8 +58,13 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 - Dis-lui comment tu veux qu'il te parle : **« parle moins »**, **« pas besoin de me parler des freins »**. C'est appliqué
   tout de suite, aux annonces comme aux réponses, et retenu pour les prochaines courses. Il répond « Reçu. », rien d'autre.
   Redis « parle moins » pour encore moins, « parle plus » pour l'inverse.
-- **« Stop »** : silence jusqu'à « tu peux parler » ou la prochaine session. Seules passent les urgences mesurées par
-  l'appli (box ce tour, crevaison, pénalité, drapeau). **« Stop les écarts »** ne coupe que ce sujet.
+- **« Stop »** s'adapte à ce qui se passe :
+  - il parle : il lâche sa phrase, te laisse une minute et met ce sujet de côté (toute la session si tu le coupes deux fois) ;
+  - tu te bats, ou tu dis « laisse-moi me concentrer » : il se tait jusqu'à ce que ça se calme ;
+  - tu redis « stop », tu le dis à froid, ou « tais-toi » : silence jusqu'à « tu peux parler » ou la prochaine session ;
+  - « stop pendant deux tours », « silence jusqu'à l'arrêt » : il reparle au moment dit. « Stop les écarts » ne coupe que ce sujet.
+- Pendant un silence, il répond toujours à tes questions. Les urgences passent (box ce tour, crevaison, pénalité). Ce qui change
+  ta course (essence, pluie, dégâts, drapeau) attend un moment calme, une fois par tour au plus.
 - Une info demandée, une info donnée : le bavardage de l'IA est coupé avant la voix.
 - **« Qu'est-ce que tu as retenu ? »** pour l'entendre, **« oublie ça »** pour effacer la dernière consigne.
 - Après la session, il relit vos échanges et en tire des leçons, seulement à partir de phrases que tu as vraiment dites.
