@@ -149,7 +149,7 @@ class TestBoucle(unittest.TestCase):
         radio.cerveaux = {agents.INGENIEUR: Cerveau()}
         radio.coupure = lambda: False
         cadence = Cadence(None)
-        cadence.attente = [[2, "meteo", "Il pleut.", 0], [1, "degats", "Crevaison.", 0]]
+        cadence.attente = [[2, "rivaux", "Ça revient derrière.", 0], [2, "meteo", "Il pleut.", 0], [1, "degats", "Crevaison.", 0]]
         radio.rappels.put((agents.INGENIEUR, "Analyse déjà prête.", "?"))
 
         class Lent(Cerveau):
@@ -166,7 +166,18 @@ class TestBoucle(unittest.TestCase):
         self.assertTrue(radio.rappels.empty())
         self.assertIn("Analyse déjà prête.", journal)
         self.assertEqual(dits, ["Je regarde, je reviens vers toi."])
-        self.assertEqual([a[2] for a in cadence.attente], ["Crevaison."])
+        self.assertEqual([a[2] for a in cadence.attente], ["Il pleut.", "Crevaison."])  # la pluie attendra le bon moment
+
+    def test_stop_puis_question(self):
+        """Après « stop », il répond toujours à ce qu'on lui demande."""
+        dits, radio, _ = self.jouer(["Tais-toi.", "Où je perds du temps ?"])
+        self.assertEqual([d.strip() for d in dits if d.strip() in ("Reçu.", "Ça marche.")], ["Reçu.", "Ça marche."])
+        self.assertEqual(radio.memoire.silence.portee, "radio")
+
+    def test_stop_juste_apres_une_reponse(self):
+        """« Stop » juste après une réponse vise cette réponse, pas toute la radio."""
+        _, radio, _ = self.jouer(["Où je perds du temps ?", "Stop."])
+        self.assertEqual(radio.memoire.silence.portee, "phrase")
 
     def test_reponse_bavarde_coupee(self):
         with mock.patch.object(Cerveau, "texte", "Oui, tu peux y aller. " + "Et puis la voiture devant est une très belle auto rouge pilotée par un très bon pilote. "):

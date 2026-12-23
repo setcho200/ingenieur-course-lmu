@@ -134,7 +134,7 @@ def consigne(phrase):
         return {"type": "autre"}
     if ajout["type"] == "objectif":
         return {"type": "objectif"}
-    if ajout["texte"].startswith("Il a dit"):    # ses mots à lui : ils ne vont que dans les textes
+    if ajout["texte"].startswith("Il a dit : «"):    # ses mots à lui : ils ne vont que dans les textes
         return {"type": "personnelle"}
     return {"type": "regle", "regle": ajout["texte"], "muets": ajout["muets"], "volume": ajout["volume"], "portee": ajout["portee"]}
 

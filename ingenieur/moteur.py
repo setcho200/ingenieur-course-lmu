@@ -232,8 +232,9 @@ class Radio(threading.Thread):
                     if niveau_annonces >= 2:  # coaching (erreur répétée) : niveaux « importantes » et « toutes »
                         self.coaching(suivi, cadence)
                     self.suivre_session(suivi)
+                    self.memoire.silence.observer()
                     if self.bilan.session_terminee(suivi):
-                        coupe = self.dire_debrief(suivi)
+                        coupe = self.dire_debrief(suivi, muet=self.memoire.volume == "urgences")
                         self.relire_radio(finie=True)
                         if coupe:
                             break  # le pilote a appuyé pendant le débrief
@@ -242,7 +243,7 @@ class Radio(threading.Thread):
                     # (en ligne droite seulement, sauf urgence ; réparties entre stratège et ingénieur)
                     prochaine = cadence.prochaine(niveau_annonces) if niveau_annonces else None
                     if prochaine:
-                        _, categorie, annonce = prochaine
+                        priorite, categorie, annonce = prochaine
                         self.coaching_dit(suivi, annonce)
                         annonce = voisins.corriger(annonce, suivi)  # la piste a pu changer depuis qu'elle attend
                         qui = agents.agent_annonce(categorie) if deux else agents.INGENIEUR
@@ -250,6 +251,7 @@ class Radio(threading.Thread):
                         self.journal(annonce, "annonce_strategie" if qui == agents.STRATEGIE else "annonce")
                         suivi.noter_annonce(annonce)
                         coupe = bool(self.voix_de(qui).dire(annonce, interrompre=self.coupure))
+                        self.memoire.silence.parole(categorie, priorite)
                         self.noter("annonce", annonce, categorie=categorie, coupe=coupe)
                         if coupe:
                             break  # le pilote a appuyé pour parler
@@ -257,6 +259,9 @@ class Radio(threading.Thread):
                     time.sleep(0.01)
                 if self.arret.is_set():
                     return
+            if deja_appuye:
+                self.memoire.silence.parole()     # il vient de couper la voix
+            self.memoire.silence.ecoute()
             deja_appuye = False
 
             self.etat("ecoute")
@@ -322,6 +327,7 @@ class Radio(threading.Thread):
                 self.derniers[agent] = (question, rapide)
                 deja_appuye = bool(voix_agent.dire(rapide, interrompre=self.coupure))
                 self.noter(genre if genre == "strategie" else "ingenieur", rapide, coupe=deja_appuye)
+                self.memoire.silence.parole()
                 continue
             try:
                 tableau = self.tableau(suivi, q, agent if deux else None)
@@ -337,11 +343,13 @@ class Radio(threading.Thread):
             self.jetons = estimer_jetons(tableau) + estimer_jetons(getattr(cerveau, "consignes", ""))
             limite = besoin.comprendre(q, suivi, self.memoire.volume).mots_max
             deja_appuye = self._repondre(question, tableau, voix_agent, cerveau, agent, mots_max=limite)
+            self.memoire.silence.parole()
 
     def tout_abandonner(self, cadence):
-        """« Stop » : les annonces en attente et les analyses en cours ne seront plus dites (les urgences, si)."""
+        """« Stop » : les annonces en attente et les analyses en cours ne seront plus dites (les urgences, si ; ce qui
+        change sa course attendra le bon moment)."""
         self.silences += 1
-        cadence.attente = [a for a in cadence.attente if self.memoire.autorise(a[0], a[1])]
+        cadence.attente = [a for a in cadence.attente if self.memoire.autorise(a[0], a[1]) or self.memoire.plus_tard(a[0], a[1])]
         while True:
             try:
                 agent, texte, _ = self.rappels.get_nowait()
@@ -349,16 +357,19 @@ class Radio(threading.Thread):
                 return
             self.journal(texte, "strategie" if agent == agents.STRATEGIE else "inge")
 
-    def dire_debrief(self, suivi):
+    def dire_debrief(self, suivi, muet=False):
         """Débrief calculé en local, dit par l'ingénieur, détaillé dans le journal et gardé dans l'historique.
+        muet : il a dit « stop », le débrief de fin de session s'écrit sans être dit.
         Renvoie True si le pilote a appuyé pour parler pendant qu'on le disait."""
         d = debrief.calculer(suivi, getattr(self, "bilan", None))
-        self.etat("parle")
+        self.etat("prete" if muet else "parle")
         self.journal(debrief.texte_complet(d) + "   [débrief local, sans IA]", "inge")
         if d:
             debrief.enregistrer(d, getattr(suivi, "dossier_historique", None))
             self.derniers[agents.INGENIEUR] = ("débrief", debrief.texte_radio(d))
             self.dernier_debrief = debrief.texte_complet(d)
+        if muet:
+            return False
         self.noter("ingenieur", debrief.texte_radio(d))
         coupe = bool(self.voix.dire(debrief.texte_radio(d), interrompre=self.coupure))
         self.etat("prete")
@@ -369,6 +380,7 @@ class Radio(threading.Thread):
         """La mémoire du pilote et le journal de la radio, dans le dossier des réglages."""
         dossier = config.dossier()
         self.memoire = MemoirePilote(dossier / "pilote.json")
+        self.memoire.silence.suivi = self.suivi     # « stop » se comprend d'après la piste
         self.memoire.nouvelle_session()
         if self.apprend():
             from ingenieur.fournisseurs import modele
@@ -460,6 +472,8 @@ class Radio(threading.Thread):
         self.etat("parle")
         self.noter("strategie" if agent == agents.STRATEGIE else "ingenieur", texte)
         coupe = bool(self.voix_de(agent).dire(texte, interrompre=self.coupure))
+        if self.memoire is not None:
+            self.memoire.silence.parole()
         self.etat("prete")
         return coupe
 

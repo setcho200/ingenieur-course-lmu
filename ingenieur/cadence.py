@@ -12,6 +12,7 @@ Règles :
 - pendant une urgence (telemetrie/force_majeure.py), seules les priorités 1 et ses propres annonces passent,
   et les siennes ne comptent ni avec la limite par tour ni avec l'espacement ;
 - ce que le pilote a demandé de taire (ingenieur/memoire_pilote.py) n'est pas dit, sauf priorité 1 ;
+- après « stop », une info qui change sa course attend le bon moment (ingenieur/silence.py) au lieu de se perdre ;
 - une annonce qui a trop attendu n'a plus de sens : elle est oubliée (« voiture derrière » vieille
   de 40 s, par exemple).
 Les réponses aux questions du pilote ne passent pas par ici : il a demandé, on répond tout de suite.
@@ -19,6 +20,7 @@ Les réponses aux questions du pilote ne passent pas par ici : il a demandé, on
 
 import time
 
+from ingenieur.silence import PATIENCE_S
 from telemetrie.force_majeure import CATEGORIES as URGENCE
 
 ACCEL_MINI = 90        # % d'accélérateur
@@ -45,6 +47,8 @@ class Cadence:
         self.espace_s = espace_s
         self._derniere = None      # heure de la dernière annonce dite
         self.attente = []          # [priorité, catégorie, texte, arrivée]
+        self.reserve = []          # (annonce, arrivée) : utiles, mais il vient de dire « stop » ou il se bat
+        self._vues = []            # celles qui viennent de quitter la réserve, avec leur vraie heure d'arrivée
         self._depuis = None        # début de la ligne droite en cours
         self._tour = None
         self.dits_ce_tour = 0
@@ -115,11 +119,31 @@ class Cadence:
         if texte and not any(x[2] == texte for x in self.attente):
             self.attente.append([priorite, categorie, texte, self.horloge()])
 
+    def _mettre_en_reserve(self):
+        if self.pilote is None:
+            return
+        gardees = [a for a in self.attente if self.pilote.plus_tard(a[0], a[1])]
+        if gardees:
+            self.attente = [a for a in self.attente if a not in gardees]
+            connues = {id(a): arrivee for a, arrivee in self._vues}
+            self.reserve = [(a, connues.get(id(a), a[3])) for a in gardees]
+
+    def _reprendre_reserve(self):
+        """Le bon moment est peut-être venu : ces annonces repartent, sauf celles qui ne sont plus justes."""
+        maintenant = self.horloge()
+        self._vues = [(a, arrivee) for a, arrivee in self.reserve if maintenant - arrivee <= PATIENCE_S]
+        self.reserve = []
+        for a, _ in self._vues:
+            a[3] = maintenant       # elle n'a pas trop attendu par sa faute
+            self.attente.append(a)
+
     def prochaine(self, niveau_max):
         """(priorité, catégorie, texte) de l'annonce à dire maintenant, ou None (attendre)."""
         if not niveau_max:
             return None
+        self._reprendre_reserve()
         self._ramasser(niveau_max)
+        self._mettre_en_reserve()
         maintenant = self.horloge()
         urgence = getattr(self.suivi, "urgence", None)     # dégâts, arrêt demandé : le reste se tait
         self.attente = [a for a in self.attente if (urgence is None or urgence.autorise(a[0], a[1])) and maintenant - a[3] <= PEREMPTION_S.get(a[0], 30)
@@ -136,6 +160,8 @@ class Cadence:
         if prio > 1 and (trop or (self.ligne_droite_seule and not self.ligne_droite())):
             return None
         a = self.attente.pop(0)
+        if self.pilote is not None:
+            self.pilote.silence.dite(a[0], a[1])
         self.dits_ce_tour += 1
         self._derniere = maintenant
         return a[0], a[1], a[2]
