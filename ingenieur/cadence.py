@@ -9,7 +9,8 @@ Règles :
   depuis 1,5 s) ;
 - dans tous les cas, [annonces] max_par_tour messages par tour au plus (4 par défaut), et jamais deux à la suite :
   [annonces] espace_s secondes au moins entre deux (15 par défaut) ;
-- pendant une urgence (telemetrie/force_majeure.py), seules les priorités 1 et ses propres annonces passent ;
+- pendant une urgence (telemetrie/force_majeure.py), seules les priorités 1 et ses propres annonces passent,
+  et les siennes ne comptent ni avec la limite par tour ni avec l'espacement ;
 - ce que le pilote a demandé de taire (ingenieur/memoire_pilote.py) n'est pas dit, sauf priorité 1 ;
 - une annonce qui a trop attendu n'a plus de sens : elle est oubliée (« voiture derrière » vieille
   de 40 s, par exemple).
@@ -125,13 +126,14 @@ class Cadence:
                         and (self.pilote is None or self.pilote.autorise(a[0], a[1]))]
         if not self.attente:
             return None
-        self.attente.sort(key=lambda a: (a[0], a[3]))
+        self.attente.sort(key=lambda a: (a[0], a[1] not in URGENCE, a[3]))
         self._compter_tour()
         prio = self.attente[0][0]
         maxi = self.pilote.max_par_tour(self.max_par_tour) if self.pilote is not None else self.max_par_tour
-        if prio > 1 and (self.dits_ce_tour >= maxi
-                         or (self._derniere is not None and maintenant - self._derniere < self.espace_s)
-                         or (self.ligne_droite_seule and not self.ligne_droite())):
+        # Dégâts, arrêt demandé : ni la limite par tour ni l'espacement ne doivent les faire oublier
+        trop = self.attente[0][1] not in URGENCE and (
+            self.dits_ce_tour >= maxi or (self._derniere is not None and maintenant - self._derniere < self.espace_s))
+        if prio > 1 and (trop or (self.ligne_droite_seule and not self.ligne_droite())):
             return None
         a = self.attente.pop(0)
         self.dits_ce_tour += 1
