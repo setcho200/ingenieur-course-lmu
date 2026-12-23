@@ -48,6 +48,8 @@ DEFAUTS = {
     # apprentissage : garder la radio sur le PC et la relire après la session pour retenir tes préférences
     # (ingenieur/apprentissage.py ; un appel à l'IA par session).
     "memoire": {"actif": "oui", "dossier_resultats": "", "apprentissage": "oui"},
+    # recolte : préparer, sur ce PC seulement, les données qui serviront un jour à améliorer l'IA (ingenieur/recolte.py)
+    "donnees": {"recolte": "oui"},
 }
 
 
