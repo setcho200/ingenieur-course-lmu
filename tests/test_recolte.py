@@ -66,6 +66,11 @@ class TestRecolte(unittest.TestCase):
     def fiches(self, genre):
         return [json.loads(f.read_text(encoding="utf-8")) for f in sorted((self.dossier / "recolte" / genre).glob("*.json"))]
 
+    def test_stop_est_une_regle_pas_une_phrase_personnelle(self):
+        for phrase in ("Stop.", "Tais-toi."):
+            c = recolte.consigne(phrase)
+            self.assertEqual((c["type"], c["volume"]), ("regle", "urgences"), phrase)
+
     def test_fiche_de_piste_sans_aucun_nom(self):
         self.recolter()
         f, = self.fiches("piste")
