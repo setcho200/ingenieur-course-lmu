@@ -58,6 +58,7 @@ def noter_moi_meme(fichier, combien=12):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # la console Windows ne connaît pas « → »
     p = argparse.ArgumentParser(description="Banc d'essai de l'ingénieur IA")
     p.add_argument("--sec", action="store_true", help="sans IA (gratuit)")
     p.add_argument("--rapide", action="store_true", help="2 questions par situation seulement")
