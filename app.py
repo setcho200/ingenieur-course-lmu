@@ -94,9 +94,9 @@ MODELES_CLAUDE = {
     "Opus 5.5 (lent, pour analyser)": "claude-opus-5-5",
 }
 ANNONCES = {
+    "Annonces : alertes et « box »": "critiques",
     "Annonces : importantes": "importantes",
     "Annonces : toutes": "toutes",
-    "Annonces : critiques seulement": "critiques",
     "Annonces : aucune": "aucune",
 }
 AGENTS = {"Ingénieur + stratège (conseillé)": "deux", "Ingénieur seul": "ingenieur_seul"}
@@ -938,7 +938,7 @@ class Application(ctk.CTk):
         self.menu_reglage(z, TONS, "ingenieur", "ton", "calme")
         z = self.reglage(s, "Annonces spontanées", "Il parle de lui-même : carburant bas, drapeaux, dégâts, "
                                                    "rivaux qui reviennent...")
-        self.menu_reglage(z, ANNONCES, "annonces", "niveau", "importantes")
+        self.menu_reglage(z, ANNONCES, "annonces", "niveau", "critiques")
         z = self.reglage(s, "Pressions des pneus en")
         self.menu_reglage(z, PRESSIONS, "ingenieur", "pression", "kPa", largeur=110)
         try:
