@@ -201,7 +201,7 @@ class Radio(threading.Thread):
         except Exception as err:
             self.journal(f"Pas de son pour l'instant : {err}. Les réponses s'affichent ici.", "erreur")
         if voix.dernier_moteur and voix.dernier_moteur != voix.moteur:
-            nom = {"edge": "la voix en ligne", "kyutai": "Kyutai (sur ton PC)",
+            nom = {"edge": "la voix en ligne", "kitten": "la voix sur ton PC",
                    "windows": "Windows (robotique)"}.get(voix.dernier_moteur, voix.dernier_moteur)
             self.journal(f"La voix choisie ne répond pas encore : j'utilise {nom} en attendant.", "info")
 

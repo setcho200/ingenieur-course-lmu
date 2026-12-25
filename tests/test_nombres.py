@@ -1,4 +1,4 @@
-"""Nombres écrits en lettres avant la voix Kyutai (elle bafouille sur les chiffres)."""
+"""Nombres écrits en lettres avant la voix."""
 
 import sys
 import unittest
