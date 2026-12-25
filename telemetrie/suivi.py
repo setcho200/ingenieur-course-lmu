@@ -146,6 +146,7 @@ class SuiviCourse:
         self.periodes_fcy = []      # [début, fin (None = en cours)] des full course yellow
         self.drapeau_a_damier = False
         self._plan_vu = None            # dernier moment où le plan de course a été calculé pour la radio
+        self.arret_prevu = None         # (tours complets, arrêt chiffré) : telemetrie/plan_course.py
         self._plan_fiable = False
         self._tours_chrono_zero = None  # tours du leader quand le chrono est tombé à zéro
         self._deja_alerte = set()
@@ -775,7 +776,7 @@ class SuiviCourse:
             return      # il rentre déjà : ce que l'arrêt comprend lui a été dit
         if ("plan", relais) in self._deja_alerte:
             return
-        quoi = self.urgence.quoi_faire(p["arrets"][0])
+        quoi = self.urgence.quoi_faire(p["arrets"][0], pneus=False)
         self.urgence.quoi_dit = (j["tours_completes"], quoi)
         if fcy:
             self._alerte(("plan_fcy", relais, len(self.periodes_fcy)), 1, "strategie",

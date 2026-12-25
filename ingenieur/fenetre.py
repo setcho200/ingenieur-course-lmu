@@ -41,7 +41,7 @@ REGLAGES = (  # (nom affiché, section, clé, [(valeur, libellé), ...])
      [("court", "Très courtes"), ("normal", "Normales"), ("detaille", "Détaillées")]),
     ("Ton", "ingenieur", "ton", [("calme", "Calme"), ("motivant", "Motivant"), ("direct", "Direct")]),
     ("Il parle de lui-même", "annonces", "niveau",
-     [("aucune", "Jamais"), ("critiques", "Seulement si c'est grave"), ("importantes", "Quand ça compte"),
+     [("aucune", "Jamais"), ("critiques", "Alertes et « box » seulement"), ("importantes", "Quand ça compte"),
       ("toutes", "Souvent")]),
     ("Volume de la voix", "voix", "volume", [(str(v), f"{v} %") for v in (60, 80, 100, 120, 150)]),
     ("Effet radio", "voix", "effet_radio",
