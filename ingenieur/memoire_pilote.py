@@ -165,7 +165,7 @@ class MemoirePilote:
             pass
 
     # ------------------------------------------------------------------ modifier
-    def ajouter(self, texte, muets=(), volume=None, portee="toujours", origine="dit", type_="consigne"):
+    def ajouter(self, texte, muets=(), volume=None, portee="toujours", origine="dit", type_="consigne", voulus=()):
         """Ajoute une consigne (sans doublon). Renvoie la consigne, ou None si elle était déjà connue."""
         texte = re.sub(r"\s+", " ", (texte or "").strip())[:LONGUEUR_MAX]
         muets = [t for t in dict.fromkeys(muets) if t in THEMES]
@@ -186,6 +186,8 @@ class MemoirePilote:
                 self._retirer(lambda c: c.get("type") == "objectif")
             c = {"id": self._prochain, "texte": texte, "muets": muets, "volume": volume, "portee": portee,
                  "origine": origine, "type": type_, "cree": time.strftime("%Y-%m-%d %H:%M")}
+            if voulus:
+                c["voulus"] = [t for t in dict.fromkeys(voulus) if t in THEMES]
             self._prochain += 1
             self.consignes.append(c)
             while len(self.consignes) > MAX_CONSIGNES:
@@ -240,6 +242,12 @@ class MemoirePilote:
     def muets(self):
         with self._verrou:
             return {t for c in self.consignes for t in c.get("muets") or []}
+
+    def veut(self, categorie):
+        """Il a demandé qu'on lui parle de ce sujet (« préviens-moi s'il pleut ») : dit même si le réglage le tait."""
+        sujet = self._sujet(categorie)
+        with self._verrou:
+            return sujet is not None and sujet not in self.muets and any(sujet in (c.get("voulus") or []) for c in self.consignes)
 
     @property
     def volume(self):
@@ -403,6 +411,7 @@ class MemoirePilote:
                     self.ajouter(f"Ne parle plus de toi-même de : {_liste_orale([THEMES[t][2] for t in reste])}.",
                                  muets=reste, portee=c["portee"], origine=c["origine"])
             self._ecrire()
+        self.ajouter(f"Parle-lui de toi-même de : {_liste_orale([THEMES[t][2] for t in themes])}.", voulus=themes)
         return Reaction(RECU, note=f"je reparle de : {_liste_orale([THEMES[t][2] for t in themes])}")
 
     def _prevenir(self, question, themes, portee, veille_active):
@@ -411,7 +420,7 @@ class MemoirePilote:
         if surveilles:
             if set(surveilles) & self.muets:
                 self._remettre(surveilles)
-            self.ajouter(self._phrase(question), portee=portee)
+            self.ajouter(self._phrase(question), portee=portee, voulus=surveilles)
             return Reaction(RECU, note="je te préviendrai")
         if veille_active:
             self.ajouter(self._phrase(question), portee=portee)

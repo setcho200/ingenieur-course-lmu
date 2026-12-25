@@ -263,7 +263,7 @@ class TestMenuStands(unittest.TestCase):
                            {"dans_tours": 7, "remettre_tours": 3, "plein": False, "pneus": True}]}
         with mock.patch.object(s, "analyse_strategie", lambda: {"tours_avant_arrivee": 11.5, "tours_par_relais_plein": 16}), \
                 mock.patch.object(s, "analyse_carburant", lambda: cb), \
-                mock.patch.object(s, "analyse_rythme", lambda: {"moyenne_3": 100.0}), \
+                mock.patch.object(s, "analyse_rythme", lambda: {"moyenne_3": 100.0, "tendance_relais_s_par_tour": None}), \
                 mock.patch.object(s, "autonomie_precise", lambda: 3.3), \
                 mock.patch.object(plan_course, "optimiser", lambda *a: plan):
             a = plan_course._analyse(s)["arrets"]
