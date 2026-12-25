@@ -13,11 +13,14 @@ Règles :
   et les siennes ne comptent ni avec la limite par tour ni avec l'espacement ;
 - ce que le pilote a demandé de taire (ingenieur/memoire_pilote.py) n'est pas dit, sauf priorité 1 ;
 - après « stop », une info qui change sa course attend le bon moment (ingenieur/silence.py) au lieu de se perdre ;
+- au réglage d'origine (« critiques »), seules les alertes et « box » passent (essentielle), plus les sujets qu'il a
+  demandés lui-même (« préviens-moi s'il pleut ») ; « parle plus » rouvre les annonces importantes ;
 - une annonce qui a trop attendu n'a plus de sens : elle est oubliée (« voiture derrière » vieille
   de 40 s, par exemple).
 Les réponses aux questions du pilote ne passent pas par ici : il a demandé, on répond tout de suite.
 """
 
+import re
 import time
 
 from ingenieur.silence import PATIENCE_S
@@ -27,6 +30,23 @@ ACCEL_MINI = 90        # % d'accélérateur
 VITESSE_MINI = 150     # km/h
 DUREE_MINI_S = 1.5     # en ligne droite depuis au moins...
 PEREMPTION_S = {1: 60, 2: 40, 3: 20}  # au-delà, l'annonce n'est plus d'actualité
+
+
+CRITIQUES, IMPORTANTES, TOUTES = 1, 2, 3        # moteur.NIVEAUX_ANNONCES
+# Un drapeau ou un danger sur sa route. Le reste de la catégorie « drapeau » raconte (qui s'est accroché, plus loin).
+_ALERTE_PISTE = re.compile(r"^(jaune|drapeau|full course yellow|attention)|devant toi", re.I)
+
+
+def essentielle(priorite, categorie, texte):
+    """Une alerte, ou « box » : ce que le pilote veut entendre sans l'avoir demandé (sa demande du 26 déc. 2026).
+    Dégâts : la perte et le verdict restent, il attend cette réponse après un choc."""
+    if categorie in ("coaching", "pilotage") or priorite > 2:
+        return False
+    if categorie == "drapeau":
+        return bool(_ALERTE_PISTE.search(texte))
+    if categorie in URGENCE:
+        return texte != "Rien de cassé."
+    return priorite <= 1
 
 
 def en_ligne_droite_brut(joueur):
@@ -100,14 +120,26 @@ class Cadence:
             self._tour, self.dits_ce_tour = tour, 0
 
     # ------------------------------------------------------------ annonces
+    def niveau(self, reglage):
+        """Le niveau du moment : « parle plus » rouvre les annonces importantes, sans toucher au réglage."""
+        if reglage == CRITIQUES and getattr(self.pilote, "volume", None) == "plus":
+            return IMPORTANTES
+        return reglage
+
+    def _permise(self, niveau, prio, cat, texte):
+        return niveau > CRITIQUES or essentielle(prio, cat, texte) or (self.pilote is not None and self.pilote.veut(cat))
+
     def _ramasser(self, niveau_max):
         while True:
-            a = self.suivi.prendre_alerte(niveau_max, details=True)
+            # Au niveau « critiques », c'est essentielle() qui trie : un jaune sur sa route n'est que de priorité 2
+            a = self.suivi.prendre_alerte(TOUTES if niveau_max == CRITIQUES else niveau_max, details=True)
             if not a:
                 break
             if isinstance(a, str):  # ancien suivi : texte seul
                 a = (2, "", a)
             prio, cat, texte = a
+            if not self._permise(niveau_max, prio, cat, texte):
+                continue
             if any(x[2] == texte for x in self.attente):
                 continue
             if cat in URGENCE:      # une urgence évolue vite : la dernière annonce remplace la précédente
@@ -141,6 +173,7 @@ class Cadence:
         """(priorité, catégorie, texte) de l'annonce à dire maintenant, ou None (attendre)."""
         if not niveau_max:
             return None
+        niveau_max = self.niveau(niveau_max)
         self._reprendre_reserve()
         self._ramasser(niveau_max)
         self._mettre_en_reserve()
