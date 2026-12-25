@@ -65,13 +65,18 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
   - « stop pendant deux tours », « silence jusqu'à l'arrêt » : il reparle au moment dit. « Stop les écarts » ne coupe que ce sujet.
 - Pendant un silence, il répond toujours à tes questions. Les urgences passent (box ce tour, crevaison, pénalité). Ce qui change
   ta course (essence, pluie, dégâts, drapeau) attend un moment calme, une fois par tour au plus.
+- **« Je mets quoi à l'arrêt ? »** : l'énergie virtuelle et l'essence à régler. Les pneus seulement si tu les demandes ou si
+  c'est évident (40 % de gomme ou moins et encore du chemin, crevaison, piste mouillée).
 - Une info demandée, une info donnée : le bavardage de l'IA est coupé avant la voix.
 - **« Qu'est-ce que tu as retenu ? »** pour l'entendre, **« oublie ça »** pour effacer la dernière consigne.
 - Après la session, il relit vos échanges et en tire des leçons, seulement à partir de phrases que tu as vraiment dites.
 
 **🔔 Il parle quand il faut**
-- Annonces automatiques réglables (aucune, critiques, importantes, toutes) : carburant bas,
-  « box ce tour », drapeaux, chocs et crevaison, pénalité, limites de piste, pluie, fin de course.
+- D'origine, il se tait et attend tes questions. Il ne prend la parole que pour les **alertes** (drapeau sur ta route,
+  danger devant toi, dégâts et crevaison, pénalité, mauvais pneus pour la piste, moteur trop chaud) et pour **« box ce tour »**.
+  Jamais de conseil de pilotage que tu n'as pas demandé ; le débrief de fin s'écrit, dis « débrief » pour l'entendre.
+- Tu veux plus ? « Préviens-moi s'il pleut » ouvre ce sujet, « parle plus » ouvre les annonces importantes, et le réglage
+  « Il parle de lui-même » va de « Jamais » à « Souvent ».
 - **Analyse continue** facultative : l'IA surveille ta télémétrie et te glisse un conseil quand
   c'est utile. Tu choisis l'intensité (et donc la consommation) dans les réglages.
 

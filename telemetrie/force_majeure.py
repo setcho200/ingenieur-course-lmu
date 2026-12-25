@@ -433,13 +433,17 @@ class Urgence:
             return None
         return "pneus pluie" if mt.get("pneus_pluie_conseilles") else "slicks"
 
-    def quoi_faire(self, a, reparer=None):
-        """Ce que l'arrêt comprend, réparation et pneus de circonstance compris."""
+    def quoi_faire(self, a, reparer=None, pneus=True):
+        """Ce que l'arrêt comprend, réparation et pneus de circonstance compris.
+        pneus=False : n'en parler que si c'est évident (usés, crevaison, piste mouillée), il n'a rien demandé."""
         meteo = self._pneus_meteo()
-        a = dict(a, pneus=bool(a.get("pneus") or meteo or any(c in ("crevaison", "roue") for c, _ in self.immediat)))
+        force = bool(meteo or any(c in ("crevaison", "roue") for c, _ in self.immediat))
+        a = dict(a, pneus=bool(a.get("pneus") or force))
         quoi = plan_course.quoi_faire(a)
         if meteo:
             quoi = quoi.replace("pneus neufs", meteo)
+        if not pneus and not force and not a.get("pneus_uses"):
+            quoi = quoi.replace(", pneus neufs", "").replace(", garde les pneus", "")
         if reparer is None:
             reparer = self.abimee and bool((self.calculer() or {}).get("reparer"))
         if reparer:
@@ -447,6 +451,32 @@ class Urgence:
         elif self.degats_notables():
             quoi += ", sans réparer"
         return quoi
+
+    def reglages(self, essence=True, energie=True, pneus=False):
+        """« Je mets quoi à l'arrêt ? » : l'énergie et l'essence du prochain arrêt, puis seulement ce qui est évident
+        (pneus usés, crevés ou de la mauvaise gomme, dégâts à réparer). None : pas encore de quoi répondre."""
+        with self.suivi._verrou:
+            s, j = self.suivi, self.suivi.dernier.get("joueur") or {}
+            if not self.en_course or not j:
+                return None
+            if j.get("aux_stands"):
+                tour, a = getattr(s, "arret_prevu", None) or (-9, None)
+                if a is None or not 0 <= j["tours_completes"] - tour <= 1:
+                    return None
+            else:
+                p = plan_course.analyse(s)
+                if not p or p["infaisable"]:
+                    return None
+                if not p["arrets"] and not self.arret_demande and not self.immediat:
+                    return "Plus d'arrêt, tu vas au bout."
+                a = p["arret"] if self.arret_demande or self.immediat or not p["arrets"] else p["arrets"][0]
+            texte = plan_course.reglages(a, s.analyse_carburant(), essence, energie)
+            if texte is None:
+                return None
+            if essence and energie:
+                suite = self.quoi_faire(a, pneus=pneus).split(", ")[1:]
+                texte = ", ".join([texte] + [x for x in suite if x != "sans réparer"])
+            return texte[0].upper() + texte[1:] + "."
 
     def arret_maintenant(self):
         """L'arrêt s'il rentre à la fin de ce tour : {quoi, perte_s, position, reparer, surcout_s}. {} hors course."""

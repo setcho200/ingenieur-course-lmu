@@ -24,6 +24,7 @@ from .memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets
 PAS = 0.125                    # l'autonomie est comptée par huitièmes de tour
 MARGE_RELAIS = 0.2             # tours gardés en réserve pour rejoindre les stands
 MARGE_ARRIVEE = 0.3            # tours gardés en réserve pour l'arrivée
+PNEUS_USES_PCT = 40            # gomme restante sous laquelle changer est une évidence
 PNEUS_FROIDS_S = 1.5           # HYPOTHÈSE : perte du tour de sortie avec des pneus neufs
 DEGRADATION_DEFAUT = 0.05      # HYPOTHÈSE : s par tour d'âge, tant que rien n'est mesuré
 USURE_MINI_PCT = 25            # on ne prévoit jamais de descendre sous ce reste de gomme
@@ -379,10 +380,25 @@ def _analyse(suivi):
     r["fcy"] = fcy
     _niveaux(r["arrets"], cb, tour, f)
     _niveaux([r["arret"]], cb, tour, f)
+    for a in r["arrets"][:1] + [r["arret"]]:
+        a["pneus_uses"] = pneus_uses(suivi, a, restant_ici, relais)
+        a["pneus"] = bool(a["pneus"] or a["pneus_uses"])
     r["cout_arret"] = arret
+    suivi.arret_prevu = (j["tours_completes"], r["arret"])      # il demandera peut-être dans la voie des stands
     r["degradation_s_par_tour"] = round(deg, 3)
     r["sources"] = {"arret": arret["arrets_mesures"] > 0 and arret["voie_mesuree"], "pneus": deg_mesuree}
     return r
+
+
+def pneus_uses(suivi, a, restant, relais):
+    """Le changement saute aux yeux (règle du pilote, 26 déc. 2026) : un pneu à 40 % ou moins en arrivant au stand,
+    et encore plus d'un tiers de relais à faire après."""
+    if restant - a["dans_tours"] <= relais / 3:
+        return False
+    roues = (suivi.analyse_pneus().get("roues") or {}).values()
+    restes = [r["usure_restante"] - (r.get("usure_par_tour") or 0) * a["dans_tours"]
+              for r in roues if r.get("usure_restante") is not None]
+    return bool(restes) and min(restes) <= PNEUS_USES_PCT
 
 
 def _niveaux(arrets, cb, tour, f):
@@ -408,6 +424,20 @@ def _niveaux(arrets, cb, tour, f):
 
 # ====================================================================== en mots
 AVANTAGE_MINI_S = 3.0          # en dessous, l'écart est dans le bruit des mesures : on ne le chiffre pas
+
+
+def reglages(a, cb, essence=True, energie=True):
+    """« Énergie 82 pour cent, essence 72 litres » : les deux niveaux à afficher dans le menu des stands, ou None."""
+    e, l = a.get("niveau_energie_pct"), a.get("niveau_essence_l")
+    if cb.get("energie_inconnue"):
+        return None
+    if a.get("plein") and e and l and cb.get("conso_moy") and cb.get("conso_ve_moy"):
+        # L'énergie finit le relais : l'essence qui dure autant (plus un demi-tour) suffit, le reste n'est que du poids
+        l = min(l, math.ceil(cb["conso_moy"] * (e / cb["conso_ve_moy"] + 0.5)))
+    dit = ([f"énergie {e} pour cent"] if e and energie else []) + ([f"essence {l} litres"] if l and essence else [])
+    if not dit or (essence and not l):
+        return None
+    return ", ".join(dit)
 
 
 def quoi_faire(a):
