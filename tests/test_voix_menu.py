@@ -1,4 +1,4 @@
-"""Voix : menu unique par agent, ordre des voix essayées, voix de l'appli, migration des anciens réglages."""
+"""Voix : menu unique par agent, ordre des voix essayées, migration des anciens réglages."""
 
 import configparser
 import os
@@ -22,29 +22,13 @@ def voix_sans_son(choix="", agent="ingenieur"):
     return v
 
 
-class DossierLivre(unittest.TestCase):
-    """Un faux dossier voix_livrees/ avec des voix préparées par l'atelier."""
-    noms = ()
-
-    def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        for nom in self.noms:
-            (Path(self._tmp.name) / f"{nom}.safetensors").write_bytes(b"x")
-        self._patch = mock.patch.object(V, "dossier_voix_livrees", return_value=Path(self._tmp.name))
-        self._patch.start()
-
-    def tearDown(self):
-        self._patch.stop()
-        self._tmp.cleanup()
-
-
 class TestOrdreDesVoix(unittest.TestCase):
-    def test_kyutai_puis_en_ligne_puis_windows(self):
-        self.assertEqual(voix_sans_son("").moteurs(), ["kyutai", "edge", "windows"])
-        self.assertEqual(voix_sans_son("kyutai:jean").moteurs(), ["kyutai", "edge", "windows"])
+    def test_kitten_puis_en_ligne_puis_windows(self):
+        self.assertEqual(voix_sans_son("").moteurs(), ["kitten", "edge", "windows"])
+        self.assertEqual(voix_sans_son("kitten:louis").moteurs(), ["kitten", "edge", "windows"])
 
     def test_en_ligne_choisie(self):
-        self.assertEqual(voix_sans_son("en_ligne:fr-FR-RemyMultilingualNeural").moteurs(), ["edge", "kyutai", "windows"])
+        self.assertEqual(voix_sans_son("en_ligne:fr-FR-RemyMultilingualNeural").moteurs(), ["edge", "kitten", "windows"])
 
     def test_windows_seule(self):
         self.assertEqual(voix_sans_son("windows").moteurs(), ["windows"])
@@ -52,63 +36,45 @@ class TestOrdreDesVoix(unittest.TestCase):
     def test_en_ligne_en_pause_apres_echecs(self):
         v = voix_sans_son("")
         v.edge_en_pause_jusqua = 10 ** 12
-        self.assertEqual(v.moteurs(), ["kyutai", "windows"])
+        self.assertEqual(v.moteurs(), ["kitten", "windows"])
 
 
-class TestMenuUnique(DossierLivre):
-    noms = ("ingenieur", "Marc", "julie_la_strat")
-
+class TestMenuUnique(unittest.TestCase):
     def test_catalogue_dans_l_ordre(self):
         choix = V.catalogue()
         libelles = list(choix)
-        self.assertEqual(libelles[0], V.PAR_DEFAUT)
-        self.assertEqual(libelles[1:4], ["Ingenieur (voix de l'appli)", "Julie la strat (voix de l'appli)",
-                                         "Marc (voix de l'appli)"])
-        self.assertEqual(choix["Marc (voix de l'appli)"], "appli:Marc")
-        self.assertEqual(choix["Estelle (femme, française)"], "kyutai:estelle")
+        self.assertEqual(libelles[:2], [V.PAR_DEFAUT, "Julien (homme)"])
+        self.assertEqual(choix["Julien (homme)"], "kitten:julien")
+        self.assertEqual(choix["Camille (femme)"], "kitten:camille")
         self.assertEqual(choix["Rémy (en ligne, homme)"], "en_ligne:fr-FR-RemyMultilingualNeural")
-        self.assertEqual(libelles[-1], V.WINDOWS)
-        self.assertEqual(choix[V.WINDOWS], "windows")
-        # Rien d'autre : pas de Voxtral, Supertonic, Piper ni « urgent »
-        self.assertEqual(len(choix), 1 + 3 + len(V.VOIX_KYUTAI) + len(V.VOIX_EN_LIGNE) + 1)
+        self.assertEqual((libelles[-1], choix[V.WINDOWS]), (V.WINDOWS, "windows"))
+        self.assertEqual(len(choix), 1 + 8 + 2 + 1)  # rien d'autre dans le menu
 
     def test_resoudre(self):
-        moteur, voix = V.resoudre("", "ingenieur")  # par défaut : la voix de l'appli « ingenieur »
-        self.assertEqual(moteur, "kyutai")
-        self.assertTrue(voix.endswith("ingenieur.safetensors"))
-        self.assertEqual(V.resoudre("", "strategie"), ("kyutai", "estelle"))  # pas de voix « strategie » livrée
-        self.assertTrue(V.resoudre("appli:Marc", "strategie")[1].endswith("Marc.safetensors"))
-        self.assertEqual(V.resoudre("appli:Disparu", "strategie"), ("kyutai", "estelle"))  # voix retirée : défaut
-        self.assertEqual(V.resoudre("kyutai:jean"), ("kyutai", "jean"))
+        self.assertEqual(V.resoudre("", "ingenieur"), ("kitten", "julien"))
+        self.assertEqual(V.resoudre("", "strategie"), ("kitten", "camille"))
+        self.assertEqual(V.resoudre("kitten:louis", "strategie"), ("kitten", "louis"))
         self.assertEqual(V.resoudre("en_ligne:fr-FR-VivienneMultilingualNeural"),
                          ("edge", "fr-FR-VivienneMultilingualNeural"))
         self.assertEqual(V.resoudre("windows"), ("windows", ""))
 
-    def test_libelle(self):
-        self.assertEqual(V.libelle("appli:Marc"), "Marc (voix de l'appli)")
-        self.assertEqual(V.libelle("inconnu"), V.PAR_DEFAUT)
+    def test_anciennes_voix_kyutai_donnent_la_voix_par_defaut(self):
+        for ancien in ("appli:Marc", "kyutai:marius", "kitten:inconnu"):
+            self.assertEqual(V.resoudre(ancien, "strategie"), ("kitten", "camille"))
+            self.assertEqual(V.libelle(ancien), V.PAR_DEFAUT)
 
     def test_depuis_config(self):
-        reglages = {"choix_ingenieur": "kyutai:jean", "choix_strategie": "appli:Marc", "effet_radio": "50",
-                    "expressivite": "vivant"}
+        reglages = {"choix_ingenieur": "kitten:louis", "choix_strategie": "kitten:manon", "effet_radio": "50"}
         with mock.patch.object(V.Voix, "__init__", return_value=None) as init:
             V.Voix.depuis_config(reglages, "ingenieur")
-            self.assertEqual(init.call_args.args[:2], ("kyutai:jean", "ingenieur"))
+            self.assertEqual(init.call_args.args[:2], ("kitten:louis", "ingenieur"))
             self.assertEqual(init.call_args.args[4:6], ("0", "aucun"))  # effet radio et bruits de micro retirés
-            self.assertEqual(init.call_args.args[-1], "vivant")
             V.Voix.depuis_config(reglages, "strategie")
-            self.assertEqual(init.call_args.args[:2], ("appli:Marc", "strategie"))
+            self.assertEqual(init.call_args.args[:2], ("kitten:manon", "strategie"))
             self.assertEqual(init.call_args.args[4:6], ("0", "aucun"))
             with mock.patch.object(V, "EFFET_RADIO_ACTIF", True):  # le jour où il revient
                 V.Voix.depuis_config(reglages, "strategie")
                 self.assertEqual(init.call_args.args[4], "30")  # radio plus propre pour le stratège
-
-    def test_dossier_livre_dans_le_depot(self):
-        self._patch.stop()
-        try:
-            self.assertTrue((V.dossier_voix_livrees() / "LISEZMOI.txt").exists())
-        finally:
-            self._patch.start()
 
 
 class TestMigration(unittest.TestCase):
@@ -124,16 +90,21 @@ class TestMigration(unittest.TestCase):
     def test_anciens_reglages(self):
         v = self.migrer({"moteur": "auto", "voix_kyutai": "C:\\Prog\\voix_livrees\\Marc.safetensors",
                          "voix_kyutai_strategie": "jean", "jeton_hf": "hf_secret", "voix_voxtral": "voice_592"})
-        self.assertEqual(v["choix_ingenieur"], "appli:Marc")
-        self.assertEqual(v["choix_strategie"], "kyutai:jean")
+        self.assertEqual((v["choix_ingenieur"], v["choix_strategie"]), ("", ""))
         for vieille in ("moteur", "voix_kyutai", "jeton_hf", "voix_voxtral"):
             self.assertNotIn(vieille, v)
 
-    def test_ma_voix_et_windows(self):
-        v = self.migrer({"moteur": "kyutai", "voix_kyutai": "C:\\x\\ma_voix_calme.wav"})
-        self.assertEqual(v["choix_ingenieur"], "")  # l'ancienne « ma voix » de l'appli n'existe plus : défaut
+    def test_voix_kyutai_du_menu_precedent(self):
+        v = self.migrer({"choix_ingenieur": "appli:Julien", "choix_strategie": "kyutai:estelle", "expressivite": "vivant"})
+        self.assertEqual((v["choix_ingenieur"], v["choix_strategie"]), ("", ""))
+        self.assertNotIn("expressivite", v)
+
+    def test_windows_et_en_ligne_gardes(self):
         v = self.migrer({"moteur": "windows"})
         self.assertEqual((v["choix_ingenieur"], v["choix_strategie"]), ("windows", "windows"))
+        v = self.migrer({"choix_ingenieur": "en_ligne:fr-FR-RemyMultilingualNeural", "choix_strategie": "kitten:chloe"})
+        self.assertEqual(v["choix_ingenieur"], "en_ligne:fr-FR-RemyMultilingualNeural")
+        self.assertEqual(v["choix_strategie"], "kitten:chloe")
 
     def test_choix_deja_fait_garde(self):
         v = self.migrer({"choix_ingenieur": "windows", "choix_strategie": "", "voix_kyutai": "jean"})

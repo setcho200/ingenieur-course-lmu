@@ -10,8 +10,8 @@ numpy
 pygame-ce>=2.5
 # Voix naturelle en ligne (Rémy, Vivienne) ; la voix Windows de secours ne demande rien
 edge-tts>=7.0
-# Voix hors ligne la plus réaliste (Kyutai Pocket TTS, modèle français téléchargé tout seul au premier lancement)
-pocket-tts>=4.0
+# Voix réaliste sur le PC (Kitten TTS 2 Mini) : le modèle et eSpeak NG viennent de outils/preparer_kitten.py
+onnxruntime>=1.20
 # Fenêtre de l application
 customtkinter>=5.2
 # Fenêtre Double Relais : page web affichée avec WebView2 (déjà présent dans Windows 11)

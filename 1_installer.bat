@@ -20,6 +20,8 @@ if not exist .venv\Scripts\python.exe goto erreur
 .venv\Scripts\python.exe -m pip install --upgrade pip
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 if errorlevel 1 goto erreur
+.venv\Scripts\python.exe outils\preparer_kitten.py
+if errorlevel 1 goto erreur
 echo.
 echo Installation terminée. Lance maintenant lancer_app.bat
 pause

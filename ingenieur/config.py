@@ -15,11 +15,10 @@ DEFAUTS = {
     "micro": {"appareil": ""},
     "ecoute": {"modele": "small", "materiel": "cpu"},
     # choix_ingenieur / choix_strategie : la voix de chaque agent, choisie dans le menu unique des réglages
-    # ("" = par défaut, "appli:<nom>" = voix préparée avec l'atelier, "kyutai:<nom>", "en_ligne:<voix>", "windows").
-    # effet_strategie vide = 60 % de l'effet de l'ingénieur ; expressivite (Kyutai) : calme, normal ou vivant.
+    # ("" = par défaut, "kitten:<nom>", "en_ligne:<voix>", "windows").
+    # effet_strategie vide = 60 % de l'effet de l'ingénieur.
     "voix": {"choix_ingenieur": "", "choix_strategie": "", "effet_radio": "35", "son_radio": "f1", "volume": "100",
-             "vitesse": "+20%", "vitesse_choisie": "non", "sortie": "", "effet_strategie": "",
-             "expressivite": "normal"},
+             "vitesse": "+20%", "vitesse_choisie": "non", "sortie": "", "effet_strategie": ""},
     # Agents IA : deux (ingénieur + stratège, chacun sa voix) ou ingenieur_seul
     "agents": {"mode": "deux"},
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)
@@ -94,30 +93,18 @@ def charger():
     return config
 
 
-VOIX_CATALOGUE_KYUTAI = {"marius", "jean", "paul", "charles", "javert", "michael", "estelle", "fantine", "alba"}
-
-
 def migrer_voix(lu, config):
-    """V0.9.1 : un seul choix de voix par agent. On reprend ce qui avait été choisi avec l'ancien écran."""
+    """Un seul choix de voix par agent. Les voix Kyutai (remplacées par Kitten) et les moteurs plus anciens
+    donnent la voix par défaut ; Rémy, Vivienne et Windows sont gardés."""
     if not lu.has_section("voix"):
         return
-    for agent, ancienne in (("ingenieur", "voix_kyutai"), ("strategie", "voix_kyutai_strategie")):
-        cle = f"choix_{agent}"
-        if lu.has_option("voix", cle):
-            continue
-        valeur = lu.get("voix", ancienne, fallback="").strip()
-        if lu.get("voix", "moteur", fallback="") == "windows":
-            code = "windows"
-        elif valeur.endswith(".safetensors"):
-            code = "appli:" + Path(valeur.replace("\\", "/")).stem
-        elif valeur in VOIX_CATALOGUE_KYUTAI:
-            code = "kyutai:" + valeur
-        else:
-            code = ""  # ancienne « ma voix » enregistrée dans l'appli, Voxtral, Supertonic, Piper : voix par défaut
-        config.set("voix", cle, code)
+    windows = lu.get("voix", "moteur", fallback="") == "windows"
+    for cle in ("choix_ingenieur", "choix_strategie"):
+        code = lu.get("voix", cle, fallback="windows" if windows else "").strip()
+        config.set("voix", cle, "" if code.startswith(("appli:", "kyutai:")) else code)
     for vieille in ("moteur", "voix_edge", "voix_piper", "voix_super", "voix_strategie", "voix_super_strategie",
                     "voix_piper_strategie", "voix_kyutai", "voix_kyutai_strategie", "voix_voxtral",
-                    "voix_voxtral_strategie", "voix_kyutai_urgente", "jeton_hf"):
+                    "voix_voxtral_strategie", "voix_kyutai_urgente", "jeton_hf", "expressivite"):
         config.remove_option("voix", vieille)
 
 

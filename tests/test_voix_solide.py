@@ -2,7 +2,6 @@
 
 import os
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -17,117 +16,64 @@ from ingenieur import voix as V  # noqa: E402
 
 def voix_sans_son(choix=""):
     v = V.Voix.__new__(V.Voix)  # sans ouvrir de sortie audio
-    v.moteur, v.voix_kyutai = V.resoudre(choix, "ingenieur")
-    v.voix_edge, v.vitesse, v.expressivite = "fr-FR-RemyMultilingualNeural", "+20%", "normal"
-    v.echecs_edge = v.echecs_kyutai = v.lenteurs_kyutai = 0
-    v.edge_en_pause_jusqua = v.kyutai_en_pause_jusqua = 0.0
+    v.moteur, v.voix_kitten = V.resoudre(choix, "ingenieur")
+    v.voix_edge, v.vitesse = "fr-FR-RemyMultilingualNeural", "+20%"
+    v.echecs_edge = v.echecs_kitten = v.lenteurs_kitten = 0
+    v.edge_en_pause_jusqua = v.kitten_en_pause_jusqua = 0.0
     v.dernier_moteur = ""
     return v
 
 
-class DossierTemporaire(unittest.TestCase):
+class TestSecours(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory()
-        self._patch = mock.patch.object(V, "dossier_kyutai", return_value=Path(self._tmp.name))
-        self._patch.start()
+        patch = mock.patch.object(V.kitten, "disponible", return_value=True)
+        patch.start()
+        self.addCleanup(patch.stop)
 
-    def tearDown(self):
-        self._patch.stop()
-        self._tmp.cleanup()
-
-
-class TestPremierLancementIsole(DossierTemporaire):
-    def lancer(self, code_python):
-        V.preparer_kyutai_isole(commande=[sys.executable, "-c", code_python], delai=60)
-
-    def test_reussite(self):
-        pret = Path(self._tmp.name) / "pret.txt"
-        self.lancer(f"open(r'{pret}', 'w').write('ok')")
-        self.assertTrue(V.kyutai_presente())
-
-    def test_plantage_marque_incompatible(self):
-        with self.assertRaises(RuntimeError):
-            self.lancer("import os; os._exit(-1073741795)")  # comme une instruction processeur inconnue
-        self.assertIn("planté", V.kyutai_incompatible())
-        (Path(self._tmp.name) / "pret.txt").write_text("ok")
-        self.assertFalse(V.kyutai_presente())  # plus jamais essayée en radio
-
-    def test_erreur_internet_reessayee_plus_tard(self):
-        with self.assertRaises(RuntimeError):
-            self.lancer("import sys; print('ConnectionError : pas de réseau'); sys.exit(2)")
-        self.assertEqual(V.kyutai_incompatible(), "")
-
-    def test_mode_essai(self):
-        with mock.patch.object(V, "telecharger_kyutai", side_effect=OSError("réseau")):
-            self.assertEqual(V.essai_kyutai("marius,estelle"), 2)
-        with mock.patch.object(V, "telecharger_kyutai") as t:
-            self.assertEqual(V.essai_kyutai("jean"), 0)
-            t.assert_called_once_with(["jean"])
-
-
-class TestSecours(DossierTemporaire):
-    def setUp(self):
-        super().setUp()
-        (Path(self._tmp.name) / "pret.txt").write_text("ok")
-
-    def test_kyutai_en_panne_mise_de_cote(self):
+    def test_kitten_en_panne_mise_de_cote(self):
         v = voix_sans_son("")
         son = (np.zeros(10, np.float32), 24000)
-        with mock.patch.object(V, "synthese_kyutai", side_effect=MemoryError("plus de mémoire")), \
+        with mock.patch.object(V, "synthese_kitten", side_effect=MemoryError("plus de mémoire")), \
                 mock.patch.object(V, "synthese_windows"), mock.patch.object(V, "lire_wav", return_value=son), \
                 mock.patch.object(V, "synthese_edge", side_effect=OSError("hors ligne")):
             for _ in range(2):
                 self.assertEqual(v.synthetiser_brut("Box box."), son)
                 self.assertEqual(v.dernier_moteur, "windows")
-        self.assertNotIn("kyutai", v.moteurs())  # deux pannes : de côté 5 min
+        self.assertNotIn("kitten", v.moteurs())  # deux pannes : de côté 5 min
         self.assertNotIn("edge", v.moteurs())
 
-    def test_kyutai_occupee_pas_punie(self):
+    def test_kitten_occupee_pas_punie(self):
         v = voix_sans_son("")
-        with mock.patch.object(V, "synthese_kyutai", side_effect=V.KyutaiOccupee("occupée")), \
+        with mock.patch.object(V, "synthese_kitten", side_effect=V.KittenOccupee("occupée")), \
                 mock.patch.object(V, "synthese_windows"), \
                 mock.patch.object(V, "lire_wav", return_value=(np.zeros(5, np.float32), 16000)), \
                 mock.patch.object(V, "synthese_edge", side_effect=OSError("hors ligne")):
             for _ in range(3):
                 v.synthetiser_brut("Box box.")
-        self.assertIn("kyutai", v.moteurs())
+        self.assertIn("kitten", v.moteurs())
 
-    def test_kyutai_trop_lente(self):
+    def test_kitten_trop_lente(self):
         v = voix_sans_son("")
         for _ in range(3):
-            v._noter_vitesse_kyutai(duree_calcul=6.0, duree_son=2.0)
-        self.assertNotIn("kyutai", v.moteurs())
+            v._noter_vitesse_kitten(duree_calcul=6.0, duree_son=2.0)
+        self.assertNotIn("kitten", v.moteurs())
         v = voix_sans_son("")
-        v._noter_vitesse_kyutai(6.0, 2.0)
-        v._noter_vitesse_kyutai(1.0, 2.0)  # une phrase normale remet le compteur à zéro
-        v._noter_vitesse_kyutai(6.0, 2.0)
-        self.assertIn("kyutai", v.moteurs())
+        v._noter_vitesse_kitten(6.0, 2.0)
+        v._noter_vitesse_kitten(1.0, 2.0)  # une phrase normale remet le compteur à zéro
+        v._noter_vitesse_kitten(6.0, 2.0)
+        self.assertIn("kitten", v.moteurs())
 
     def test_attente_limitee_si_modele_occupe(self):
-        V._verrou_kyutai.acquire()  # le modèle se charge dans un autre fil
+        V._verrou_kitten.acquire()  # le modèle se charge dans un autre fil
         try:
-            with self.assertRaises(V.KyutaiOccupee):
-                V.synthese_kyutai("Radio check.", "marius", attente=0.05)
+            with self.assertRaises(V.KittenOccupee):
+                V.synthese_kitten("Radio check.", "julien", attente=0.05)
         finally:
-            V._verrou_kyutai.release()
-        self.assertFalse(V._verrou_kyutai.locked())
+            V._verrou_kitten.release()
+        self.assertFalse(V._verrou_kitten.locked())
 
 
-class FauxAudio:
-    def __init__(self, x):
-        self.x = x
-
-    def detach(self):
-        return self
-
-    def cpu(self):
-        return self
-
-    def numpy(self):
-        return self.x
-
-
-class TestKyutaiQuiDeraille(unittest.TestCase):
+class TestSonQuiDeraille(unittest.TestCase):
     SR = 24000
 
     def son(self, secondes):
@@ -153,28 +99,22 @@ class TestKyutaiQuiDeraille(unittest.TestCase):
         abime[10] = np.nan
         self.assertEqual(V.son_incoherent(abime, self.SR, texte), "son vide ou abîmé")
 
-    def generer(self, *sons):
-        modele = mock.Mock(sample_rate=self.SR)
-        temperatures = []
-        reponses = iter(sons)
+    def test_son_abime_refuse(self):
+        modele = mock.Mock()
+        with mock.patch.object(V, "charger_kitten", return_value=modele):
+            modele.dire.return_value = self.son(2.0)
+            self.assertEqual(V.synthese_kitten("Box box, on rentre ce tour.")[1], self.SR)
+            modele.dire.return_value = self.son(15.0)
+            with self.assertRaises(V.SonIncoherent):
+                V.synthese_kitten("Box box, on rentre ce tour.")
+        self.assertFalse(V._verrou_kitten.locked())
 
-        def generer(etat, texte):
-            temperatures.append(modele.temp)
-            return FauxAudio(next(reponses))
-
-        modele.generate_audio.side_effect = generer
-        with mock.patch.object(V, "etat_voix_kyutai", return_value={}), mock.patch.dict(V._kyutai, {"modele": modele}):
-            return V.synthese_kyutai("Box box, on rentre ce tour.", "marius", "vivant"), temperatures
-
-    def test_deuxieme_essai_plus_calme(self):
-        (x, sr), temperatures = self.generer(self.son(15.0), self.son(2.0))
-        self.assertAlmostEqual(len(x) / sr, 2.0)
-        self.assertEqual(temperatures, [V.EXPRESSIVITES["vivant"], V.TEMPERATURE_SECOURS])
-
-    def test_deux_rates_voix_de_secours(self):
-        with self.assertRaises(V.KyutaiIncoherente):
-            self.generer(self.son(15.0), self.son(15.0))
-        self.assertFalse(V._verrou_kyutai.locked())
+    def test_nombres_en_lettres(self):
+        modele = mock.Mock()
+        modele.dire.return_value = self.son(2.0)
+        with mock.patch.object(V, "charger_kitten", return_value=modele):
+            V.synthese_kitten("On rentre dans 12 tours.", "julien")
+        modele.dire.assert_called_once_with("On rentre dans douze tours.", "julien")
 
 
 class TestSortieAudio(unittest.TestCase):

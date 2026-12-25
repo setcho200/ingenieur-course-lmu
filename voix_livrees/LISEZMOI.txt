@@ -1,3 +1,6 @@
+PAS UTILISÉ depuis le passage à la voix Kitten : ces voix ne marchent qu'avec Kyutai, elles ne sont plus livrées
+avec l'appli. Dossier gardé en réserve.
+
 Voix Kyutai prêtes, livrées avec l'application (fichiers .safetensors, 6 à 8 Mo chacun).
 Tout le monde peut les utiliser sans compte Hugging Face : elles apparaissent dans le menu des voix (Mes réglages > Voix).
 

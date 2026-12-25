@@ -1,4 +1,4 @@
-"""Fabrique des exemples à écouter (wav) : chaque voix du menu, avec et sans effet radio.
+"""Fabrique des exemples à écouter (wav) : chaque voix du menu.
 
 Lancé par GitHub Actions ; les fichiers sont dans l'artifact « Exemples-voix ».
 Usage : python outils/exemples_voix.py dossier_de_sortie
@@ -15,20 +15,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import numpy as np  # noqa: E402
 
-from ingenieur import radio_fx, voix as V  # noqa: E402
+from ingenieur import voix as V  # noqa: E402
 
 PHRASE = ("Bien reçu. Tes pneus avant sont à 92 degrés, c'est bon. Il te reste 14 tours d'essence, "
           "on rentre dans 12 tours. Attention, drapeau jaune au secteur deux.")
 # Phrase « à chaud » pour entendre l'émotion
 PHRASE_EMOTION = ("Allez, allez ! Il est à quatre dixièmes derrière, tu tiens bon ! Super relance, "
                   "c'est exactement ce qu'il fallait faire.")
-# Phrase pleine de chiffres : Kyutai bafouillait dessus avant qu'on les écrive en lettres.
+# Phrase pleine de chiffres : ils sont écrits en lettres avant la voix.
 PHRASE_CHIFFRES = "Tu es P3, meilleur tour 1:32.4, à +1.2s devant. Pneus à 92°C, 26,5 psi. Essence : 6,9 tours, 35 %."
 SR = 44100
 
 
 def reecouter(sources_chiffres):
-    """La reconnaissance vocale réécoute chaque voix : on lit ce qu'elle a compris (avant / après les lettres)."""
+    """La reconnaissance vocale réécoute chaque voix : on lit ce qu'elle a compris."""
     try:
         from faster_whisper import WhisperModel
         modele = WhisperModel("small", device="cpu", compute_type="int8")
@@ -57,12 +57,6 @@ def vers_44k(x, sr):
     return np.interp(np.arange(0, len(x) / sr, 1 / SR), np.arange(len(x)) / sr, x).astype(np.float32)
 
 
-def avec_radio(x, pourcentage):
-    corps = radio_fx.appliquer_effet(x, SR, pourcentage) if pourcentage else x / (np.max(np.abs(x)) or 1) * 0.9
-    blanc = np.zeros(int(SR * 0.05), np.float32)
-    return np.concatenate([radio_fx.son_ouverture(SR), blanc, corps, blanc, radio_fx.son_fermeture(SR)])
-
-
 def main(sortie):
     sortie = Path(sortie)
     sortie.mkdir(parents=True, exist_ok=True)
@@ -76,46 +70,23 @@ def main(sortie):
             sources[f"en_ligne_{code.split('-')[2].replace('MultilingualNeural', '')}"] = x
         except Exception as err:
             print("échec", code, err)
-    # Kyutai : voix de l'appli (atelier), puis chaque timbre du catalogue, et Marius / Estelle en calme / vivant.
-    try:
-        V.telecharger_kyutai(("marius", "estelle"))
-        for nom in V.voix_livrees().values():
-            try:
-                sources[f"appli_{nom}"] = vers_44k(*V.synthese_kyutai(PHRASE, V.fichier_voix_livree(nom), "normal"))
-            except Exception as err:
-                print("échec voix de l'appli", nom, err)
-        for nom, code in V.VOIX_KYUTAI.items():
-            try:
-                sources[f"kyutai_{code}"] = vers_44k(*V.synthese_kyutai(PHRASE, code, "normal"))
-            except Exception as err:
-                print("échec kyutai", code, err)
-        chiffres = {}
-        for nom in list(V.voix_livrees().values()) + ["marius", "estelle"]:
-            voix_k = V.fichier_voix_livree(nom) or nom
-            for lettres in (False, True):
-                try:
-                    x, sr = V.synthese_kyutai(PHRASE_CHIFFRES, voix_k, "normal", lettres=lettres)
-                    etiquette = f"{nom}_chiffres_{'en_lettres' if lettres else 'bruts'}"
-                    chiffres[etiquette] = (x, sr)
-                    sources[etiquette] = vers_44k(x, sr)
-                except Exception as err:
-                    print("échec chiffres", nom, err)
-        reecouter(chiffres)
-        for code in ("marius", "estelle"):
-            for niveau in ("calme", "vivant"):
-                sources[f"kyutai_{code}_{niveau}"] = vers_44k(*V.synthese_kyutai(PHRASE_EMOTION, code, niveau))
-    except Exception as err:
-        print("échec kyutai", err)
+    # Voix du PC : chaque timbre sur la phrase courante, la phrase vive et la phrase pleine de chiffres.
+    chiffres = {}
+    for code in V.kitten.VOIX.values():
+        try:
+            sources[f"kitten_{code}"] = vers_44k(*V.synthese_kitten(PHRASE, code))
+            sources[f"kitten_{code}_vif"] = vers_44k(*V.synthese_kitten(PHRASE_EMOTION, code))
+            chiffres[code] = V.synthese_kitten(PHRASE_CHIFFRES, code)
+            sources[f"kitten_{code}_chiffres"] = vers_44k(*chiffres[code])
+        except Exception as err:
+            print("échec kitten", code, err)
+    reecouter(chiffres)
     try:
         sources["windows"] = vers_44k(*V.lire_wav(V.synthese_windows(PHRASE)))
     except Exception as err:
         print("échec windows", err)
     for nom, x in sources.items():
         ecrire(sortie / f"{nom}_propre.wav", x / (np.max(np.abs(x)) or 1) * 0.9)
-        ecrire(sortie / f"{nom}_radio35.wav", avec_radio(x, 35))
-        ecrire(sortie / f"{nom}_radio80.wav", avec_radio(x, 80))
-    ecrire(sortie / "bruit_ouverture_micro.wav", radio_fx.son_ouverture(SR))
-    ecrire(sortie / "bruit_fermeture_micro.wav", radio_fx.son_fermeture(SR))
     print(len(sources), "voix ->", sortie)
 
 

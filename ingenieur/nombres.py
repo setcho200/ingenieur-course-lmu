@@ -1,6 +1,6 @@
-"""Chiffres et nombres écrits en toutes lettres, en français, avant la voix Kyutai.
+"""Chiffres et nombres écrits en toutes lettres, en français, avant de passer à la voix.
 
-Kyutai lit mal les chiffres (elle bégaie ou bafouille sur « 1:32.4 », « 6,9 », « 35 % », « P3 »...).
+Les voix lisent mal les chiffres (elles bégaient ou bafouillent sur « 1:32.4 », « 6,9 », « 35 % », « P3 »...).
 On lui donne donc du texte déjà prononçable : « une minute trente-deux virgule quatre », « six virgule neuf »,
 « trente-cinq pour cent », « P trois ». Aucune bibliothèque externe : les règles du français sont ici.
 """
