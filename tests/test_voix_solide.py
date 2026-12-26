@@ -16,7 +16,7 @@ from ingenieur import voix as V  # noqa: E402
 
 def voix_sans_son(choix=""):
     v = V.Voix.__new__(V.Voix)  # sans ouvrir de sortie audio
-    v.moteur, v.voix_kitten = V.resoudre(choix, "ingenieur")
+    v.moteur, v.voix_kitten = V.resoudre(choix)
     v.voix_edge, v.vitesse = "fr-FR-RemyMultilingualNeural", "+20%"
     v.echecs_edge = v.echecs_kitten = v.lenteurs_kitten = 0
     v.edge_en_pause_jusqua = v.kitten_en_pause_jusqua = 0.0

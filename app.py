@@ -985,7 +985,7 @@ class Application(ctk.CTk):
         self.choix_volume.pack(side="left")
 
         # ---------------------------------------------------------- équipe : ingénieur + stratège
-        s = self.section(page, "Ton équipe à la radio", "Deux agents IA, chacun avec sa voix : l'INGÉNIEUR (pilotage, "
+        s = self.section(page, "Ton équipe à la radio", "Deux agents IA : l'INGÉNIEUR (pilotage, "
                                                         "voiture, incidents) et le STRATÈGE (carburant, arrêts, pneus, "
                                                         "météo, rivaux). Ta question va automatiquement au bon.")
         z = self.reglage(s, "Agents")
@@ -1057,7 +1057,7 @@ class Application(ctk.CTk):
     def voix_choisies(self):
         """(moteur, voix) de chaque agent, d'après les réglages."""
         from ingenieur.voix import cle_choix, resoudre
-        return {a: resoudre(self.cfg.get("voix", cle_choix(a), fallback=""), a) for a in ("ingenieur", "strategie")}
+        return {a: resoudre(self.cfg.get("voix", cle_choix(a), fallback="")) for a in ("ingenieur", "strategie")}
 
     def verifier_voix(self):
         from ingenieur.voix import cle_choix, libelle

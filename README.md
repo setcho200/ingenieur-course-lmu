@@ -176,7 +176,8 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
   arrive dans le casque, phrase par phrase. Si ton bouton est difficile à garder enfoncé, choisis
   « Appuyer pour parler, rappuyer pour envoyer » dans Mes réglages.
 - Appuyer pendant qu'il parle **lui coupe la parole**.
-- **Deux voix à la radio** : le **stratège** (carburant, arrêts, météo, rivaux) et l'**ingénieur**
+- **Deux agents à la radio** (Julien par défaut pour les deux, tu peux donner une autre voix à chacun) :
+  le **stratège** (carburant, arrêts, météo, rivaux) et l'**ingénieur**
   (pilotage, pneus, freins, voiture, réglages). Chaque question va automatiquement au bon ; pour
   choisir, commence par « Stratège, … » ou « Ingé, … », ou lie un 2e bouton au stratège.
 - Les annonces arrivent **dès qu'il y a quelque chose à dire** (4 par tour au plus, espacées, sauf urgence :

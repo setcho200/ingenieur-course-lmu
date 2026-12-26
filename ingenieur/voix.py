@@ -53,8 +53,9 @@ PAUSE_KITTEN_S = 300  # Kitten en panne ou trop lente : mise de côté 5 min
 LENTEUR_KITTEN = 1.5  # calcul plus de 1,5 fois plus long que la phrase = trop lente pour ce PC
 DELAI_WINDOWS_S = 15
 
-DEFAUT_KITTEN = {"ingenieur": "julien", "strategie": "camille"}
-DEFAUT_EN_LIGNE = {"ingenieur": "fr-FR-RemyMultilingualNeural", "strategie": "fr-FR-VivienneMultilingualNeural"}
+# La même voix par défaut pour les deux agents (choix du pilote) ; le menu permet d'en donner une autre au stratège.
+DEFAUT_KITTEN = "julien"
+DEFAUT_EN_LIGNE = "fr-FR-RemyMultilingualNeural"
 
 PAR_DEFAUT = "Par défaut (conseillé)"
 WINDOWS = "Windows (homme, robotique)"
@@ -108,21 +109,17 @@ def catalogue():
     return choix
 
 
-def kitten_par_defaut(agent):
-    return DEFAUT_KITTEN.get(agent, DEFAUT_KITTEN["ingenieur"])
-
-
-def resoudre(code, agent="ingenieur"):
+def resoudre(code):
     """Code du menu -> (moteur, voix) ; moteur = "kitten", "edge" ou "windows".
     Un code inconnu (voix Kitten des versions d'avant) donne la voix par défaut."""
     code = (code or "").strip()
     if code == "windows":
         return "windows", ""
     if code.startswith("en_ligne:"):
-        return "edge", code.split(":", 1)[1] or DEFAUT_EN_LIGNE.get(agent, DEFAUT_EN_LIGNE["ingenieur"])
+        return "edge", code.split(":", 1)[1] or DEFAUT_EN_LIGNE
     if code.startswith("kitten:") and code.split(":", 1)[1] in kitten.VOIX.values():
         return "kitten", code.split(":", 1)[1]
-    return "kitten", kitten_par_defaut(agent)
+    return "kitten", DEFAUT_KITTEN
 
 
 def libelle(code):
@@ -328,13 +325,13 @@ def ouvrir_sortie(appareil=None):
 
 
 class Voix:
-    def __init__(self, choix="", agent="ingenieur", vitesse="+20%", sortie="", effet_radio=0, son_radio="f1",
+    def __init__(self, choix="", vitesse="+20%", sortie="", effet_radio=0, son_radio="f1",
                  volume=100):
         self.choix = choix
-        self.moteur, voix = resoudre(choix, agent)
-        # Voix de secours : la voix Kitten par défaut et la voix en ligne par défaut de l'agent.
-        self.voix_kitten = voix if self.moteur == "kitten" else kitten_par_defaut(agent)
-        self.voix_edge = voix if self.moteur == "edge" else DEFAUT_EN_LIGNE.get(agent, DEFAUT_EN_LIGNE["ingenieur"])
+        self.moteur, voix = resoudre(choix)
+        # Voix de secours : la voix Kitten par défaut et la voix en ligne par défaut.
+        self.voix_kitten = voix if self.moteur == "kitten" else DEFAUT_KITTEN
+        self.voix_edge = voix if self.moteur == "edge" else DEFAUT_EN_LIGNE
         self.vitesse = vitesse
         self.effet_radio = float(effet_radio or 0)
         self.son_radio = son_radio
@@ -363,13 +360,13 @@ class Voix:
     @classmethod
     def depuis_config(cls, v, agent="ingenieur"):
         """Crée la voix à partir de la section [voix] des réglages.
-        agent : « ingenieur » ou « strategie » (le stratège a sa propre voix, et une radio un peu plus propre)."""
+        agent : « ingenieur » ou « strategie » (chacun son choix dans le menu, et une radio un peu plus propre)."""
         effet, son_radio = "0", "aucun"
         if EFFET_RADIO_ACTIF:
             effet, son_radio = v.get("effet_radio", "0"), v.get("son_radio", "f1")
             if agent == "strategie":
                 effet = v.get("effet_strategie", "") or str(effet_strategie_auto(effet))
-        return cls(v.get(cle_choix(agent), ""), agent, v.get("vitesse", "+20%"), v.get("sortie", ""), effet,
+        return cls(v.get(cle_choix(agent), ""), v.get("vitesse", "+20%"), v.get("sortie", ""), effet,
                    son_radio, v.get("volume", "100"))
 
     def moteurs(self):
