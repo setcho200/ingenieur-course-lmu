@@ -41,7 +41,7 @@ REGLAGES = (  # (nom affiché, section, clé, [(valeur, libellé), ...])
      [("court", "Très courtes"), ("normal", "Normales"), ("detaille", "Détaillées")]),
     ("Ton", "ingenieur", "ton", [("calme", "Calme"), ("motivant", "Motivant"), ("direct", "Direct")]),
     ("Il parle de lui-même", "annonces", "niveau",
-     [("aucune", "Jamais"), ("critiques", "Seulement si c'est grave"), ("importantes", "Quand ça compte"),
+     [("aucune", "Jamais"), ("critiques", "Alertes et « box » seulement"), ("importantes", "Quand ça compte"),
       ("toutes", "Souvent")]),
     ("Volume de la voix", "voix", "volume", [(str(v), f"{v} %") for v in (60, 80, 100, 120, 150)]),
     ("Effet radio", "voix", "effet_radio",
@@ -97,7 +97,6 @@ class Pont:
         self._effacer_jusqua = 0.0
         self._connexion_jusqua = 0.0
         self._micros, self._sorties = [], []
-        self._kyutai_rate = False
         self._modele_teste = None
         self._ferme = threading.Event()
         self._suivi_seul = None         # course suivie sans la voix (l'équipe au muret)
@@ -727,27 +726,12 @@ class Pont:
         self._tache("test_micro", test, fin)
 
     def _verifier_voix(self):
-        from ingenieur.voix import cle_choix, kyutai_presente, libelle, resoudre
+        from ingenieur.voix import cle_choix, libelle
         voulu = self._cfg["voix"]["sortie"]
         if voulu and self._sorties and not self._trouver(voulu, self._sorties):
             self._lampe("voix", False, f"« {voulu} » n'est pas branché. Branche-le ou choisis une autre sortie.")
             return
-        choix = {a: resoudre(self._cfg.get("voix", cle_choix(a)), a) for a in ("ingenieur", "strategie")}
-        nom = libelle(self._cfg.get("voix", cle_choix("ingenieur")))
-        if kyutai_presente() or choix["ingenieur"][0] != "kyutai":
-            self._lampe("voix", True, f"{nom}.")
-        elif self._kyutai_rate:
-            self._lampe("voix", True, "La voix choisie n'a pas pu se télécharger : voix en ligne en attendant.")
-        else:
-            from ingenieur.voix import kyutai_par_defaut, telecharger_kyutai
-            self._lampe("voix", True, "Sa voix se télécharge (500 Mo, une seule fois). Voix en ligne en attendant.")
-            voix = [v if m == "kyutai" else kyutai_par_defaut(a) for a, (m, v) in choix.items()]
-
-            def fin(r):
-                self._kyutai_rate = isinstance(r, Exception)
-                self._verifier_voix()
-
-            self._tache("kyutai", lambda: telecharger_kyutai(voix), fin)
+        self._lampe("voix", True, f"{libelle(self._cfg.get('voix', cle_choix('ingenieur')))}.")
 
     def _ecouter(self, agent):
         if self._radio:

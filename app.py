@@ -94,9 +94,9 @@ MODELES_CLAUDE = {
     "Opus 5.5 (lent, pour analyser)": "claude-opus-5-5",
 }
 ANNONCES = {
+    "Annonces : alertes et « box »": "critiques",
     "Annonces : importantes": "importantes",
     "Annonces : toutes": "toutes",
-    "Annonces : critiques seulement": "critiques",
     "Annonces : aucune": "aucune",
 }
 AGENTS = {"Ingénieur + stratège (conseillé)": "deux", "Ingénieur seul": "ingenieur_seul"}
@@ -938,7 +938,7 @@ class Application(ctk.CTk):
         self.menu_reglage(z, TONS, "ingenieur", "ton", "calme")
         z = self.reglage(s, "Annonces spontanées", "Il parle de lui-même : carburant bas, drapeaux, dégâts, "
                                                    "rivaux qui reviennent...")
-        self.menu_reglage(z, ANNONCES, "annonces", "niveau", "importantes")
+        self.menu_reglage(z, ANNONCES, "annonces", "niveau", "critiques")
         z = self.reglage(s, "Pressions des pneus en")
         self.menu_reglage(z, PRESSIONS, "ingenieur", "pression", "kPa", largeur=110)
         try:
@@ -968,10 +968,10 @@ class Application(ctk.CTk):
             maj_veille()
 
         # ---------------------------------------------------------- voix (un seul endroit)
-        s = self.section(page, "Voix", "Choisis la voix de chaque agent dans la liste, c'est tout. Les voix « de "
-                                       "l'appli » et Marius, Estelle... sont des voix Kyutai : réalistes, gratuites, sur "
-                                       "ton PC (téléchargées toutes seules la première fois, ≈ 500 Mo). Rémy et Vivienne "
-                                       "sont en ligne (besoin d'Internet). Windows : robotique, mais marche partout.")
+        s = self.section(page, "Voix", "Choisis la voix de chaque agent dans la liste, c'est tout. Julien, "
+                                       "Camille... sont réalistes, gratuites et parlent sur ton PC, sans Internet. Rémy et "
+                                       "Vivienne sont en ligne (besoin d'Internet). Windows : robotique, mais marche "
+                                       "partout.")
         self.menus_voix = {}
         for agent, titre in (("ingenieur", "Voix de l'ingénieur"), ("strategie", "Voix du stratège")):
             z = self.reglage(s, titre)
@@ -985,7 +985,7 @@ class Application(ctk.CTk):
         self.choix_volume.pack(side="left")
 
         # ---------------------------------------------------------- équipe : ingénieur + stratège
-        s = self.section(page, "Ton équipe à la radio", "Deux agents IA, chacun avec sa voix : l'INGÉNIEUR (pilotage, "
+        s = self.section(page, "Ton équipe à la radio", "Deux agents IA : l'INGÉNIEUR (pilotage, "
                                                         "voiture, incidents) et le STRATÈGE (carburant, arrêts, pneus, "
                                                         "météo, rivaux). Ta question va automatiquement au bon.")
         z = self.reglage(s, "Agents")
@@ -1041,7 +1041,7 @@ class Application(ctk.CTk):
         self.tache("sorties", sorties_audio, fin)
 
     def menu_voix(self, zone, agent):
-        """Le menu unique des voix d'un agent (voix de l'appli, Kyutai, en ligne, Windows)."""
+        """Le menu unique des voix d'un agent (sur le PC, en ligne, Windows)."""
         from ingenieur.voix import catalogue, cle_choix, libelle
         choix = catalogue()
 
@@ -1057,42 +1057,16 @@ class Application(ctk.CTk):
     def voix_choisies(self):
         """(moteur, voix) de chaque agent, d'après les réglages."""
         from ingenieur.voix import cle_choix, resoudre
-        return {a: resoudre(self.cfg.get("voix", cle_choix(a), fallback=""), a) for a in ("ingenieur", "strategie")}
+        return {a: resoudre(self.cfg.get("voix", cle_choix(a), fallback="")) for a in ("ingenieur", "strategie")}
 
     def verifier_voix(self):
-        from ingenieur.voix import cle_choix, kyutai_presente, libelle
+        from ingenieur.voix import cle_choix, libelle
         choisies = self.voix_choisies()
         nom = libelle(self.cfg.get("voix", cle_choix("ingenieur"), fallback=""))
-        if "telecharger_kyutai" in self.occupe:
-            return  # le téléchargement affiche lui-même où il en est
         if all(m == "windows" for m, _ in choisies.values()):
             self.carte_voix.afficher("orange", "Voix Windows : elle marche partout mais elle est robotique.")
-        elif kyutai_presente() or choisies["ingenieur"][0] != "kyutai":
-            self.carte_voix.afficher("vert", f"Voix prête : {nom}. Clique sur « Tester ».")
         else:
-            self.preparer_kyutai()
-
-    def preparer_kyutai(self):
-        """Premier lancement : télécharge Kyutai tout seul, en arrière-plan (≈ 500 Mo, une seule fois)."""
-        from ingenieur.voix import kyutai_incompatible, kyutai_par_defaut, preparer_kyutai_isole
-        if kyutai_incompatible():
-            self.carte_voix.afficher("orange", "La voix Kyutai ne marche pas sur ce PC : l'ingénieur parle avec la "
-                                               "voix en ligne (Rémy), puis Windows sans Internet.")
-            return
-        if getattr(self, "_kyutai_rate", False):
-            self.carte_voix.afficher("orange", "La voix Kyutai n'a pas pu se télécharger : en attendant, voix en "
-                                               "ligne (Rémy). Vérifie Internet puis relance l'appli.")
-            return
-        voix = [v if m == "kyutai" else kyutai_par_defaut(a) for a, (m, v) in self.voix_choisies().items()]
-        self.carte_voix.afficher("gris", "Préparation de la voix (≈ 500 Mo, une seule fois, quelques minutes). "
-                                         "Tu peux déjà rouler : voix en ligne en attendant.")
-
-        def fin(r):
-            if isinstance(r, Exception):
-                self._kyutai_rate = True
-            self.verifier_voix()
-
-        self.tache("telecharger_kyutai", lambda: preparer_kyutai_isole(voix), fin)
+            self.carte_voix.afficher("vert", f"Voix prête : {nom}. Clique sur « Tester ».")
 
     def tester_voix(self, agent="ingenieur"):
         if self.radio:
@@ -1114,16 +1088,14 @@ class Application(ctk.CTk):
 
         def fin(r):
             self.bouton_test_voix.configure(state="normal")
-            noms = {"kyutai": "voix Kyutai", "edge": "voix en ligne", "windows": "voix Windows"}
+            noms = {"kitten": "voix sur ton PC", "edge": "voix en ligne", "windows": "voix Windows"}
             if isinstance(r, Exception):
                 self.carte_voix.afficher("rouge", f"Pas de voix : {r}")
                 return
             choisi, entendu = r
             if entendu != choisi:
-                attente = (" Elle se télécharge encore : réessaie dans quelques minutes."
-                           if choisi == "kyutai" and "telecharger_kyutai" in self.occupe else "")
                 self.carte_voix.afficher("orange", f"La voix choisie n'a pas répondu : tu as entendu la "
-                                                   f"{noms.get(entendu, entendu)} à la place.{attente}")
+                                                   f"{noms.get(entendu, entendu)} à la place.")
             else:
                 self.carte_voix.afficher("vert", f"Tu dois avoir entendu « Radio check » ({noms.get(entendu, entendu)}).")
 
@@ -1536,21 +1508,19 @@ def verifier_installation(chemin_rapport):
 
     etape("voix en ligne (Rémy, Vivienne)", voix_en_ligne)
 
-    def voix_kyutai():
+    def voix_kitten():
         import time as t
-        from ingenieur.voix import catalogue, fichier_voix_livree, preparer_kyutai_isole, synthese_kyutai, voix_livrees
-        preparer_kyutai_isole(("marius", "estelle"))  # comme au premier lancement : dans un processus à part
+        from ingenieur import kitten
+        from ingenieur.voix import catalogue, synthese_kitten
+        assert kitten.commande_espeak()[1:], "eSpeak NG n'est pas livré avec l'appli"
         resultats = []
-        for nom in ("marius", "estelle"):
+        for nom in kitten.VOIX.values():
             debut = t.monotonic()
-            x, sr = synthese_kyutai("Radio check. Les pneus sont en température, on rentre dans deux tours.", nom)
+            x, sr = synthese_kitten("Radio check. Les pneus sont en température, on fait l'undercut dans 2 tours.", nom)
             resultats.append(f"{nom} {len(x) / sr:.1f} s de voix en {t.monotonic() - debut:.1f} s")
-        for nom in voix_livrees().values():  # voix de l'atelier : lues sans jeton Hugging Face
-            x, sr = synthese_kyutai("Radio check, tu m'entends ?", fichier_voix_livree(nom))
-            resultats.append(f"{nom} (voix de l'appli) {len(x) / sr:.1f} s")
-        return ", ".join(resultats) + f" ; {len(voix_livrees())} voix de l'appli, menu de {len(catalogue())} choix"
+        return ", ".join(resultats) + f" ; menu de {len(catalogue())} choix"
 
-    etape("voix Kyutai", voix_kyutai)
+    etape("voix Kitten", voix_kitten)
 
     def voix_windows():
         from ingenieur.voix import lire_wav, synthese_windows
@@ -1668,10 +1638,6 @@ def verifier_fenetre(chemin_rapport):
 
 
 def main():
-    if "--essai-kyutai" in sys.argv:  # premier lancement : Kyutai essayée dans un processus à part
-        from ingenieur.voix import essai_kyutai
-        i = sys.argv.index("--essai-kyutai")
-        sys.exit(essai_kyutai(sys.argv[i + 1] if len(sys.argv) > i + 1 else ""))
     if "--verifier" in sys.argv:
         chemin = sys.argv[sys.argv.index("--verifier") + 1]
         sys.exit(0 if verifier_installation(chemin) else 1)

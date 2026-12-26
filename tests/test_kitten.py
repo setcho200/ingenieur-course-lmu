@@ -1,0 +1,66 @@
+"""Voix Kitten : préparation du texte, découpe, et (si le modèle est là) vraies phrases."""
+
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest import mock
+
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from ingenieur import kitten as K  # noqa: E402
+
+
+class TestDecoupe(unittest.TestCase):
+    def test_phrase_courte_entiere(self):
+        self.assertEqual(list(K.couper("bˈɒks, bˈɒks.")), ["bˈɒks, bˈɒks."])
+
+    def test_trop_long_coupe_sans_rien_perdre(self):
+        for motif in ("abc. ", "abc, ", "abc ", "abc"):
+            texte = (motif * 400).strip()
+            morceaux = list(K.couper(texte))
+            self.assertTrue(all(0 < len(m) <= K.MAX_PHONEMES for m in morceaux))
+            self.assertEqual("".join(morceaux).replace(" ", ""), texte.replace(" ", ""))
+
+
+class TestEspeakAPart(unittest.TestCase):
+    def test_plantage_d_espeak_devient_une_erreur(self):
+        """eSpeak NG est un autre programme : s'il plante, l'appli reçoit une erreur et prend la voix de secours."""
+        with mock.patch.object(K, "commande_espeak", return_value=[sys.executable, "-c", "import os; os._exit(3)"]):
+            with self.assertRaises(RuntimeError):
+                K.phonetique("Box ce tour.")
+
+    def test_rien_a_dire(self):
+        self.assertEqual(K.phonetique("... !"), "")
+
+
+@unittest.skipUnless(K.commande_espeak(), "eSpeak NG absent")
+class TestPhonetique(unittest.TestCase):
+    def test_comme_le_modele_d_origine(self):
+        # Résultats de kittenml 0.9.9 sur les mêmes phrases.
+        for texte, attendu in {
+            "Box, box, box.": "bˈɒks, bˈɒks, bˈɒks.",
+            "Safety car déployée, garde ta distance.": "sˈAfti kaʁ deplwajˈe, ɡˈaʁd ta distˈɑ̃s.",
+            "Encore douze tours, le rythme est bon.": "ɑ̃kˌɔʁ dˈuz tˈuʁ, lə ɹˈɪθm ɛ bˈɔ̃.",
+        }.items():
+            self.assertEqual(K.phonetique(texte), attendu)
+
+    def test_mots_de_course(self):
+        self.assertEqual(K.phonetique("On fait l'Undercut."), "ɔ̃ fˈɛ løndœʁkˈœt.")
+        self.assertIn("nymeʁˈo", K.phonetique("La n° sept."))
+        self.assertEqual(K.phonetique("Ford"), K.phonetique("forde"))
+
+
+@unittest.skipUnless(K.disponible(), "modèle Kitten absent (outils/preparer_kitten.py)")
+class TestVraieVoix(unittest.TestCase):
+    def test_toutes_les_voix_parlent(self):
+        from ingenieur import voix as V
+        modele = K.Kitten()
+        texte = "Radio check. On fait l'undercut dans deux tours."
+        for nom in K.VOIX.values():
+            self.assertEqual(V.son_incoherent(modele.dire(texte, nom), K.FREQUENCE, texte), "", nom)
+
+
+if __name__ == "__main__":
+    unittest.main()

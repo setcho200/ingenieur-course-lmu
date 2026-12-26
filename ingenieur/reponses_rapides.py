@@ -12,7 +12,6 @@ on renvoie None et c'est l'IA qui répond.
 
 import re
 
-from telemetrie.plan_course import quoi_faire
 from ingenieur import voisins
 from ingenieur.contexte import _sans_accents
 
@@ -172,7 +171,7 @@ def _quand_box(a, e):
     if plan and not plan["infaisable"]:
         if not plan["arrets"]:
             return "Plus d'arrêt, tu vas au bout."
-        return f"Fin du tour {plan['arrets'][0]['tour']} : {quoi_faire(plan['arrets'][0])}."
+        return f"Fin du tour {plan['arrets'][0]['tour']}."
     st, tour = a.get("strategie", {}), (e.get("joueur") or {}).get("tours_completes")
     dernier = st.get("dernier_tour_possible")
     if not dernier or st.get("arrets_necessaires") == 0:
@@ -258,6 +257,31 @@ def trouver(question):
     return trouvees[0] if len(trouvees) == 1 else None
 
 
+# « Je dois mettre quoi comme paramètres pour mon passage au stand ? », « je mets combien d'essence à l'arrêt ? »
+_REGLER = r"\b(met|mets|mettre|mette|remets?|remettre|remette|regle|regles|regler)\b"
+_ARRET = r"\b(arrets?|stands?|box|pit ?stop|pit|ravitaill\w*)\b"
+_AUTRE_SUJET = (r"\b(temps|secondes?|minutes?|places?|tours?|quand|pourquoi|si|voiture|aileron|barre|suspension|frein\w*|abs|"
+                r"antipatinage|pression\w*|repar\w*)\b")
+
+
+def reglages_arret(question):
+    """{essence, energie, pneus} si le pilote demande quoi régler pour son arrêt, sinon None."""
+    q = re.sub(r"[^a-z0-9]+", " ", _sans_accents(question or "")).strip()
+    if not q or len(q.split()) > 22 or re.search(_AUTRE_SUJET, q) or not re.search(r"\b(quoi|quels?|quelles?|combien|que)\b", q):
+        return None
+    essence = bool(re.search(r"essence|carbu|litres?|fuel", q))
+    energie = bool(re.search(r"energie", q))
+    menu = re.search(r"parametres?|reglages?|\bmenu\b", q)
+    if not ((menu or re.search(_REGLER, q)) and (re.search(_ARRET, q) or (essence or energie) and re.search(_REGLER, q))):
+        return None
+    pneus = bool(re.search(r"pneus?|gommes?", q))
+    if pneus and not re.search(r"\b(et|avec|pour) (\w+ ){0,3}(pneus?|gommes?)", q):
+        return None     # « je mets quels pneus à l'arrêt ? » : un choix à discuter
+    if not essence and not energie or pneus:
+        essence = energie = True
+    return {"essence": essence, "energie": energie, "pneus": pneus}
+
+
 def repondre(question, suivi):
     """La réponse immédiate en texte, ou None si la question demande l'IA."""
     urgence = getattr(suivi, "urgence", None)
@@ -268,6 +292,13 @@ def repondre(question, suivi):
             texte = None
         if texte:
             return texte
+    demande = reglages_arret(question)
+    if demande and urgence is not None:
+        try:
+            fige = (suivi.instantane().get("fige_depuis_s") or 0) >= 5
+            return None if fige else urgence.reglages(**demande)
+        except Exception:
+            return None
     f = trouver(question)
     if f is None:
         return None

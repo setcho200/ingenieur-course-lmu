@@ -182,7 +182,7 @@ class Radio(threading.Thread):
             self.veille.start()
             self.journal("Analyse continue : " + estimation(niveau_veille)["texte"], "info")
         # --- fin veille
-        niveau_annonces = NIVEAUX_ANNONCES.get(c.get("annonces", "niveau", fallback="importantes"), 2)
+        niveau_annonces = NIVEAUX_ANNONCES.get(c.get("annonces", "niveau", fallback="critiques"), 1)
         cadence = self.cadence = Cadence.depuis_config(c, suivi)  # limite par tour (ligne droite en option)
         self.ouvrir_memoire()
         cadence.pilote = self.memoire
@@ -201,7 +201,7 @@ class Radio(threading.Thread):
         except Exception as err:
             self.journal(f"Pas de son pour l'instant : {err}. Les réponses s'affichent ici.", "erreur")
         if voix.dernier_moteur and voix.dernier_moteur != voix.moteur:
-            nom = {"edge": "la voix en ligne", "kyutai": "Kyutai (sur ton PC)",
+            nom = {"edge": "la voix en ligne", "kitten": "la voix sur ton PC",
                    "windows": "Windows (robotique)"}.get(voix.dernier_moteur, voix.dernier_moteur)
             self.journal(f"La voix choisie ne répond pas encore : j'utilise {nom} en attendant.", "info")
 
@@ -229,12 +229,12 @@ class Radio(threading.Thread):
                         return
                     # Pendant l'attente : annonces spontanées (carburant, drapeaux, dégâts...)
                     self.bilan.observer(suivi)
-                    if niveau_annonces >= 2:  # coaching (erreur répétée) : niveaux « importantes » et « toutes »
+                    if cadence.niveau(niveau_annonces) >= 2 or self.memoire.veut("coaching"):  # conseils de pilotage
                         self.coaching(suivi, cadence)
                     self.suivre_session(suivi)
                     self.memoire.silence.observer()
                     if self.bilan.session_terminee(suivi):
-                        coupe = self.dire_debrief(suivi, muet=self.memoire.volume == "urgences")
+                        coupe = self.dire_debrief(suivi, muet=self.reste_discret(cadence))
                         self.relire_radio(finie=True)
                         if coupe:
                             break  # le pilote a appuyé pendant le débrief
@@ -357,6 +357,11 @@ class Radio(threading.Thread):
                 return
             self.journal(texte, "strategie" if agent == agents.STRATEGIE else "inge")
 
+    def reste_discret(self, cadence):
+        """Débrief de fin et leçons retenues : écrits, mais pas dits, sauf s'il veut une radio plus bavarde."""
+        niveau = NIVEAUX_ANNONCES.get(self.cfg.get("annonces", "niveau", fallback="critiques"), 1)
+        return self.memoire.volume == "urgences" or (cadence.niveau(niveau) if cadence is not None else niveau) < 2
+
     def dire_debrief(self, suivi, muet=False):
         """Débrief calculé en local, dit par l'ingénieur, détaillé dans le journal et gardé dans l'historique.
         muet : il a dit « stop », le débrief de fin de session s'écrit sans être dit.
@@ -448,7 +453,7 @@ class Radio(threading.Thread):
                     return
                 self.rappels.put((agent, texte, question))
             except Exception as err:
-                self.rappels.put((agent, "Analyse impossible. " + message_erreur(err), None))
+                self.rappels.put((agent, "Analyse impossible. " + message_erreur(err), question))
             finally:
                 if cerveau is not None and hasattr(cerveau, "fermer"):
                     cerveau.fermer()
@@ -467,8 +472,8 @@ class Radio(threading.Thread):
             self.derniers[agent] = (question, texte)
             self.cerveaux[agent].echanges.append((question, texte))
         self.journal(texte, "strategie" if agent == agents.STRATEGIE else "inge")
-        if not question and self.memoire is not None and self.memoire.volume == "urgences":
-            return False  # il a demandé le silence : c'est écrit dans le journal, on ne le dérange pas
+        if not question and self.memoire is not None and self.reste_discret(self.cadence):
+            return False  # il n'a rien demandé : c'est écrit dans le journal, on ne le dérange pas
         self.etat("parle")
         self.noter("strategie" if agent == agents.STRATEGIE else "ingenieur", texte)
         coupe = bool(self.voix_de(agent).dire(texte, interrompre=self.coupure))

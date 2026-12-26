@@ -6,3 +6,6 @@ __pycache__/
 config.ini
 # Ne jamais publier de clé
 .env
+# Voix téléchargée par outils/preparer_kitten.py
+voix_kitten/
+espeak-ng/

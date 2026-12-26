@@ -38,8 +38,8 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
   pas de bavardage.
 - Comprend le **franglais du sim racing** : « lift and coast », « box box », « push », « undercut »,
   « stint », « safety car »...
-- **Voix gratuites et réalistes**, une par agent, choisies dans un seul menu : voix Kyutai sur ton PC (les plus
-  réalistes, sans Internet), voix naturelles en ligne (Rémy, Vivienne), ou voix Windows. Si une voix plante ou
+- **Voix gratuites et réalistes**, une par agent, choisies dans un seul menu : voix sur ton PC
+  (Julien, Camille..., sans Internet), voix naturelles en ligne (Rémy, Vivienne), ou voix Windows. Si une voix plante ou
   déraille, une voix de secours prend le relais tout de suite : l'ingénieur ne reste jamais muet.
 
 **📊 Il connaît ta course**
@@ -65,13 +65,18 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
   - « stop pendant deux tours », « silence jusqu'à l'arrêt » : il reparle au moment dit. « Stop les écarts » ne coupe que ce sujet.
 - Pendant un silence, il répond toujours à tes questions. Les urgences passent (box ce tour, crevaison, pénalité). Ce qui change
   ta course (essence, pluie, dégâts, drapeau) attend un moment calme, une fois par tour au plus.
+- **« Je mets quoi à l'arrêt ? »** : l'énergie virtuelle et l'essence à régler. Les pneus seulement si tu les demandes ou si
+  c'est évident (40 % de gomme ou moins et encore du chemin, crevaison, piste mouillée).
 - Une info demandée, une info donnée : le bavardage de l'IA est coupé avant la voix.
 - **« Qu'est-ce que tu as retenu ? »** pour l'entendre, **« oublie ça »** pour effacer la dernière consigne.
 - Après la session, il relit vos échanges et en tire des leçons, seulement à partir de phrases que tu as vraiment dites.
 
 **🔔 Il parle quand il faut**
-- Annonces automatiques réglables (aucune, critiques, importantes, toutes) : carburant bas,
-  « box ce tour », drapeaux, chocs et crevaison, pénalité, limites de piste, pluie, fin de course.
+- D'origine, il se tait et attend tes questions. Il ne prend la parole que pour les **alertes** (drapeau sur ta route,
+  danger devant toi, dégâts et crevaison, pénalité, mauvais pneus pour la piste, moteur trop chaud) et pour **« box ce tour »**.
+  Jamais de conseil de pilotage que tu n'as pas demandé ; le débrief de fin s'écrit, dis « débrief » pour l'entendre.
+- Tu veux plus ? « Préviens-moi s'il pleut » ouvre ce sujet, « parle plus » ouvre les annonces importantes, et le réglage
+  « Il parle de lui-même » va de « Jamais » à « Souvent ».
 - **Analyse continue** facultative : l'IA surveille ta télémétrie et te glisse un conseil quand
   c'est utile. Tu choisis l'intensité (et donc la consommation) dans les réglages.
 
@@ -156,8 +161,8 @@ L'onglet **Préparer la session** vérifie tout à chaque ouverture
 3. **Reconnaissance vocale** : clique sur **Télécharger** une seule fois (environ 480 Mo).
 4. **Micro** : choisis ton micro, clique sur **Tester** et parle. L'application affiche ce qu'elle a compris.
 5. **Voix** : choisis ton casque comme sortie, puis **Tester**. Dans **Mes réglages > Voix**, choisis la voix
-   de l'ingénieur et celle du stratège dans la liste. La voix Kyutai (≈ 500 Mo) se télécharge toute seule au
-   premier lancement ; en attendant, c'est la voix en ligne qui parle.
+   de l'ingénieur et celle du stratège dans la liste. Les voix du PC sont livrées avec
+   l'appli : rien à télécharger.
 6. **Bouton du volant** : clique sur **Lier un bouton** puis appuie sur le bouton du volant qui ouvrira la radio.
 
 Quand le résumé en haut dit **Tout est prêt**, clique sur **▶ LANCER LA RADIO**.
@@ -171,7 +176,8 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
   arrive dans le casque, phrase par phrase. Si ton bouton est difficile à garder enfoncé, choisis
   « Appuyer pour parler, rappuyer pour envoyer » dans Mes réglages.
 - Appuyer pendant qu'il parle **lui coupe la parole**.
-- **Deux voix à la radio** : le **stratège** (carburant, arrêts, météo, rivaux) et l'**ingénieur**
+- **Deux agents à la radio** (Julien par défaut pour les deux, tu peux donner une autre voix à chacun) :
+  le **stratège** (carburant, arrêts, météo, rivaux) et l'**ingénieur**
   (pilotage, pneus, freins, voiture, réglages). Chaque question va automatiquement au bon ; pour
   choisir, commence par « Stratège, … » ou « Ingé, … », ou lie un 2e bouton au stratège.
 - Les annonces arrivent **dès qu'il y a quelque chose à dire** (4 par tour au plus, espacées, sauf urgence :
@@ -237,7 +243,7 @@ Windows ne voit rien, choisis ta marque : l'application t'indique le logiciel du
 | Rien ne marche avec le jeu | Lance le jeu et l'application de la même façon (évite « en administrateur » pour un seul des deux) |
 | Micro « son trop faible » | Vérifie le micro choisi, le bouton muet du casque, et Paramètres Windows > Confidentialité > Microphone |
 | Il comprend mal | Parle après le bip, en phrases courtes. Si tu as une carte NVIDIA avec de la marge, choisis-la pour la reconnaissance vocale dans Mes réglages |
-| Voix robotique | C'est la voix Windows de secours : vérifie Internet, puis relance l'appli pour finir de télécharger Kyutai |
+| Voix robotique | C'est la voix Windows de secours : dans Mes réglages > Voix, choisis Julien, puis Écouter ; si ça continue, utilise « Signaler un problème » |
 | Cerveau rouge « pas connecté » ou « connexion expirée » | Clique sur **Se connecter** et termine la connexion dans le navigateur |
 | Cerveau orange « connecté avec une clé API » | Claude Code utilise une variable `ANTHROPIC_API_KEY` de ton PC : supprime-la pour revenir à l'abonnement |
 | « Limite d'utilisation atteinte » | Limite de ton abonnement : attends un peu, ou passe en clé API |
@@ -278,7 +284,7 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
 
 ```
 Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétrie LMU ─► Voix ─► Casque
- (pygame-ce) (sounddevice) (faster-whisper, sur le PC) (Claude, ChatGPT, Gemini...)  (Kyutai, en ligne, Windows)
+ (pygame-ce) (sounddevice) (faster-whisper, sur le PC) (Claude, ChatGPT, Gemini...)  (Kitten, en ligne, Windows)
 ```
 
 | Dossier / fichier | Rôle |
@@ -307,7 +313,9 @@ La feuille de route est dans [ROADMAP.md](ROADMAP.md).
 ### Licences
 
 Le format des structures de la mémoire partagée vient de pyLMUSharedMemory (licence MIT, voir
-`telemetrie/LICENCE_pyLMUSharedMemory.txt`). Voix Kyutai Pocket TTS : code MIT, voix sous leurs licences (CC0 / CC BY, certaines CC BY-NC, usage non commercial).
+`telemetrie/LICENCE_pyLMUSharedMemory.txt`). Voix Kitten TTS 2 Mini (KittenML) : licence Apache 2.0.
+Prononciation : eSpeak NG 1.52.0, programme séparé sous licence GPL v3, livré avec sa licence (dossier `espeak-ng`),
+code source : https://github.com/espeak-ng/espeak-ng/tree/1.52.0
 Le Mans Ultimate est une marque de ses propriétaires ; ce projet n'y est pas affilié.
 
 </details>
