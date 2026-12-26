@@ -15,9 +15,9 @@ from ingenieur import config as C  # noqa: E402
 from ingenieur import voix as V  # noqa: E402
 
 
-def voix_sans_son(choix="", agent="ingenieur"):
+def voix_sans_son(choix=""):
     v = V.Voix.__new__(V.Voix)  # sans ouvrir de sortie audio
-    v.moteur, _ = V.resoudre(choix, agent)
+    v.moteur, _ = V.resoudre(choix)
     v.edge_en_pause_jusqua = 0.0
     return v
 
@@ -51,30 +51,29 @@ class TestMenuUnique(unittest.TestCase):
         self.assertEqual(len(choix), 1 + 8 + 2 + 1)  # rien d'autre dans le menu
 
     def test_resoudre(self):
-        self.assertEqual(V.resoudre("", "ingenieur"), ("kitten", "julien"))
-        self.assertEqual(V.resoudre("", "strategie"), ("kitten", "camille"))
-        self.assertEqual(V.resoudre("kitten:louis", "strategie"), ("kitten", "louis"))
+        self.assertEqual(V.resoudre(""), ("kitten", "julien"))
+        self.assertEqual(V.resoudre("kitten:louis"), ("kitten", "louis"))
         self.assertEqual(V.resoudre("en_ligne:fr-FR-VivienneMultilingualNeural"),
                          ("edge", "fr-FR-VivienneMultilingualNeural"))
         self.assertEqual(V.resoudre("windows"), ("windows", ""))
 
     def test_anciennes_voix_kyutai_donnent_la_voix_par_defaut(self):
         for ancien in ("appli:Marc", "kyutai:marius", "kitten:inconnu"):
-            self.assertEqual(V.resoudre(ancien, "strategie"), ("kitten", "camille"))
+            self.assertEqual(V.resoudre(ancien), ("kitten", "julien"))
             self.assertEqual(V.libelle(ancien), V.PAR_DEFAUT)
 
     def test_depuis_config(self):
         reglages = {"choix_ingenieur": "kitten:louis", "choix_strategie": "kitten:manon", "effet_radio": "50"}
         with mock.patch.object(V.Voix, "__init__", return_value=None) as init:
             V.Voix.depuis_config(reglages, "ingenieur")
-            self.assertEqual(init.call_args.args[:2], ("kitten:louis", "ingenieur"))
-            self.assertEqual(init.call_args.args[4:6], ("0", "aucun"))  # effet radio et bruits de micro retirés
+            self.assertEqual(init.call_args.args[0], "kitten:louis")
+            self.assertEqual(init.call_args.args[3:5], ("0", "aucun"))  # effet radio et bruits de micro retirés
             V.Voix.depuis_config(reglages, "strategie")
-            self.assertEqual(init.call_args.args[:2], ("kitten:manon", "strategie"))
-            self.assertEqual(init.call_args.args[4:6], ("0", "aucun"))
+            self.assertEqual(init.call_args.args[0], "kitten:manon")
+            self.assertEqual(init.call_args.args[3:5], ("0", "aucun"))
             with mock.patch.object(V, "EFFET_RADIO_ACTIF", True):  # le jour où il revient
                 V.Voix.depuis_config(reglages, "strategie")
-                self.assertEqual(init.call_args.args[4], "30")  # radio plus propre pour le stratège
+                self.assertEqual(init.call_args.args[3], "30")  # radio plus propre pour le stratège
 
 
 class TestMigration(unittest.TestCase):
