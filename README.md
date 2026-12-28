@@ -119,10 +119,16 @@ Les nouveautés de chaque version sont sur la page **[Toutes les versions](https
   chose à régler. Clique sur une case pour la régler ou la tester.
 - **En piste**, tu n'as que la voix : aucun écran n'est fait pour le pilote. « Prendre la piste » lance la radio et
   ouvre En direct, pour l'équipier qui regarde.
+- **Pendant tes essais**, laisse simplement l'appli ouverte : dès que le jeu tourne, elle enregistre tes tours toute
+  seule, sans micro, sans voix et sans IA. L'accueil te dit combien de tours propres sont gardés. En course, sur le même
+  circuit avec la même voiture, l'ingénieur connaît alors dès le départ ta conso d'énergie et d'essence, l'usure de tes
+  pneus (gomme par gomme) et le temps d'un arrêt. Au bout de trois tours, ce sont les mesures de la course qui
+  comptent ; si elles contredisent tes essais, ils sont oubliés. Le plus utile à rouler : un relais complet, puis un
+  arrêt comme en course, en passant par la voie des stands (pas par le garage).
 - **Créer** et **Préparer** : le planning des relais, les stratégies de pneus et tes essais comparés. Tout se recalcule
   quand tu changes une hypothèse.
-- **En direct** : la course en cours (relais, classement, arrêt au stand, énergie, pneus, météo). « Suivre la course »
-  l'ouvre sans micro ni voix.
+- **En direct** : la course en cours (relais, classement, arrêt au stand, énergie, pneus, météo). Elle marche
+  aussi sans micro ni voix.
   En haut, ce que l'ingénieur vient de dire au pilote ; radio éteinte, une phrase qu'un équipier peut lui dire.
 - **Revoir** : chaque session roulée avec l'appli est gardée sur ton PC, dans le dossier `courses` des réglages.
 - **Modifier mon dashboard** (Préparer, En direct, Revoir) : glisse une tuile pour la déplacer, tire son coin pour

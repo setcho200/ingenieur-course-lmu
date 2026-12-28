@@ -175,6 +175,13 @@ function afficher() {
   bandeau(roule);
   suivreReponse();
 }
+const nTours = (n) => `${n} tour${n > 1 ? 's' : ''} propre${n > 1 ? 's' : ''}`;
+function phraseEssais(e) { // ce que l'appli garde pendant qu'il roule, et ce qu'elle savait déjà
+  if (!e) return 'J\'enregistre tout seul dès que tu roules.';
+  const avant = e.avant ? ` Je connaissais déjà ${nTours(e.avant)} ici avec cette voiture.` : '';
+  return e.course ? `Course à ${e.circuit}.${e.avant ? ` Je m'appuie sur ${nTours(e.avant)} déjà roulés ici.` : ' Aucun essai enregistré ici avec cette voiture.'}`
+    : `J'enregistre à ${e.circuit} : ${nTours(e.tours)}${e.tours ? ', gardé' + (e.tours > 1 ? 's' : '') + ' pour la course' : ' pour l\'instant'}.${avant}`;
+}
 function avantDeRouler(roule) {
   const attente = etat.lampes.some((l) => l.attente), m = etat.capture ? { titre: 'Appuie sur ton volant.', aide: 'Le bouton que tu veux, je le retiens.' } : etat.manque;
   texte($('titre'), roule ? 'Je suis à la radio.' : m ? m.titre : attente ? 'Je vérifie tout.' : 'Je suis prêt.');
@@ -182,7 +189,8 @@ function avantDeRouler(roule) {
   cacher($('regler'), roule || !(m && m.bouton));
   if (m && m.bouton) { texte($('regler'), m.bouton); $('regler').onclick = () => (m.action === 'ouvrir' ? ouvrir(m.cle) : agir(m.cle, m.action)); }
   $('rouler').className = m && !roule ? 'sec' : 'go'; texte($('rouler'), roule ? 'Voir la course en direct' : m ? 'Rouler quand même' : 'Prendre la piste');
-  cacher($('suivre'), roule); texte($('suivre'), etat.suivi ? 'Arrêter le suivi sans la voix' : 'Suivre la course sans la voix');
+  cacher($('suivre'), roule); texte($('suivre'), etat.suivi ? 'Arrêter d\'enregistrer' : 'Enregistrer sans la voix');
+  cacher($('essais'), !etat.suivi); if (etat.suivi) texte($('essais'), phraseEssais(etat.essais));
   const cle = JSON.stringify(etat.lampes); if ($('lampes').dataset.cle === cle) return; $('lampes').dataset.cle = cle;
   const actif = document.activeElement?.dataset?.ouvrir;
   $('lampes').innerHTML = etat.lampes.map((l) => `<button data-ouvrir="${l.cle}" class="${l.ok ? '' : l.attente ? 'a' : 'n'}" title="${esc(l.texte)}"><b>${esc(l.nom)}</b><span>${l.ok ? 'Prêt' : l.attente ? 'Je vérifie' : 'À régler'}</span><small>${esc(l.texte)}</small></button>`).join('');
