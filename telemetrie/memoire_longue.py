@@ -52,7 +52,6 @@ TRANCHE_TEMP_C = 5            # tranches de température de piste : 20-25, 25-30
 EFFET_CARBURANT_DEFAUT = 0.03  # HYPOTHÈSE : secondes perdues par litre d'essence à bord (valeur usuelle)
 HORS_GARAGE = "arrêt aux stands, pas au garage"   # noté sur les arrêts mesurés en direct
 MIN_TOURS = 3                 # tours propres minimum pour qu'une référence soit jugée fiable
-DELAI_ECRITURE_S = 2.0        # écritures groupées : on valide sur le disque au plus toutes les 2 s
 RAYON_DOUBLON_NOTE_M = 30     # une note identique à moins de 30 m n'est pas ajoutée deux fois
 SUFFIXE_RESULTATS = Path("steamapps") / "common" / "Le Mans Ultimate" / "UserData" / "Log" / "Results"
 
@@ -360,7 +359,6 @@ class MemoireLongue:
             self._cx.execute("PRAGMA synchronous=NORMAL")
         self._cx.executescript(SCHEMA)
         self._cx.commit()
-        self._derniere_validation = time.monotonic()
         self._en_attente = False
         self._sessions = {}          # clé de session -> id
         self._pneus = {}             # id de session -> (âge, gomme restante totale) pour deviner l'âge des pneus
@@ -368,12 +366,12 @@ class MemoireLongue:
         ref = weakref.ref(self)
         atexit.register(lambda: ref() and ref().fermer())
 
-    # ------------------------------------------------------------------ écritures groupées
-    def _ecrit(self, force=False):
-        """Valide sur le disque si le délai est passé (les lectures voient déjà les données)."""
+    # ------------------------------------------------------------------ écritures
+    def _ecrit(self):
+        """Valide tout de suite. Une écriture laissée en attente verrouillerait la base jusqu'au tour suivant : un
+        second suivi (radio lancée pendant que l'enregistrement s'ouvre) attendrait ce verrou et figerait la radio."""
         self._en_attente = True
-        if force or time.monotonic() - self._derniere_validation >= DELAI_ECRITURE_S:
-            self.vider()
+        self.vider()
 
     def vider(self):
         """Écrit tout de suite sur le disque ce qui est en attente."""
@@ -381,7 +379,6 @@ class MemoireLongue:
             if self._en_attente and self._cx is not None:
                 self._cx.commit()
                 self._en_attente = False
-            self._derniere_validation = time.monotonic()
 
     def fermer(self):
         with self._verrou:
@@ -704,7 +701,7 @@ class MemoireLongue:
                 # Même session déjà importée depuis une copie du fichier.
                 self._cx.execute("INSERT OR IGNORE INTO fichiers VALUES (?,?,?,?)",
                                  (empreinte, str(chemin_xml), cle_s, time.time()))
-                self._ecrit(force=True)
+                self._ecrit()
                 return {"importe": False, "raison": "session déjà importée"}
             joueurs = [v for v in r["voitures"] if (pilote and v["pilote"] == pilote) or (not pilote and v["joueur"])]
             moi = joueurs[0] if len(joueurs) == 1 else None
@@ -756,7 +753,7 @@ class MemoireLongue:
                 bilan["raison"] = "plusieurs pilotes humains : donne le nom du pilote pour importer ses tours"
             self._cx.execute("INSERT OR IGNORE INTO fichiers VALUES (?,?,?,?)",
                              (empreinte, str(chemin_xml), cle_s, time.time()))
-            self._ecrit(force=True)
+            self._ecrit()
         return bilan
 
     def importer_dossier(self, dossier=None, pilote=None):
