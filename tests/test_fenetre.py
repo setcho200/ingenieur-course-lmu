@@ -116,12 +116,47 @@ class TestFenetre(unittest.TestCase):
         fiche = config.dossier() / "recolte" / "piste" / "x.json"
         fiche.parent.mkdir(parents=True)
         fiche.write_text("{}", encoding="utf-8")
-        self.assertIsNone(self.pont.agir("reglages", "effacer_donnees"))
+        self.assertIsNone(self.pont.agir("donnees", "effacer_donnees"))
         self.assertTrue(fiche.exists())
-        self.assertIn(["effacer_donnees", "Confirmer : tout effacer"], self.pont.panneau("reglages")["boutons"])
-        self.assertIsNone(self.pont.agir("reglages", "effacer_donnees"))
+        self.assertIn(["effacer_donnees", "Confirmer : tout effacer"], self.pont.panneau("donnees")["boutons"])
+        self.assertIsNone(self.pont.agir("donnees", "effacer_donnees"))
         self.assertFalse(fiche.exists())
-        self.assertIn(["effacer_donnees", "Effacer ces données"], self.pont.panneau("reglages")["boutons"])
+        self.assertIn(["effacer_donnees", "Effacer ces données"], self.pont.panneau("donnees")["boutons"])
+
+    def exporter(self, suivi=None):
+        with tempfile.TemporaryDirectory() as sortie, mock.patch.object(self.pont, "_suivi", lambda: suivi), \
+                mock.patch("ingenieur.rapport.dossier_sortie", lambda: Path(sortie)), \
+                mock.patch.object(self.pont, "_ouvrir_fichier") as ouvert:
+            self.assertIsNone(self.pont.agir("donnees", "exporter"))
+            fin = time.monotonic() + 10
+            while self.pont.etat()["export"] == "encours" and time.monotonic() < fin:
+                time.sleep(0.01)
+            return ouvert, [f.name for f in Path(sortie).rglob("*.zip")]
+
+    def test_telecharger_pendant_et_apres_la_course(self):
+        en_piste = mock.Mock(drapeau_a_damier=False, **{"pret.return_value": True})
+        ouvert, fichiers = self.exporter(en_piste)
+        self.assertEqual((self.pont.etat()["export"], fichiers), ("pret", ["1-a-envoyer.zip"]))
+        ouvert.assert_not_called()                      # rien ne passe devant le jeu
+        self.assertIn("Refais-le après la course", self.pont.panneau("donnees")["texte"])
+        ouvert, _ = self.exporter()
+        ouvert.assert_called_once()
+        self.assertIn(["ouvrir_export", "Ouvrir le dossier"], self.pont.panneau("donnees")["boutons"])
+
+    def test_telechargement_rate_se_dit(self):
+        with mock.patch("ingenieur.dossier.preparer", side_effect=OSError("disque plein")), mock.patch("traceback.print_exc"):
+            self.exporter()
+        self.assertEqual(self.pont.etat()["export"], "rate")
+        self.assertIn("disque plein", self.pont.panneau("donnees")["texte"])
+
+    def test_ne_plus_garder_ferme_le_carnet(self):
+        self.pont._ouvrir_carnet()
+        self.assertIsNotNone(self.pont._carnet)
+        self.pont.agir("donnees", "garder", "non")
+        self.assertIsNone(self.pont._carnet)
+        self.pont.agir("donnees", "garder", "oui")
+        self.assertIsNotNone(self.pont._carnet)
+        self.pont._carnet.fermer()
 
     def test_page_complete(self):
         page = fenetre.dossier_page()

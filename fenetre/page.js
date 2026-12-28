@@ -14,7 +14,7 @@ const VUES = { courses: pageCourses, creer: pageCreer, preparer: pagePreparer, d
 async function aller(p) {
   if (enModif()) ACT.fini();
   page = p; E.sel = null; E.choix = false; E.avant = null; souris = null;
-  $('rail').innerHTML = RAIL.map(([k, n, i]) => `<button data-go="${k}" ${k === (p === 'accueil' ? p : 'courses') ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `<button class="fin" data-ouvrir="reglages">${ic('reglages')}Réglages</button>`;
+  $('rail').innerHTML = RAIL.map(([k, n, i]) => `<button data-go="${k}" ${k === (p === 'accueil' ? p : 'courses') ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `<button class="fin" data-ouvrir="donnees">${ic('donnees')}Mes données</button><button data-ouvrir="reglages">${ic('reglages')}Réglages</button>`;
   cacher($('accueil'), p !== 'accueil'); cacher($('page'), !VUES[p]);
   const assiste = !!SUGGESTIONS[p]; cacher(document.querySelector('aside'), !assiste); $('app').className = assiste ? 'assiste' : '';
   E.assorti = null; $('dashs').dataset.cle = ''; onglets(); if (VUES[p]) rendre(); if (assiste) discussion(); $('page').scrollTop = 0;
@@ -236,7 +236,7 @@ async function remplir() {
 
 // Autodiagnostic de la télémétrie, dans le panneau du jeu : une phrase, puis une ligne par famille de données.
 const ETATS_CONTROLE = { ok: 'Bien lu', souci: 'Mal lu', attente: 'Pas encore', absent: 'Non reçu' };
-let controleTournait = false;
+let controleTournait = false, exportVu = null;
 function controle() {
   const c = ouvert === 'jeu' ? etat?.controle : null, P = $('p-controle');
   cacher(P, !c); if (!c) return;
@@ -267,6 +267,7 @@ async function lire() {
   etat = await pont().etat();
   afficher();
   if ($('panneau').open && etat.lampes.some((l) => l.cle === ouvert)) texte($('p-texte'), etat.lampes.find((l) => l.cle === ouvert).texte);
+  if (etat.export !== exportVu) { exportVu = etat.export; if ($('panneau').open && ouvert === 'donnees') await remplir(); }
   if ($('panneau').open && ouvert === 'jeu') {
     const tourne = !!etat.controle?.en_cours; controle();
     if (controleTournait && !tourne) await remplir(); // il a fini tout seul : le bouton redevient « Vérifier »
