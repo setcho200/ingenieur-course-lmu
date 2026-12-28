@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from telemetrie.memoire_longue import (  # noqa: E402
-    EFFET_CARBURANT_DEFAUT, MemoireLongue, cle_circuit, cle_conditions, cle_voiture, rythme_corrige_carburant)
+    EFFET_CARBURANT_DEFAUT, HORS_GARAGE, MemoireLongue, cle_circuit, cle_conditions, cle_voiture, rythme_corrige_carburant)
 
 EXEMPLE = Path(__file__).parent / "donnees" / "resultats_exemple_R1.xml"
 CTX = {"circuit": "Circuit de la Sarthe", "voiture": "Ferrari 499P", "classe": "Hypercar",
@@ -116,7 +116,9 @@ class TestReferences(unittest.TestCase):
             for t in tours_synthetiques(graine=s):
                 m.enregistrer_tour(dict(CTX, session=f"s{s}"), t)
         for perte in (62, 65, 71):
-            m.enregistrer_arret(dict(CTX, session="s0"), {"tour": perte, "perte_s": perte, "pneus": True})
+            m.enregistrer_arret(dict(CTX, session="s0"), {"tour": perte, "perte_s": perte, "pneus": True,
+                                                                "details": HORS_GARAGE})
+        m.enregistrer_arret(dict(CTX, session="s0"), {"tour": 99, "perte_s": 240})      # un retour au garage
         ref = m.references("Le Mans", "Ferrari 499P", cle_conditions(0, 27))
         self.assertEqual(ref["conditions_utilisees"], "exactes")
         self.assertEqual(ref["sessions"], 2)

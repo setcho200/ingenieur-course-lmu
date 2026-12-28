@@ -9,7 +9,7 @@ Le hasard est compté : un full course yellow peut offrir un arrêt à moitié p
 donc rester dehors ou remplir un peu plus garde parfois une chance d'économiser un arrêt.
 
 Tout est mesuré en course (arrêts de toutes les voitures de la classe, conso, usure, FCY déjà vus). Quand une
-valeur n'a pas encore été vue, on prend une hypothèse, et `sources` le dit.
+valeur n'a pas encore été vue, on prend celle des essais (telemetrie/acquis.py), sinon une hypothèse, et `sources` le dit.
 Aucune IA : l'ingénieur reçoit la décision et son coût en secondes, il n'a plus qu'à la dire.
 
 Ce que le plan ne sait pas : pluie, trafic à la sortie, trains de pneus restants, bagarre avec un rival précis.
@@ -19,6 +19,7 @@ import math
 
 import numpy as np
 
+from .acquis import ECART_USURE, POIDS_USURE_MAX, TOURS_POUR_JUGER, completer
 from .memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets
 
 PAS = 0.125                    # l'autonomie est comptée par huitièmes de tour
@@ -120,15 +121,16 @@ def cout_arret(suivi):
     lignes, voies = [], []
     for v in voitures:
         for a in v.arrets_mesures:
-            if a.get("reparation"):     # la durée d'une réparation ne dit rien des arrêts suivants
+            if a.get("reparation") or a.get("garage"):     # leur durée ne dit rien des arrêts suivants
                 continue
             if a.get("plein_ajoute_pct") is not None and a["pneus"] is not None and 0 < a["duree_arret_s"] < 180:
                 lignes.append((1.0, a["plein_ajoute_pct"] / 100, float(bool(a["pneus"])), a["duree_arret_s"]))
         voies += _pertes_voie(suivi, v)
     # Moindres carrés, tirés vers l'hypothèse de départ : quelques arrêts suffisent à corriger, un seul arrêt
     # bizarre ne renverse pas tout.
-    a_priori = np.array(ARRET_DEFAUT)
-    poids = np.diag([0.02, 0.1, 0.1])
+    appris = suivi.acquis.get("arret") or {}
+    a_priori = np.array([appris[k] for k in ("fixe_s", "plein_s", "pneus_s")] if appris else ARRET_DEFAUT)
+    poids = np.diag([min(2.0, appris["arrets"] / 3)] * 3 if appris else [0.02, 0.1, 0.1])
     if lignes:
         M = np.array(lignes)
         X, y = M[:, :3], M[:, 3]
@@ -139,12 +141,14 @@ def cout_arret(suivi):
         estime = suivi.dernier.get("carburant", {}).get("arret_estime_s")
         if estime:
             estime -= suivi.dernier.get("degats", {}).get("reparation_estimee_s") or 0     # comptée à part
-        if estime and estime > 0:
+        if estime and estime > 0 and not appris:
             coef = a_priori * min(3.0, max(0.5, estime / a_priori.sum()))
     voie = _mediane(voies)
+    if voie is None and appris:
+        voie = appris.get("voie_s")
     return {"voie_s": VOIE_STANDS_DEFAUT_S if voie is None else voie, "fixe_s": float(coef[0]),
             "plein_s": float(coef[1]), "pneus_s": float(coef[2]), "arrets_mesures": len(lignes),
-            "voie_mesuree": voie is not None}
+            "voie_mesuree": bool(voies), "des_essais": bool(appris) and appris.get("voie_s") is not None}
 
 
 def _pertes_voie(suivi, v):
@@ -155,6 +159,8 @@ def _pertes_voie(suivi, v):
         return []
     ref, res = _mediane(normaux), []
     for a in v.arrets_mesures:
+        if a.get("garage"):
+            continue
         # selon le circuit, l'arrêt est compté dans le tour d'entrée ou dans celui de sortie
         for n in (a["tour"], a["tour"] + 1):
             t1, t2 = tours.get(n), tours.get(n + 1)
@@ -175,7 +181,7 @@ def _sous_fcy(suivi, tour):
 
 
 def pneus(suivi):
-    """(s perdues par tour d'âge, s par litre à bord, âge maxi, mesuré ?)"""
+    """(s perdues par tour d'âge, s par litre à bord, âge maxi, d'où ça vient : "course", "essais" ou None)"""
     lignes = [{"temps": t["temps"], "age": t.get("age_pneus"), "carbu": t.get("carbu_fin_l"), "session": 0}
               for t in suivi.tours_joueur if t.get("propre") and t.get("temps") and t.get("age_pneus") is not None]
     if lignes:
@@ -184,16 +190,26 @@ def pneus(suivi):
     eff = _estimer_effets(lignes) if len(lignes) >= 6 else {}
     n, b = len(lignes), eff.get("degradation")
     k = eff.get("effet_carburant") or EFFET_CARBURANT_DEFAUT
-    if b is None:
-        deg = DEGRADATION_DEFAUT
-    else:
-        # Peu de tours : la pente mesurée est bruitée, on la mélange à l'hypothèse de départ.
-        deg = (max(0.0, b) * n + DEGRADATION_DEFAUT * 8) / (n + 8)
     usures = [max(t["usure_pct"].values()) for t in suivi.tours_joueur[-12:]
               if t.get("usure_pct") and not t["sortie_stands"] and not t["jaune"]]
+    connu = suivi.acquis
+    usure_essais = max(connu["usure"].values()) if connu.get("usure") else None
     par_tour = _mediane(usures)
+    # L'usure en course n'a rien à voir avec celle des essais (autre réglage du serveur) : on oublie les essais.
+    comparable = not (usure_essais and len(usures) >= 3 and abs(par_tour / usure_essais - 1) > ECART_USURE)
+    depart, poids, source = DEGRADATION_DEFAUT, 8, None
+    if connu.get("degradation") is not None and connu["tours"] >= 6 and comparable:
+        depart, poids, source = max(0.0, connu["degradation"]), min(POIDS_USURE_MAX, connu["tours"]), "essais"
+    if b is None:
+        deg = depart
+    else:
+        # Peu de tours : la pente mesurée est bruitée, on la mélange à celle des essais ou à l'hypothèse de départ.
+        deg = (max(0.0, b) * n + depart * poids) / (n + poids)
+        source = "essais" if source and n < poids else "course"
+    if len(usures) < TOURS_POUR_JUGER:
+        par_tour = completer(usures, usure_essais, ECART_USURE)[0]
     age_maxi = int((100 - USURE_MINI_PCT) / par_tour) if par_tour else 40
-    return deg, k, max(8, min(80, age_maxi)), b is not None
+    return deg, k, max(8, min(80, age_maxi)), source
 
 
 def chance_fcy(suivi, tour_s):
@@ -359,7 +375,7 @@ def _analyse(suivi):
         return {}
     st, cb = suivi.analyse_strategie(), suivi.analyse_carburant()
     restant, relais = st.get("tours_avant_arrivee"), st.get("tours_par_relais_plein")
-    tour_s = suivi.analyse_rythme().get("moyenne_3")
+    tour_s = suivi.rythme_prevu()
     autonomie = suivi.autonomie_precise()
     if restant is None or not relais or relais < 2 or not tour_s or autonomie is None or cb.get("estimation_provisoire"):
         return {}
@@ -367,7 +383,7 @@ def _analyse(suivi):
     # On se place au prochain passage devant les stands, en fin de tour.
     avant_entree = max(0.0, 0.95 - f)
     restant_ici = restant - avant_entree
-    deg, k_l, age_maxi, deg_mesuree = pneus(suivi)
+    deg, k_l, age_maxi, source_pneus = pneus(suivi)
     arret = cout_arret(suivi)
     age = max(0, j["tours_completes"] - suivi.tour_debut_pneus)
     fcy = bool(e.get("drapeaux", {}).get("full_course_yellow"))
@@ -386,7 +402,9 @@ def _analyse(suivi):
     r["cout_arret"] = arret
     suivi.arret_prevu = (j["tours_completes"], r["arret"])      # il demandera peut-être dans la voie des stands
     r["degradation_s_par_tour"] = round(deg, 3)
-    r["sources"] = {"arret": arret["arrets_mesures"] > 0 and arret["voie_mesuree"], "pneus": deg_mesuree}
+    r["sources"] = {"arret": arret["arrets_mesures"] > 0 and arret["voie_mesuree"], "pneus": source_pneus == "course"}
+    r["des_essais"] = {"arret": arret["des_essais"], "pneus": source_pneus == "essais",
+                       "conso": bool(cb.get("conso_des_essais"))}
     return r
 
 
@@ -474,8 +492,12 @@ def lignes(p):
     if len(a) > 1:
         res.append("arrêts suivants : " + " ; ".join(f"tour {x['tour']}, {quoi_faire(x)}" for x in a[1:4])
                    + (f" ; puis {len(a) - 4} autre(s)" if len(a) > 4 else ""))
-    if not all(p["sources"].values()):
-        res.append("plan provisoire : " + " et ".join(
-            t for k, t in (("arret", "la durée des arrêts"), ("pneus", "l'usure des pneus")) if not p["sources"][k])
-            + " pas encore mesurée en course")
+    noms = {"conso": "la conso", "arret": "la durée des arrêts", "pneus": "l'usure des pneus"}
+    essais = p.get("des_essais") or {}
+    appris = [t for k, t in noms.items() if essais.get(k) and not p["sources"].get(k)]
+    inconnus = [t for k, t in noms.items() if not p["sources"].get(k, True) and not essais.get(k)]
+    if appris:
+        res.append("connu par ses essais, la course n'a pas encore tout mesuré : " + ", ".join(appris))
+    if inconnus:
+        res.append("plan provisoire : " + " et ".join(inconnus) + " pas encore mesurée en course")
     return res

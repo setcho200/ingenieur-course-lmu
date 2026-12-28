@@ -168,6 +168,8 @@ Objectifs fixés et mesurés sur la fausse course (tests unitaires) :
 - **V1.0 Mémoire** (`telemetrie/memoire_longue.py`, SQLite local) : références par voiture × circuit ×
   conditions, conso, dégradation, perte aux stands, habitudes du coach d'une session à l'autre, conso des
   rivaux, notes de circuit par distance, import des résultats XML de LMU, briefing d'avant-course.
+- **Des essais à la course** (`telemetrie/acquis.py`) : la mémoire nourrit les calculs (autonomie, usure, plan, coût
+  d'un arrêt) dès le départ, puis s'efface au troisième tour mesuré. Preuve : `python -m banc.essais --graines 5300-5339`.
 - **Deux agents** : `construire_contexte(suivi, question, agent="strategie" | "ingenieur")`. Le stratège
   reçoit course, carburant, muret, calculs du stratège, météo, incidents ; l'ingénieur reçoit rythme,
   secteurs, virages, COACHING, pilotage par virage, pneus, voiture, dégâts. Chaque tableau fait moins de

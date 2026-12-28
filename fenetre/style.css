@@ -154,6 +154,7 @@ aside h2{font-size:15px}#vu{color:var(--doux);font-size:12px;margin-bottom:8px}
 .large{padding:26px clamp(20px,4vw,60px);flex:1;display:flex;flex-direction:column;gap:18px;font-size:16px}
 .gros{font-size:clamp(40px,5.4vw,76px);line-height:1;font-stretch:112%;font-weight:700}.large h1:not(.gros){font-size:30px}
 #aide{color:var(--doux);font-size:17px;max-width:70ch;min-height:1.4em}
+#essais{font-size:17px;max-width:70ch}
 .rang{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
 #lampes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 #lampes button{text-align:left;border:1px solid var(--bord);border-radius:7px;background:linear-gradient(#0f211e,#0a1513);padding:10px 13px;min-height:84px;display:flex;flex-direction:column;gap:3px}
