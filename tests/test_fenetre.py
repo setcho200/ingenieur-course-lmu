@@ -78,6 +78,31 @@ class TestFenetre(unittest.TestCase):
         self.assertTrue(self.pont.agir("reglages", "reglage", ["cerveau", "cle_api", "x"]))
         self.assertTrue(self.pont.agir("reglages", "reglage", ["annonces", "niveau", "n'importe quoi"]))
 
+    def test_choisir_son_ia_et_coller_sa_cle(self):
+        with mock.patch.object(fenetre.Pont, "_verifier_claude"):
+            self.assertIsNone(self.pont.agir("claude", "ia", "gemini"))
+            p = self.pont.panneau("claude")
+            self.assertEqual(p["titre"], "Ton IA : Gemini")
+            self.assertEqual([m[0] for m in p["menus"]], ["ia", "modele_ia"])  # Gemini : clé seulement
+            self.assertIn("GRATUITE", p["aide"])
+            self.assertTrue(self.pont.agir("claude", "mode_ia", "abonnement"))
+            self.assertTrue(self.pont.agir("claude", "cle_ia", "abc"))
+            self.assertIsNone(self.pont.agir("claude", "cle_ia", " AIzaSyTEST1234567890wxyz \n"))
+            self.assertEqual(config.charger()["cerveau"]["cle_gemini"], "AIzaSyTEST1234567890wxyz")
+            p = self.pont.panneau("claude")
+            self.assertNotIn("AIzaSyTEST", json.dumps(p))  # la clé n'est jamais renvoyée à la page
+            self.assertIn("wxyz", p["champs"][0][2])
+            self.assertEqual(self.pont.etat()["lampes"][0]["nom"], "Gemini")
+            self.assertIsNone(self.pont.agir("claude", "ia", "openai"))
+            p = self.pont.panneau("claude")
+            self.assertEqual(p["menus"][1][2], "abonnement")
+            self.assertNotIn("champs", p)
+            self.assertIsNone(self.pont.agir("claude", "modele_ia", "gpt-6.2-sol"))
+            self.assertEqual(config.charger()["cerveau"]["modele_codex"], "gpt-6.2-sol")
+            self.assertTrue(self.pont.agir("claude", "modele_ia", "n'importe quoi"))
+            self.assertIsNone(self.pont.agir("claude", "mode_ia", "api"))
+            self.assertIn("champs", self.pont.panneau("claude"))
+
     def test_reglage_fin_de_la_fenetre_classique_conserve(self):
         self.pont._modifier("voix", "effet_radio", "45")
         menu = next(m for m in self.pont.panneau("reglages")["menus"] if m[0] == "voix.effet_radio")

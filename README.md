@@ -144,13 +144,15 @@ L'onglet **Préparer la session** vérifie tout à chaque ouverture
    |---|---|---|
    | **Claude** (Anthropic) | ✅ Pro ou plus, via **Claude Code** (programme officiel) | ✅ |
    | **ChatGPT** (OpenAI) | ✅ Plus ou plus, via **Codex** (programme officiel) | ✅ |
-   | **Gemini** (Google) | ❌ Google ne l'autorise pas dans une autre appli | ✅ **gratuite** jusqu'à une limite (Google AI Studio) |
+   | **Gemini** (Google) | ❌ Google ne l'autorise pas dans une autre appli | ✅ **gratuite** jusqu'à une limite par jour (Google AI Studio, sans carte bancaire) |
    | **Mistral** (Le Chat) | ❌ | ✅ |
    | **Grok** (xAI) | ❌ | ✅ |
    | **DeepSeek** | ❌ | ✅ très bon marché |
 
    - **Abonnement** : **Installer** (une fenêtre bleue installe le programme officiel), puis **Se connecter**
      dans ton navigateur. La pastille passe au vert toute seule.
+   - Dans la fenêtre principale, touche la première lampe : tu y choisis l'IA, l'abonnement ou la clé, le modèle,
+     et tu colles ta clé. Les **Réglages avancés** (ancienne fenêtre) gardent tout le reste.
    - **Clé API** : **Créer une clé** ouvre la bonne page chez le fournisseur, puis **Entrer ma clé**.
      **Actualiser la liste** affiche tous les modèles auxquels ta clé donne accès.
    - **Question test** vérifie que l'IA répond vraiment. Toutes les IA ont les mêmes fonctions : questions,
@@ -218,12 +220,16 @@ Oui, de cette façon. L'application n'utilise pas ta connexion elle-même : elle
 officiel (**Claude Code** d'Anthropic, ou **Codex** d'OpenAI) que tu connectes toi-même à ton abonnement,
 et lui pose les questions de course. Elle ne voit jamais ton mot de passe ni tes identifiants.
 Pour Gemini, Google interdit ce fonctionnement avec les offres grand public : l'application passe donc
-par une clé API (gratuite jusqu'à une certaine limite).
+par une clé API (gratuite jusqu'à une limite par jour). Depuis juin 2026, Google ne sert d'ailleurs plus
+les abonnements Gemini dans son propre programme en ligne de commande. Si un modèle Gemini atteint sa limite
+gratuite, l'application passe toute seule au suivant (chaque modèle a sa propre limite).
 
 **Quelle IA choisir ?**
 Pour la radio, la rapidité compte le plus. Claude Haiku via Claude Code ou en clé API est le plus rapide
-et le mieux testé. ChatGPT via Codex répond d'un bloc, donc quelques secondes plus tard. Gemini en clé API
-est un bon choix gratuit.
+et le mieux testé. ChatGPT via Codex répond d'un bloc, donc une ou deux secondes plus tard (l'application
+remplace les longues consignes de programmeur de Codex par celles de l'ingénieur et prend GPT-6 Luna, le
+modèle le plus rapide). Gemini en clé API est un bon choix gratuit ; en endurance, garde l'analyse continue
+sur « Arrêt » ou « Éco » pour rester dans la limite gratuite.
 
 **Il faut une grosse carte graphique ?**
 Non. La reconnaissance vocale tourne sur le processeur, et l'IA tourne dans le cloud. LMU garde

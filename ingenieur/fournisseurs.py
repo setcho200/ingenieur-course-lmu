@@ -36,19 +36,20 @@ FOURNISSEURS = {
         "page_cle": "https://platform.openai.com/api-keys",
         "prefixe": "sk-",
         "modeles": {
-            "gpt-5.6-luna": ("GPT-5.6 Luna (rapide, conseillé)", 0.20, 1.20),
-            "gpt-6-luna": ("GPT-6 Luna (rapide, le moins cher)", 0.10, 0.50),
-            "gpt-5.4-mini": ("GPT-5.4 mini", 0.75, 4.50),
-            "gpt-6.2-sol": ("GPT-6.2 Sol (plus lent)", 2.00, 10.00),
+            "gpt-6-luna": ("GPT-6 Luna (rapide, conseillé)", 0.10, 0.50),
+            "gpt-6.1-terra": ("GPT-6.1 Terra (rapide)", None, None),
+            "gpt-6.1-sol": ("GPT-6.1 Sol (plus lent)", None, None),
         },
         "effort": "low",
         "jetons_max": "max_completion_tokens",
+        "jetons": 2000,  # la réflexion compte dans la limite : 500 couperait des réponses
     },
     "gemini": {
         "nom": "Gemini (Google)",
         "abonnement": None,
-        "raison_sans_abonnement": "Google n'autorise pas l'abonnement Gemini dans une autre application.",
-        "tarif": "gratuite jusqu'à une certaine limite (Google AI Studio), puis facturée à l'usage",
+        "raison_sans_abonnement": "Google n'autorise pas l'abonnement Gemini dans une autre application. "
+                                  "La clé de Google AI Studio est gratuite (compte Google, sans carte bancaire).",
+        "tarif": "gratuite jusqu'à une limite par jour (Google AI Studio), puis facturée à l'usage",
         "url": "https://generativelanguage.googleapis.com/v1beta/openai",
         "page_cle": "https://aistudio.google.com/apikey",
         "prefixe": "AI",
@@ -58,6 +59,9 @@ FOURNISSEURS = {
             "gemini-3.6-flash": ("Gemini 3.6 Flash", 0.30, 2.50),
         },
         "effort": "low",
+        "jetons": 2000,
+        # Offre gratuite : chaque modèle a sa propre limite. Quand l'un est épuisé, on passe au suivant.
+        "secours": ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
     },
     "mistral": {
         "nom": "Le Chat (Mistral AI)",
@@ -100,8 +104,65 @@ FOURNISSEURS = {
     },
 }
 ORDRE = ["claude", "openai", "gemini", "mistral", "grok", "deepseek"]
+MODELES_CLAUDE = {"claude-haiku-5-5": "Haiku 5.5 (le plus rapide, conseillé)",
+                  "claude-sonnet-5-5": "Sonnet 5.5 (plus lent en course)",
+                  "claude-opus-5-5": "Opus 5.5 (lent, pour analyser)"}
+
+# Pas à pas affiché dans la fenêtre principale, selon l'IA et le mode.
+AIDES = {
+    ("claude", "abonnement"): (
+        "1. Clique sur « Se connecter » : si Claude Code manque, une fenêtre l'installe d'abord (une minute), "
+        "puis reclique.\n2. Connecte-toi à ton compte Claude dans le navigateur.\n3. La lampe s'allume toute seule.\n"
+        "Il faut Claude Pro ou plus. L'appli ne voit jamais ton mot de passe."),
+    ("openai", "abonnement"): (
+        "1. Clique sur « Se connecter » : si Codex manque, une fenêtre installe Node.js puis Codex (quelques minutes), "
+        "puis reclique.\n2. Choisis « Sign in with ChatGPT » et connecte-toi dans le navigateur.\n"
+        "3. La lampe s'allume toute seule.\nIl faut ChatGPT Plus ou plus (Codex n'est pas dans Free ni Go). "
+        "OpenAI permet d'utiliser Codex dans tes propres scripts ; l'appli ne voit jamais tes identifiants. "
+        "Réponses d'un bloc : une ou deux secondes de plus qu'avec Claude."),
+    ("gemini", "api"): (
+        "Google n'autorise pas l'abonnement Gemini dans une autre appli, mais sa clé est GRATUITE :\n"
+        "1. Clique sur « Créer une clé gratuite » et connecte-toi avec ton compte Google (pas de carte bancaire).\n"
+        "2. « Create API key », puis copie la clé (elle commence par AI).\n3. Colle-la ici et clique sur « Enregistrer ».\n"
+        "L'offre gratuite a une limite par jour : garde l'analyse continue sur « Arrêt » ou « Éco » en endurance. "
+        "Si un modèle atteint sa limite, l'appli passe toute seule au suivant."),
+}
+
+
+def aide(f, mode):
+    if (f, mode) in AIDES:
+        return AIDES[(f, mode)]
+    nom = FOURNISSEURS[f]["nom"].split(" (")[0]
+    return (f"1. Clique sur « Créer une clé » et connecte-toi à ton compte {nom}.\n2. Crée une clé et copie-la.\n"
+            "3. Colle-la ici et clique sur « Enregistrer ».\nFacturé à l'usage par le fournisseur : quelques centimes "
+            "par course avec le modèle conseillé. La clé reste sur ce PC.")
+
+
+def modeles_choix(cfg, f, mode):
+    """[(identifiant, libellé)] pour le menu « Modèle »."""
+    if f == "claude":
+        return list(MODELES_CLAUDE.items())
+    if f == "openai" and mode == "abonnement":
+        return [("", "GPT-6 Luna, le plus rapide (conseillé)"), ("gpt-6.2-sol", "GPT-6.2 Sol (plus lent)"),
+                ("gpt-6.3-astra", "GPT-6.3 Astra (le plus lent)")]
+    choix = [(m, libelle) for m, (libelle, *_p) in FOURNISSEURS[f].get("modeles", {}).items()]
+    for m in cfg.get("cerveau", f"liste_{f}", fallback="").split(","):
+        if m.strip() and m.strip() not in [c[0] for c in choix]:
+            choix.append((m.strip(), m.strip()))
+    return choix
+
+
+def cle_reglage_modele(f, mode):
+    if f == "claude":
+        return "modele"
+    return "modele_codex" if (f == "openai" and mode == "abonnement") else f"modele_{f}"
+
+
+def cle_reglage_cle(f):
+    return "cle_api" if f == "claude" else f"cle_{f}"
 JETONS_REPONSE = 500  # réponses radio courtes
 DELAI_S = 60
+REESSAI_LIMITE_S = 600
 
 
 class ErreurIA(Exception):
@@ -176,6 +237,9 @@ def traduire(f, statut, texte):
     """Message d'erreur HTTP d'un fournisseur -> phrase courte en français."""
     nom = FOURNISSEURS[f]["nom"].split(" (")[0]
     t = (texte or "").lower()
+    if f == "gemini" and statut == 429:
+        return ("Limite gratuite de Gemini atteinte pour l'instant. Attends une minute, ou choisis un autre modèle "
+                "(Flash-Lite a sa propre limite).")
     if statut in (401, 403) or "api key" in t or "api_key" in t:
         return f"Clé API {nom} refusée. Vérifie ta clé dans l'étape 1."
     if statut == 402 or "credit" in t or "billing" in t or "quota" in t or "insufficient" in t:
@@ -255,6 +319,8 @@ class IngenieurCompatible:
         self.dernier_usage = {}
         self.premier_mot_s = None
         self._sans_options = False  # le modèle a refusé effort / limite : on ne les renvoie plus
+        self._essayes = set()       # modèles dont la limite gratuite est épuisée
+        self._modele_choisi, self._limite_a = modele, 0.0
         self._client = httpx.Client(timeout=httpx.Timeout(DELAI_S, connect=10), transport=transport)
 
     def oublier(self):
@@ -262,6 +328,12 @@ class IngenieurCompatible:
 
     def fermer(self):
         self._client.close()
+
+    def _modele_secours(self):
+        """Le modèle suivant de l'offre gratuite (Gemini), une seule fois par modèle."""
+        self._essayes.add(self.modele)
+        self._limite_a = time.monotonic()
+        return next((m for m in self.infos.get("secours", []) if m not in self._essayes), None)
 
     def _corps(self, message):
         corps = {
@@ -271,7 +343,7 @@ class IngenieurCompatible:
             "stream_options": {"include_usage": True},
         }
         if not self._sans_options:
-            corps[self.infos.get("jetons_max", "max_tokens")] = JETONS_REPONSE
+            corps[self.infos.get("jetons_max", "max_tokens")] = self.infos.get("jetons", JETONS_REPONSE)
             if self.infos.get("effort"):
                 corps["reasoning_effort"] = self.infos["effort"]  # réfléchir le moins possible : plus rapide
         return corps
@@ -290,6 +362,10 @@ class IngenieurCompatible:
                                                       "unrecognized", "not supported", "stream_options")):
                     self._sans_options = True
                     return None, None  # on réessaie sans les options
+                suivant = self._modele_secours() if r.status_code == 429 else None
+                if suivant:
+                    self.modele = suivant
+                    return None, None  # limite gratuite de ce modèle épuisée : on réessaie avec le suivant
                 raise ErreurIA(traduire(self.fournisseur, r.status_code, detail))
             for ligne in r.iter_lines():
                 if not ligne.startswith("data:"):
@@ -317,9 +393,14 @@ class IngenieurCompatible:
         message = construire_message(question, telemetrie, self.echanges, self.prenom, self.cfg)
         sortie = au_fil or (lambda x: afficher(x, end="", flush=True))
         self.premier_mot_s = None
+        if self._essayes and time.monotonic() - self._limite_a > REESSAI_LIMITE_S:
+            self._essayes.clear()   # les limites gratuites se rechargent : on revient au modèle choisi
+            self.modele = self._modele_choisi
         try:
             texte, usage = self._flux(message, sortie)
-            if texte is None:
+            for _ in range(len(self.infos.get("secours", [])) + 1):
+                if texte is not None:
+                    break
                 texte, usage = self._flux(message, sortie)
         except httpx.TimeoutException as err:
             raise ErreurIA(f"{self.infos['nom'].split(' (')[0]} ne répond pas (délai dépassé).") from err
