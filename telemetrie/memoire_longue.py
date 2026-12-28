@@ -42,6 +42,8 @@ import unicodedata
 import weakref
 from pathlib import Path
 
+import edition
+
 from . import resultats_xml
 from .circuits import identifiant, nom_circuit, trouver_circuit
 
@@ -275,8 +277,8 @@ def rythme_corrige_carburant(tours, effet_s_par_l=None):
 def dossier_par_defaut():
     """%APPDATA%\\IngenieurCourseIA sous Windows, ~/.IngenieurCourseIA ailleurs."""
     if sys.platform == "win32":
-        return Path(os.environ.get("APPDATA", Path.home())) / "IngenieurCourseIA"
-    return Path.home() / ".IngenieurCourseIA"
+        return Path(os.environ.get("APPDATA", Path.home())) / edition.CODE
+    return Path.home() / f".{edition.CODE}"
 
 
 def _bibliotheques_steam():

@@ -2,13 +2,13 @@
 #  - IngenieurCourseIA-Setup.exe : installeur classique (le plus simple pour tout le monde) ;
 #  - IngenieurCourseIA-windows.zip : version portable, sans installation.
 # À chaque modification : onglet « Actions », section « Artifacts ».
-# À chaque modification de main : page « Releases », version lue dans le fichier VERSION
+# À chaque modification de main (édition hors ligne) ou de equipe (édition en équipe) : page « Releases », version lue dans le fichier VERSION
 # (lien de téléchargement direct). Pour une nouvelle version, changer VERSION (ex : 0.3).
 name: Fabriquer l'exe Windows
 
 on:
   push:
-    branches: [main]
+    branches: [main, equipe]
   pull_request:
   workflow_dispatch:
 
@@ -25,6 +25,14 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
+
+      - name: Lire l'édition à fabriquer
+        shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          python edition.py | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Installer les bibliothèques
         run: |
@@ -52,7 +60,7 @@ jobs:
 
       - name: Fabriquer l'exe
         run: >
-          pyinstaller --noconfirm --windowed --name IngenieurCourseIA
+          pyinstaller --noconfirm --windowed --name ${{ env.EDITION_CODE }}
           --collect-all customtkinter --collect-all faster_whisper --collect-all ctranslate2
           --collect-binaries onnxruntime --hidden-import pygame._sdl2.audio
           --collect-submodules telemetrie --collect-submodules ingenieur --add-data "voix_kitten;voix_kitten" --add-data "espeak-ng;espeak-ng"
@@ -62,7 +70,7 @@ jobs:
       - name: Tester l'exe
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "dist\IngenieurCourseIA\IngenieurCourseIA.exe" `
+          $p = Start-Process -FilePath "dist\$env:EDITION_CODE\$env:EDITION_CODE.exe" `
                -ArgumentList "--verifier", "$PWD\rapport.txt" -Wait -PassThru
           Get-Content rapport.txt
           if ($p.ExitCode -ne 0) { throw "Le test de l'exe a échoué" }
@@ -70,7 +78,7 @@ jobs:
       - name: Tester la fenêtre
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "dist\IngenieurCourseIA\IngenieurCourseIA.exe" `
+          $p = Start-Process -FilePath "dist\$env:EDITION_CODE\$env:EDITION_CODE.exe" `
                -ArgumentList "--verifier-fenetre", "$PWD\fenetre-rapport.txt" -PassThru
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           for ($i = 0; $i -lt 60 -and -not $p.WaitForExit(3000); $i++) {
@@ -83,7 +91,7 @@ jobs:
           }
           if (-not $p.HasExited) { $p.Kill(); throw "La fenêtre ne s'est pas fermée" }
           Get-Content fenetre-rapport.txt
-          Get-Content "$env:APPDATA\IngenieurCourseIA\journal.txt" -Tail 40 -ErrorAction SilentlyContinue
+          Get-Content "$env:APPDATA\$env:EDITION_CODE\journal.txt" -Tail 40 -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "La fenêtre ne marche pas" }
 
       - uses: actions/upload-artifact@v4
@@ -97,15 +105,15 @@ jobs:
       - name: Fabriquer l'installeur et le zip
         shell: pwsh
         run: |
-          Copy-Item README.md dist\IngenieurCourseIA\LISEZMOI.md
+          Copy-Item README.md dist\$env:EDITION_CODE\LISEZMOI.md
           $version = (Get-Content VERSION -Raw).Trim()
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           function Trouver-ISCC { Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName }
           $iscc = Trouver-ISCC
           if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = Trouver-ISCC }
-          & $iscc "/DMyVersion=$version" installeur\IngenieurCourseIA.iss
+          & $iscc "/DMyVersion=$version" "/DCode=$env:EDITION_CODE" "/DNom=$env:EDITION_NOM" "/DIdentifiant=$env:EDITION_IDENTIFIANT" installeur\IngenieurCourseIA.iss
           if ($LASTEXITCODE -ne 0) { throw "Échec de l'installeur" }
-          Compress-Archive -Path dist\IngenieurCourseIA -DestinationPath dist\IngenieurCourseIA-windows.zip
+          Compress-Archive -Path dist\$env:EDITION_CODE -DestinationPath dist\$env:EDITION_CODE-windows.zip
 
       - name: Fabriquer des exemples de voix à écouter
         continue-on-error: true
@@ -120,23 +128,23 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: IngenieurCourseIA-Setup
-          path: dist/IngenieurCourseIA-Setup.exe
+          name: ${{ env.EDITION_CODE }}-Setup
+          path: dist/${{ env.EDITION_CODE }}-Setup.exe
           compression-level: 0
           retention-days: 30
 
       - name: Publier la version
-        # push sur main, ou lancement par l'atelier des voix (nouvelles voix = nouvelle version)
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        # push sur la branche de cette édition (edition.py), ou lancement par l'atelier des voix (nouvelles voix = nouvelle version)
+        if: github.event_name != 'pull_request' && github.ref_name == env.EDITION_BRANCHE
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ env.VERSION }}
+          tag_name: ${{ env.EDITION_ETIQUETTE }}${{ env.VERSION }}
           target_commitish: ${{ github.sha }}
-          make_latest: true
-          name: Ingénieur de course IA v${{ env.VERSION }}
+          make_latest: ${{ env.EDITION_PRINCIPALE }}
+          name: ${{ env.EDITION_NOM }} v${{ env.VERSION }}
           body: |
-            **Télécharge `IngenieurCourseIA-Setup.exe`**, double-clique dessus et suis l'installation (pas besoin de Python ni de droits administrateur).
-            Version portable sans installation : `IngenieurCourseIA-windows.zip`.
+            **Télécharge `${{ env.EDITION_CODE }}-Setup.exe`**, double-clique dessus et suis l'installation (pas besoin de Python ni de droits administrateur).
+            Version portable sans installation : `${{ env.EDITION_CODE }}-windows.zip`.
           files: |
-            dist/IngenieurCourseIA-Setup.exe
-            dist/IngenieurCourseIA-windows.zip
+            dist/${{ env.EDITION_CODE }}-Setup.exe
+            dist/${{ env.EDITION_CODE }}-windows.zip

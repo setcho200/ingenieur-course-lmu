@@ -23,6 +23,7 @@ import traceback
 import webbrowser
 from pathlib import Path
 
+import edition
 from ingenieur import assistant, config, diagnostic, recolte, tableau
 from telemetrie.archive import DOSSIER, Archives
 from telemetrie.autodiagnostic import Autodiagnostic
@@ -853,7 +854,7 @@ def lancer(version="", essai=None):
     if not page.exists():
         raise FileNotFoundError(page)
     pont = Pont(version)
-    fenetre = webview.create_window("Ingénieur de course", str(page), js_api=pont, width=1440, height=900,
+    fenetre = webview.create_window(edition.NOM, str(page), js_api=pont, width=1440, height=900,
                                     min_size=(900, 600), maximized=True, background_color="#040807")
 
     def pret():
