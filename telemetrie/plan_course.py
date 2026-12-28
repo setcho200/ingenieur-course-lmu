@@ -15,6 +15,7 @@ Aucune IA : l'ingénieur reçoit la décision et son coût en secondes, il n'a p
 Ce que le plan ne sait pas : pluie, trafic à la sortie, trains de pneus restants, bagarre avec un rival précis.
 """
 
+import copy
 import math
 
 import numpy as np
@@ -368,6 +369,19 @@ def analyse(suivi):
     return res
 
 
+def _optimiser_garde(suivi, args):
+    """optimiser(), refait au plus toutes les 10 s tant que rien n'a bougé : sur 8 h d'Indianapolis (330 tours) un calcul
+    prend près de 0,3 s, et la page le redemande plusieurs fois par seconde."""
+    restant, autonomie, relais, age, arret, deg, k_tour, age_maxi, _, fcy, *_ = args
+    fixes = (age, dict(arret), age_maxi, fcy is None, suivi.dernier["joueur"]["tours_completes"])
+    mesures, et = (restant, autonomie, relais, deg, k_tour), suivi.dernier_et or 0.0
+    g = getattr(suivi, "_plan_garde", None)
+    if not (g and 0 <= et - g[0] < 10 and g[1] == fixes
+            and all(abs(x - y) <= ecart for x, y, ecart in zip(mesures, g[2], (0.1, 0.1, 0.1, 0.005, 0.005)))):
+        g = suivi._plan_garde = (et, fixes, mesures, optimiser(*args))
+    return copy.deepcopy(g[3])          # l'appelant complète le résultat
+
+
 def _analyse(suivi):
     e = suivi.dernier
     j = e.get("joueur")
@@ -388,9 +402,9 @@ def _analyse(suivi):
     age = max(0, j["tours_completes"] - suivi.tour_debut_pneus)
     fcy = bool(e.get("drapeaux", {}).get("full_course_yellow"))
     p_fcy, p_tour = chance_fcy(suivi, tour_s)
-    r = optimiser(restant_ici, max(0.0, autonomie - avant_entree), relais, age, arret, deg,
-                  k_l * (cb.get("conso_moy") or 0), age_maxi, p_fcy, cout_sous_fcy(suivi) if fcy else None, p_tour,
-                  chances_tours(st.get("avance_sur_drapeau", 0.5), restant) if st.get("base_fin") == "temps" else (0, 1, 0))
+    r = _optimiser_garde(suivi, (restant_ici, max(0.0, autonomie - avant_entree), relais, age, arret, deg,
+                                 k_l * (cb.get("conso_moy") or 0), age_maxi, p_fcy, cout_sous_fcy(suivi) if fcy else None, p_tour,
+                                 chances_tours(st.get("avance_sur_drapeau", 0.5), restant) if st.get("base_fin") == "temps" else (0, 1, 0)))
     tour = j["tours_completes"] + 1
     r["tour"] = tour
     r["fcy"] = fcy
