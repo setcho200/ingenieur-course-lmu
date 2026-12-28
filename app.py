@@ -141,8 +141,9 @@ Pourquoi passer par Codex ?
 OpenAI permet d'utiliser Codex, connecté à ton compte ChatGPT, dans tes propres scripts (commande « codex exec »). L'application lui pose simplement les questions de course : elle ne voit jamais ton mot de passe ni tes identifiants.
 
 Bon à savoir
-- Les questions comptent dans les limites d'utilisation de ton abonnement ChatGPT.
-- Codex donne sa réponse d'un bloc : compte quelques secondes de plus qu'avec Claude Code.
+- Il faut ChatGPT Plus ou plus : Codex n'est pas compris dans les offres Free et Go.
+- Les questions comptent dans les limites d'utilisation de ton abonnement ChatGPT. L'appli remplace les longues consignes de programmeur de Codex par celles de l'ingénieur : chaque question consomme peu.
+- Codex donne sa réponse d'un bloc : compte une ou deux secondes de plus qu'avec Claude Code.
 - Pas d'abonnement ChatGPT ? Choisis « Clé API » (facturée à l'usage par OpenAI)."""
 
 
@@ -495,7 +496,7 @@ class Application(ctk.CTk):
             return dict(MODELES_CLAUDE)
         choix = {}
         if f == "openai" and self.mode() == "abonnement":
-            choix["Par défaut de Codex (conseillé)"] = ""
+            choix["GPT-6 Luna, le plus rapide (conseillé)"] = ""
         choix.update({libelle: m for m, (libelle, *_prix) in FOURNISSEURS[f].get("modeles", {}).items()})
         for m in self.cfg.get("cerveau", f"liste_{f}", fallback="").split(","):
             if m.strip() and m.strip() not in choix.values():

@@ -144,13 +144,15 @@ L'onglet **Préparer la session** vérifie tout à chaque ouverture
    |---|---|---|
    | **Claude** (Anthropic) | ✅ Pro ou plus, via **Claude Code** (programme officiel) | ✅ |
    | **ChatGPT** (OpenAI) | ✅ Plus ou plus, via **Codex** (programme officiel) | ✅ |
-   | **Gemini** (Google) | ❌ Google ne l'autorise pas dans une autre appli | ✅ **gratuite** jusqu'à une limite (Google AI Studio) |
+   | **Gemini** (Google) | ❌ Google ne l'autorise pas dans une autre appli | ✅ **gratuite** jusqu'à une limite par jour (Google AI Studio, sans carte bancaire) |
    | **Mistral** (Le Chat) | ❌ | ✅ |
    | **Grok** (xAI) | ❌ | ✅ |
    | **DeepSeek** | ❌ | ✅ très bon marché |
 
    - **Abonnement** : **Installer** (une fenêtre bleue installe le programme officiel), puis **Se connecter**
      dans ton navigateur. La pastille passe au vert toute seule.
+   - Dans la fenêtre principale, touche la première lampe : tu y choisis l'IA, l'abonnement ou la clé, le modèle,
+     et tu colles ta clé. Les **Réglages avancés** (ancienne fenêtre) gardent tout le reste.
    - **Clé API** : **Créer une clé** ouvre la bonne page chez le fournisseur, puis **Entrer ma clé**.
      **Actualiser la liste** affiche tous les modèles auxquels ta clé donne accès.
    - **Question test** vérifie que l'IA répond vraiment. Toutes les IA ont les mêmes fonctions : questions,
@@ -218,12 +220,16 @@ Oui, de cette façon. L'application n'utilise pas ta connexion elle-même : elle
 officiel (**Claude Code** d'Anthropic, ou **Codex** d'OpenAI) que tu connectes toi-même à ton abonnement,
 et lui pose les questions de course. Elle ne voit jamais ton mot de passe ni tes identifiants.
 Pour Gemini, Google interdit ce fonctionnement avec les offres grand public : l'application passe donc
-par une clé API (gratuite jusqu'à une certaine limite).
+par une clé API (gratuite jusqu'à une limite par jour). Depuis juin 2026, Google ne sert d'ailleurs plus
+les abonnements Gemini dans son propre programme en ligne de commande. Si un modèle Gemini atteint sa limite
+gratuite, l'application passe toute seule au suivant (chaque modèle a sa propre limite).
 
 **Quelle IA choisir ?**
 Pour la radio, la rapidité compte le plus. Claude Haiku via Claude Code ou en clé API est le plus rapide
-et le mieux testé. ChatGPT via Codex répond d'un bloc, donc quelques secondes plus tard. Gemini en clé API
-est un bon choix gratuit.
+et le mieux testé. ChatGPT via Codex répond d'un bloc, donc une ou deux secondes plus tard (l'application
+remplace les longues consignes de programmeur de Codex par celles de l'ingénieur et prend GPT-6 Luna, le
+modèle le plus rapide). Gemini en clé API est un bon choix gratuit ; en endurance, garde l'analyse continue
+sur « Arrêt » ou « Éco » pour rester dans la limite gratuite.
 
 **Il faut une grosse carte graphique ?**
 Non. La reconnaissance vocale tourne sur le processeur, et l'IA tourne dans le cloud. LMU garde
@@ -262,9 +268,13 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
 - Ta voix est transcrite **sur ton PC** : aucun enregistrement n'est envoyé sur Internet.
 - Seuls le texte de ta question et un résumé de la télémétrie partent vers l'IA que tu as choisie.
 - L'historique de tes tours est enregistré dans `%APPDATA%\IngenieurCourseIA\historique` pour les analyses.
+- **Mes données** (en bas à gauche) : « Télécharger les données » prépare dans Téléchargements un dossier avec tout ce
+  que l'appli a lu, calculé et répondu, pour la vérifier. Il marche pendant la course et après. Il contient les noms des
+  pilotes en course et ce que tu as dit à la radio (en texte), mais ni clé, ni jeton, ni ta voix. **Rien n'est envoyé** :
+  c'est toi qui choisis à qui donner le fichier.
 - Pour améliorer l'IA un jour, l'appli range aussi tes sessions et tes réactions à l'ingénieur dans le dossier `recolte`
-  des réglages : sans ton nom ni ta voix, les phrases de la radio à part. **Rien n'est envoyé.** Dans Réglages, tu peux
-  les voir, les effacer ou arrêter. Les effacer ne touche ni à la page Revoir ni aux dernières radios (dossier `radio`).
+  des réglages : sans ton nom ni ta voix, les phrases de la radio à part. **Rien n'est envoyé.** Dans Mes données, tu
+  peux les voir, les effacer ou arrêter. Les effacer supprime aussi les enregistrements complets, mais ne touche ni à la page Revoir ni aux dernières radios (dossier `radio`).
 
 ---
 
@@ -293,6 +303,7 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 | `ingenieur/tableau.py`, `ingenieur/assistant.py` | les chiffres des tableaux, et l'assistant de chaque page |
 | `ingenieur/` | cerveau, savoir LMU, écoute, voix, effet radio, micro, manettes, radio, analyse continue |
 | `ingenieur/recolte.py` | les données rangées sur le PC pour améliorer l'IA plus tard (aucun envoi) |
+| `ingenieur/carnet.py`, `ingenieur/dossier.py`, `ingenieur/revue.py` | tout ce que l'appli calcule et répond, le dossier à télécharger, les prévisions comparées au réel |
 | `telemetrie/` | lecture de la mémoire partagée `LMU_Data`, suivi de course, circuits, rangement par thèmes |
 | `texte.py` / `lancer_texte.bat` | discuter au clavier, sans micro ni voix |
 | `telemetrie_lmu.py` / `lmu_*.bat` | afficher la télémétrie, imiter le jeu, serveur local |

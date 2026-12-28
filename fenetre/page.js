@@ -14,7 +14,7 @@ const VUES = { courses: pageCourses, creer: pageCreer, preparer: pagePreparer, d
 async function aller(p) {
   if (enModif()) ACT.fini();
   page = p; E.sel = null; E.choix = false; E.avant = null; souris = null;
-  $('rail').innerHTML = RAIL.map(([k, n, i]) => `<button data-go="${k}" ${k === (p === 'accueil' || p === 'equipe' ? p : 'courses') ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `<button class="fin" data-ouvrir="reglages">${ic('reglages')}Réglages</button>`;
+  $('rail').innerHTML = RAIL.map(([k, n, i]) => `<button data-go="${k}" ${k === (p === 'accueil' || p === 'equipe' ? p : 'courses') ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `<button class="fin" data-ouvrir="donnees">${ic('donnees')}Mes données</button><button data-ouvrir="reglages">${ic('reglages')}Réglages</button>`;
   cacher($('accueil'), p !== 'accueil'); cacher($('page'), !VUES[p]);
   const assiste = !!SUGGESTIONS[p]; cacher(document.querySelector('aside'), !assiste); $('app').className = assiste ? 'assiste' : '';
   E.assorti = null; $('dashs').dataset.cle = ''; onglets(); if (VUES[p]) rendre(); if (assiste) discussion(); $('page').scrollTop = 0;
@@ -183,7 +183,7 @@ function avantDeRouler(roule) {
   texte($('titre'), roule ? 'Je suis à la radio.' : m ? m.titre : attente ? 'Je vérifie tout.' : 'Je suis prêt.');
   texte($('aide'), roule ? '' : m ? m.aide : attente ? '' : 'Je te parle dès que tu roules.');
   cacher($('regler'), roule || !(m && m.bouton));
-  if (m && m.bouton) { texte($('regler'), m.bouton); $('regler').onclick = () => agir(m.cle, m.action); }
+  if (m && m.bouton) { texte($('regler'), m.bouton); $('regler').onclick = () => (m.action === 'ouvrir' ? ouvrir(m.cle) : agir(m.cle, m.action)); }
   $('rouler').className = m && !roule ? 'sec' : 'go'; texte($('rouler'), roule ? 'Voir la course en direct' : m ? 'Rouler quand même' : 'Prendre la piste');
   cacher($('suivre'), roule); texte($('suivre'), etat.suivi ? 'Arrêter le suivi sans la voix' : 'Suivre la course sans la voix');
   const cle = JSON.stringify(etat.lampes); if ($('lampes').dataset.cle === cle) return; $('lampes').dataset.cle = cle;
@@ -227,11 +227,21 @@ async function remplir() {
   if (!p) return;
   texte($('p-titre'), p.titre); texte($('p-texte'), p.texte);
   cacher($('p-aide'), !p.aide); $('p-aide').querySelector('p').textContent = p.aide || '';
+  $('p-aide').querySelector('summary').textContent = p.aide_titre || "Le jeu n'envoie rien ?";
   $('p-menus').replaceChildren(...p.menus.map(([action, nom, valeur, choix]) => {
     const l = document.createElement('label'), s = document.createElement('select');
     s.append(...choix.map(([v, t]) => new Option(t, v, false, v === valeur)));
     s.onchange = () => (ouvert === 'reglages' ? agir('reglages', 'reglage', [...action.split('.'), s.value]) : agir(ouvert, action, s.value));
     l.append(nom, s); return l;
+  }));
+  $('p-champs').replaceChildren(...(p.champs || []).map(([action, nom, indice, bouton]) => {
+    // Une clé API : champ masqué, jamais réaffiché ; elle part seulement vers Python, qui l'enregistre sur ce PC.
+    const l = document.createElement('label'), c = document.createElement('input'), b = document.createElement('button');
+    c.type = 'password'; c.autocomplete = 'off'; c.spellcheck = false; c.placeholder = indice;
+    b.className = 'bt'; b.textContent = bouton;
+    const envoyer = () => { if (c.value.trim()) { const v = c.value; c.value = ''; agir(ouvert, action, v); } };
+    b.onclick = envoyer; c.onkeydown = (e) => { if (e.key === 'Enter') envoyer(); };
+    l.append(nom, c, b); return l;
   }));
   $('p-boutons').replaceChildren(...p.boutons.map(([action, nom]) => { const b = document.createElement('button'); b.className = 'bt'; b.textContent = nom; b.onclick = () => agir(ouvert, action); return b; }));
   controle();
@@ -244,7 +254,7 @@ async function remplir() {
 
 // Autodiagnostic de la télémétrie, dans le panneau du jeu : une phrase, puis une ligne par famille de données.
 const ETATS_CONTROLE = { ok: 'Bien lu', souci: 'Mal lu', attente: 'Pas encore', absent: 'Non reçu' };
-let controleTournait = false;
+let controleTournait = false, exportVu = null;
 function controle() {
   const c = ouvert === 'jeu' ? etat?.controle : null, P = $('p-controle');
   cacher(P, !c); if (!c) return;
@@ -275,6 +285,7 @@ async function lire() {
   etat = await pont().etat();
   afficher();
   if ($('panneau').open && etat.lampes.some((l) => l.cle === ouvert)) texte($('p-texte'), etat.lampes.find((l) => l.cle === ouvert).texte);
+  if (etat.export !== exportVu) { exportVu = etat.export; if ($('panneau').open && ouvert === 'donnees') await remplir(); }
   if ($('panneau').open && ouvert === 'jeu') {
     const tourne = !!etat.controle?.en_cours; controle();
     if (controleTournait && !tourne) await remplir(); // il a fini tout seul : le bouton redevient « Vérifier »

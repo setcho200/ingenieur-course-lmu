@@ -72,6 +72,7 @@ class Cadence:
         self._depuis = None        # début de la ligne droite en cours
         self._tour = None
         self.dits_ce_tour = 0
+        self.temoin = None         # temoin(priorité, catégorie, texte, permise) : toutes les alertes, même celles qu'on ne dira pas
         self.pilote = None         # MemoirePilote : ce qu'il a demandé de taire, et « parle moins »
 
     @classmethod
@@ -138,7 +139,10 @@ class Cadence:
             if isinstance(a, str):  # ancien suivi : texte seul
                 a = (2, "", a)
             prio, cat, texte = a
-            if not self._permise(niveau_max, prio, cat, texte):
+            permise = self._permise(niveau_max, prio, cat, texte)
+            if self.temoin:
+                self.temoin(prio, cat, texte, permise)
+            if not permise:
                 continue
             if any(x[2] == texte for x in self.attente):
                 continue
