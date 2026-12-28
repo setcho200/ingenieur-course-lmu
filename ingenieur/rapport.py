@@ -26,7 +26,8 @@ LIGNES_JOURNAL = 3000
 # Tout ce qui ressemble à une clé ou à un jeton : masqué.
 _SECRETS = re.compile(
     r"(sk-ant-[A-Za-z0-9_\-]{8,}|sk-[A-Za-z0-9_\-]{16,}|xai-[A-Za-z0-9_\-]{16,}|AIza[A-Za-z0-9_\-]{20,}"
-    r"|gh[pousr]_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-.]+|Bearer\s+[A-Za-z0-9_\-.]{12,})")
+    r"|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|hf_[A-Za-z0-9]{20,}"
+    r"|discord(?:app)?\.com/api/webhooks/[A-Za-z0-9_\-/]+|[A-Za-z0-9_\-]{23,28}\.[A-Za-z0-9_\-]{6}\.[A-Za-z0-9_\-]{27,}|eyJ[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-.]+|Bearer\s+[A-Za-z0-9_\-.]{12,})")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 
 
@@ -47,7 +48,7 @@ def reglages_masques():
     for section in cfg.sections():
         copie.add_section(section)
         for cle, valeur in cfg.items(section):
-            if cle.startswith("cle") or "key" in cle or "token" in cle or cle == "prenom":
+            if cle.startswith("cle") or any(m in cle for m in ("key", "token", "jeton", "secret", "passe", "prenom")):
                 valeur = "***" if valeur else ""
             copie.set(section, cle, valeur)
     sortie = io.StringIO()

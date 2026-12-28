@@ -23,6 +23,7 @@ Les limites de secteur sont apprises en direct, quand le jeu signale le changeme
 """
 
 import json
+import re
 import unicodedata
 from pathlib import Path
 
@@ -31,12 +32,13 @@ from pathlib import Path
 # minuscules). Virages : (position approximative en m depuis la ligne, nom, numéro du virage).
 # Longueur en m (celle de la configuration principale dans LMU). « celebres » : les seuls virages
 # dont l'ingénieur dit le nom (« virage 10, Mulsanne ») ; les autres, juste le numéro (« virage 7 »).
-# Positions APPROXIMATIVES : le recalage automatique les corrige après un tour propre.
+# Positions APPROXIMATIVES : le recalage automatique les corrige après un tour propre. Tracés d'après OpenStreetMap
+# (ODbL), sauf Le Mans, Portimão et Fuji, estimés. Dans une chicane, un seul repère : le freinage qui y mène.
 # ---------------------------------------------------------------------------------------------
 CIRCUITS = {
     "le_mans": {
         "nom": "Circuit des 24 Heures du Mans",
-        "cles": ("sarthe", "le mans", "lemans", "24 heures", "24h"),
+        "cles": ("sarthe", "le mans", "lemans", "24 heures", "24h", "24 hours"),
         "longueur": 13626,
         "celebres": ("courbe Dunlop", "chicane Dunlop", "Tertre Rouge", "Mulsanne", "Indianapolis", "Arnage", "virages Porsche", "chicane Ford"),
         "virages": [
@@ -54,11 +56,11 @@ CIRCUITS = {
         "longueur": 7004,
         "celebres": ("La Source", "Raidillon", "Les Combes", "Pouhon", "Blanchimont", "chicane de l'arrêt de bus"),
         "virages": [
-            (330, "La Source", 1), (1100, "Raidillon", 4), (2250, "Les Combes", 5), (2600, "Malmedy", 7),
-            (2950, "Bruxelles", 8), (3650, "Pouhon", 10), (4150, "Fagnes", 12), (4650, "Stavelot", 15),
-            (5100, "Paul Frère", 16), (5850, "Blanchimont", 18), (6700, "chicane de l'arrêt de bus", 19),
+            (360, "La Source", 1), (1200, "Raidillon", 4), (2400, "Les Combes", 5), (2630, "Malmedy", 7),
+            (3010, "Bruxelles", 8), (3820, "Pouhon", 10), (4500, "Fagnes", 12), (4930, "Stavelot", 14),
+            (5140, "Paul Frère", 15), (6050, "Blanchimont", 17), (6710, "chicane de l'arrêt de bus", 18),
         ],
-        "lignes_droites": [(1200, 2150, "ligne droite de Kemmel")],
+        "lignes_droites": [(1300, 2250, "ligne droite de Kemmel")],
     },
     "monza": {
         "nom": "Autodromo Nazionale Monza",
@@ -66,10 +68,10 @@ CIRCUITS = {
         "longueur": 5793,
         "celebres": ("première chicane", "Lesmo 1", "Lesmo 2", "Ascari", "Parabolica"),
         "virages": [
-            (900, "première chicane", 1), (1700, "Biassono", 3), (2200, "Roggia", 4),
-            (2750, "Lesmo 1", 6), (3050, "Lesmo 2", 7), (4100, "Ascari", 8), (5150, "Parabolica", 11),
+            (900, "première chicane", 1), (1410, "Biassono", 3), (2120, "Roggia", 4), (2545, "Lesmo 1", 6),
+            (2870, "Lesmo 2", 7), (3940, "Ascari", 8), (5155, "Parabolica", 11),
         ],
-        "lignes_droites": [(3100, 3900, "ligne droite du Serraglio"), (4300, 5000, "ligne droite opposée")],
+        "lignes_droites": [(3000, 3750, "ligne droite du Serraglio"), (4250, 4950, "ligne droite opposée")],
     },
     "sebring": {
         "nom": "Sebring International Raceway",
@@ -77,12 +79,11 @@ CIRCUITS = {
         "longueur": 6019,
         "celebres": ("épingle", "Sunset Bend"),
         "virages": [
-            (450, "virage 1", 1), (900, "virage 3", 3), (1250, "virage 5", 5), (1700, "épingle", 7),
-            (2350, "virage 10", 10), (2750, "virage 11", 11), (3300, "virage 13", 13),
-            (3900, "Bishop's Bend", 14), (4300, "virage 15", 15), (4700, "virage 16", 16),
-            (5600, "Sunset Bend", 17),
+            (505, "virage 1", 1), (980, "virage 3", 3), (1175, "virage 5", 5), (2050, "épingle", 7),
+            (2865, "virage 10", 10), (3370, "virage 13", 13), (3825, "Bishop's Bend", 14),
+            (4175, "virage 15", 15), (4420, "virage 16", 16), (5560, "Sunset Bend", 17),
         ],
-        "lignes_droites": [(4800, 5450, "ligne droite opposée")],
+        "lignes_droites": [(4600, 5300, "ligne droite opposée")],
     },
     "portimao": {
         "nom": "Autódromo Internacional do Algarve",
@@ -102,8 +103,8 @@ CIRCUITS = {
         "longueur": 4563,
         "celebres": ("Coca-Cola", "100R", "épingle Advan", "Panasonic"),
         "virages": [
-            (950, "TGR corner", 1), (1450, "Coca-Cola", 2), (1850, "100R", 3), (2250, "épingle Advan", 4),
-            (2850, "300R", 5), (3350, "chicane Dunlop", 10), (3800, "virage 13", 13),
+            (950, "TGR corner", 1), (1450, "Coca-Cola", 3), (1850, "100R", 4), (2250, "épingle Advan", 6),
+            (2850, "300R", 8), (3350, "chicane Dunlop", 10), (3800, "virage 13", 13),
             (4250, "Panasonic", 16),
         ],
         "lignes_droites": [(0, 850, "ligne droite des stands")],
@@ -114,19 +115,20 @@ CIRCUITS = {
         "longueur": 5412,
         "celebres": (),
         "virages": [
-            (650, "virage 1", 1), (1350, "virage 4", 4), (1750, "virages 5 à 7", 6), (2150, "virage 8", 8),
-            (2650, "virage 10", 10), (3100, "virage 11", 11), (3550, "virage 13", 13), (4600, "virage 14", 14),
+            (750, "virage 1", 1), (1555, "virage 4", 4), (1900, "virages 5 à 7", 6), (2285, "virage 8", 8),
+            (2720, "virage 10", 10), (3470, "virage 11", 11), (4125, "virage 13", 13),
+            (4940, "virage 14", 14),
         ],
-        "lignes_droites": [(3600, 4500, "ligne droite opposée")],
+        "lignes_droites": [(4200, 4750, "ligne droite opposée")],
     },
     "imola": {
         "nom": "Autodromo Enzo e Dino Ferrari",
-        "cles": ("imola", "enzo e dino", "ferrari"),
+        "cles": ("imola", "enzo e dino"),
         "longueur": 4909,
         "celebres": ("Tamburello", "Villeneuve", "Tosa", "Piratella", "Acque Minerali", "Variante Alta", "Rivazza"),
         "virages": [
-            (850, "Tamburello", 2), (1400, "Villeneuve", 4), (1900, "Tosa", 7), (2450, "Piratella", 9),
-            (2900, "Acque Minerali", 11), (3550, "Variante Alta", 14), (4300, "Rivazza", 17),
+            (700, "Tamburello", 2), (1350, "Villeneuve", 5), (1725, "Tosa", 7), (2350, "Piratella", 9),
+            (2800, "Acque Minerali", 11), (3340, "Variante Alta", 14), (4150, "Rivazza", 17),
         ],
         "lignes_droites": [],
     },
@@ -136,11 +138,11 @@ CIRCUITS = {
         "longueur": 4309,
         "celebres": ("S de Senna", "Descida do Lago", "Ferradura", "Junção"),
         "virages": [
-            (300, "S de Senna", 1), (750, "Curva do Sol", 3), (1500, "Descida do Lago", 4),
-            (2000, "Ferradura", 6), (2400, "Laranjinha", 8), (2700, "Pinheirinho", 9),
-            (2950, "Bico de Pato", 10), (3250, "Mergulho", 11), (3550, "Junção", 12),
+            (380, "S de Senna", 1), (570, "Curva do Sol", 3), (1450, "Descida do Lago", 4),
+            (2060, "Ferradura", 6), (2375, "Laranjinha", 8), (2515, "Pinheirinho", 9),
+            (2795, "Bico de Pato", 10), (3045, "Mergulho", 11), (3295, "Junção", 12),
         ],
-        "lignes_droites": [(800, 1400, "Reta Oposta")],
+        "lignes_droites": [(700, 1300, "Reta Oposta")],
     },
     "lusail": {
         "nom": "Lusail International Circuit",
@@ -148,11 +150,11 @@ CIRCUITS = {
         "longueur": 5419,
         "celebres": (),
         "virages": [
-            (1150, "virage 1", 1), (1550, "virage 2", 2), (1900, "virage 4", 4), (2250, "virage 6", 6),
-            (2650, "virage 7", 7), (3000, "virage 10", 10), (3500, "virage 12", 12), (4100, "virage 14", 14),
-            (4500, "virage 15", 15), (4900, "virage 16", 16),
+            (780, "virage 1", 1), (1100, "virage 2", 2), (1750, "virage 4", 4), (2210, "virage 6", 6),
+            (2650, "virage 7", 7), (3180, "virage 10", 10), (3820, "virage 12", 12),
+            (4210, "virage 14", 14), (4540, "virage 15", 15), (5000, "virage 16", 16),
         ],
-        "lignes_droites": [(0, 1050, "ligne droite des stands")],
+        "lignes_droites": [(0, 650, "ligne droite des stands")],
     },
     "cota": {
         "nom": "Circuit of the Americas",
@@ -160,24 +162,24 @@ CIRCUITS = {
         "longueur": 5513,
         "celebres": ("Esses",),
         "virages": [
-            (550, "virage 1", 1), (1050, "Esses", 4), (1600, "virage 9", 9), (1900, "virage 11", 11),
-            (2900, "virage 12", 12), (3400, "virage 15", 15), (3800, "virage 16 à 18", 17),
-            (4600, "virage 19", 19), (5150, "virage 20", 20),
+            (510, "virage 1", 1), (1030, "virage 3", 3), (1330, "Esses", 6), (1750, "virage 8", 8),
+            (2440, "virage 11", 11), (3650, "virage 12", 12), (4140, "virage 15", 15),
+            (4480, "virages 16 à 18", 17), (4920, "virage 19", 19), (5215, "virage 20", 20),
         ],
-        "lignes_droites": [(1950, 2850, "ligne droite opposée")],
+        "lignes_droites": [(2600, 3450, "ligne droite opposée")],
     },
     "paul_ricard": {
         "nom": "Circuit Paul Ricard",
         "cles": ("ricard", "castellet"),
-        "longueur": 5771,
+        "longueur": 5842,
         "celebres": ("Signes", "Beausset"),
         "virages": [
-            (500, "S de la Verrerie", 1), (1050, "virage de l'Hôtel", 3), (1450, "virage du Camp", 4),
-            (2000, "virage de la Sainte-Baume", 6), (3050, "chicane Nord", 8), (4200, "Signes", 10),
-            (4600, "Beausset", 11), (5050, "Bendor", 12), (5300, "virage du Village", 13),
-            (5500, "virage de la Tour", 14), (5700, "virage du Pont", 15),
+            (640, "S de la Verrerie", 1), (1310, "virage de l'Hôtel", 3), (1540, "virage du Camp", 5),
+            (1890, "virage de l'École", 7), (2900, "chicane Nord", 8), (3970, "Signes", 10),
+            (4515, "Beausset", 11), (4850, "Bendor", 12), (5160, "virage du Village", 13),
+            (5385, "virage de la Tour", 14), (5515, "virage du Pont", 15),
         ],
-        "lignes_droites": [(2100, 4100, "ligne droite du Mistral")],
+        "lignes_droites": [(2050, 3850, "ligne droite du Mistral")],
     },
     "silverstone": {
         "nom": "Silverstone",
@@ -185,14 +187,137 @@ CIRCUITS = {
         "longueur": 5891,
         "celebres": ("Abbey", "Luffield", "Copse", "Maggotts-Becketts", "Stowe", "Vale-Club"),
         "virages": [
-            (450, "Abbey", 1), (850, "Village", 3), (1050, "The Loop", 4), (1300, "Aintree", 5),
-            (2150, "Brooklands", 6), (2400, "Luffield", 7), (3100, "Copse", 9), (3550, "Maggotts-Becketts", 11),
-            (4000, "Chapel", 14), (4900, "Stowe", 15), (5550, "Vale-Club", 16),
+            (300, "Abbey", 1), (780, "Village", 3), (930, "The Loop", 4), (1125, "Aintree", 5),
+            (1880, "Brooklands", 6), (2040, "Luffield", 7), (2975, "Copse", 9),
+            (3700, "Maggotts-Becketts", 11), (4075, "Chapel", 14), (4925, "Stowe", 15),
+            (5400, "Vale-Club", 16),
         ],
-        "lignes_droites": [(1350, 2050, "ligne droite de Wellington"), (4050, 4800, "Hangar Straight")],
+        "lignes_droites": [(1200, 1700, "ligne droite de Wellington"), (4150, 4750, "Hangar Straight")],
+    },
+    "barcelone": {
+        "nom": "Circuit de Barcelona-Catalunya",
+        "cles": ("barcelona", "barcelone", "catalunya", "montmelo"),
+        "longueur": 4657,
+        "celebres": ("Elf", "Renault", "Repsol", "Seat", "Campsa", "La Caixa"),
+        "virages": [
+            (870, "Elf", 1), (1170, "Renault", 3), (1745, "Repsol", 4), (2155, "Seat", 5),
+            (2580, "virage 7", 7), (2920, "Campsa", 9), (3525, "La Caixa", 10), (3785, "virage 12", 12),
+            (4100, "virage 13", 13), (4360, "virage 14", 14),
+        ],
+        "lignes_droites": [(0, 650, "ligne droite des stands")],
+    },
+    "daytona": {
+        "nom": "Daytona, circuit routier",
+        "cles": ("daytona",),
+        "longueur": 5729,
+        "celebres": ("Bus Stop",),
+        "virages": [
+            (465, "virage 1", 1), (950, "virage 3", 3), (1750, "virage 5", 5), (2150, "virage 6", 6),
+            (3810, "Bus Stop", 8),
+        ],
+        "lignes_droites": [],
+    },
+    "laguna_seca": {
+        "nom": "Laguna Seca",
+        "cles": ("laguna seca", "laguna"),
+        "longueur": 3602,
+        "celebres": ("Andretti", "Corkscrew", "Rainey"),
+        "virages": [
+            (490, "Andretti", 2), (780, "virage 3", 3), (1050, "virage 4", 4), (1535, "virage 5", 5),
+            (1955, "virage 6", 6), (2445, "Corkscrew", 8), (2730, "Rainey", 9), (2990, "virage 10", 10),
+            (3280, "virage 11", 11),
+        ],
+        "lignes_droites": [],
+    },
+    "road_atlanta": {
+        "nom": "Road Atlanta",
+        "cles": ("road atlanta", "atlanta"),
+        "longueur": 4088,
+        "celebres": (),
+        "virages": [
+            (460, "virage 1", 1), (835, "virage 3", 3), (1420, "virage 5", 5), (1990, "virage 6", 6),
+            (2155, "virage 7", 7), (3510, "virage 10", 10), (3970, "virage 12", 12),
+        ],
+        "lignes_droites": [(2300, 3300, "ligne droite opposée")],
+    },
+    "long_beach": {
+        "nom": "Long Beach",
+        "cles": ("long beach",),
+        "longueur": 3167,
+        "celebres": ("épingle",),
+        "virages": [
+            (715, "virage 1", 1), (890, "virage 2", 2), (1045, "virage 4", 4), (1195, "virage 5", 5),
+            (1610, "virage 6", 6), (1915, "virage 8", 8), (2515, "virage 9", 9), (2655, "virage 10", 10),
+            (2795, "épingle", 11),
+        ],
+        "lignes_droites": [],
+    },
+    "watkins_glen": {
+        "nom": "Watkins Glen",
+        "cles": ("watkins",),
+        "longueur": 5435,
+        "celebres": ("Bus Stop",),
+        "virages": [
+            (355, "virage 1", 1), (710, "virage 3", 3), (1960, "Bus Stop", None), (2300, "virage 5", 5),
+            (2850, "virage 6", 6), (3300, "virage 7", 7), (3750, "virage 8", 8), (4345, "virage 9", 9),
+            (4740, "virage 10", 10), (5040, "virage 11", 11),
+        ],
+        "lignes_droites": [],
+    },
+    # relevé sur 40 tours de course réels (GR Cup, octobre 2025, GPS et vitesse) : positions à ± 50 m
+    "indianapolis": {
+        "nom": "Indianapolis, circuit routier",
+        "cles": ("indianapolis", "indy", "brickyard"),
+        "longueur": 3925,
+        "celebres": (),
+        "virages": [
+            (675, "virages 1 et 2", 1), (1080, "virages 3 et 4", 4), (1300, "virages 5 et 6", 5),
+            (2105, "virages 7 et 8", 7), (2440, "virages 9 et 10", 10), (2790, "virage 11", 11),
+            (3110, "virages 12 et 13", 12), (3480, "virage 14", 14),
+        ],
+        "lignes_droites": [(0, 500, "ligne droite des stands"), (1420, 1950, "ligne droite opposée")],
     },
 }
 
+
+def _variante(famille, suffixe, nom, mots, longueur, sans=None, virages=None):
+    """Un autre tracé du même circuit. « mots » : ce qui le désigne dans le nom donné par le jeu.
+    « sans » : les virages supprimés quand le reste du tour ne change pas ; sinon les virages sont à découvrir.
+    « virages » : la table de ce tracé, quand ses numéros ne sont pas ceux du tracé principal."""
+    ref = CIRCUITS[famille]
+    memes = sans is not None or virages is not None
+    CIRCUITS[f"{famille}_{suffixe}"] = {
+        "nom": f"{ref['nom']}, {nom}", "famille": famille, "mots": mots, "longueur": longueur,
+        "celebres": ref["celebres"] if memes else (),
+        "virages": virages or ([v for v in ref["virages"] if v[1] not in sans] if memes else []),
+        "lignes_droites": ref["lignes_droites"] if memes else []}
+
+
+# Les autres tracés de LMU (version 1.5). Longueur None : proche du tracé principal et pas trouvée, seul le nom
+# du jeu les distingue. Un tracé absent d'ici reste utilisable : voir identifiant().
+_variante("le_mans", "sans_chicanes", "sans les chicanes", ("mulsanne", "no chicanes"), None,
+          sans=("première chicane des Hunaudières", "deuxième chicane des Hunaudières"))
+_variante("monza", "curva_grande", "Curva Grande", ("curva grande", "grande"), None, sans=("première chicane",))
+_variante("fuji", "classic", "sans la chicane", ("classic", "no chicane"), None, sans=("chicane Dunlop",))
+_variante("bahrain", "endurance", "tracé Endurance", ("endurance",), 6299)
+_variante("bahrain", "outer", "tracé Outer", ("outer",), 3543)
+_variante("bahrain", "paddock", "tracé Paddock", ("paddock",), 3705)
+_variante("cota", "national", "tracé National", ("national",), 3702)
+_variante("lusail", "short", "tracé court", ("short",), 3701)
+_variante("sebring", "school", "tracé School", ("school",), 3219)
+_variante("silverstone", "national", "tracé National", ("national",), 2639)
+_variante("silverstone", "international", "tracé International", ("international",), 2979)
+_variante("watkins_glen", "short", "tracé court", ("short",), 3943)
+_variante("paul_ricard", "1a_v2_short", "tracé 1A-V2 court", ("1a v2 short",), None)
+# sans la chicane Nord, les numéros d'après baissent de deux
+_SANS_CHICANE_NORD = [(p, n, num) if num < 8 else (p - 72, n, num - 2)
+                      for p, n, num in CIRCUITS["paul_ricard"]["virages"] if n != "chicane Nord"]
+_variante("paul_ricard", "1a_v2", "tracé 1A-V2", ("1a v2",), 5770, virages=_SANS_CHICANE_NORD)
+_variante("paul_ricard", "1a", "tracé 1A", ("1a",), None, virages=_SANS_CHICANE_NORD)
+_variante("paul_ricard", "3a", "tracé 3A", ("3a",), None)
+
+MEME_TRACE = 0.06   # deux longueurs à moins de 6 % : le même tracé (le plus proche gagne)
+GENERIQUE = re.compile(r"virage \d+|\d+er? freinage")
 TOLERANCE = 0.06    # écart max (fraction du tour) pour donner le nom d'un virage de référence
 
 
@@ -203,24 +328,83 @@ def _normaliser(texte):
 
 def _le(court):
     """« virage 7 » -> « le virage 7 » (pour « dans le virage 7 », « entre le virage 7 et... »)."""
-    return f"le {court}" if court.startswith(("virage", "petit virage")) else court
+    return f"le {court}" if court.startswith(("virage", "petit virage")) or court.endswith(" freinage") else court
 
 
-def trouver_circuit(nom_jeu):
-    """La clé de la table pour le nom de circuit donné par le jeu, ou None (circuit inconnu)."""
-    n = _normaliser(nom_jeu)
-    for cle, c in CIRCUITS.items():
-        if any(k in n for k in c["cles"]):
-            return cle
-    return None
+def rang(n):
+    """« 3e freinage » : sur un circuit sans table, on ne connaît pas le numéro officiel (deux virages proches n'en
+    font qu'un dans la courbe de vitesse), on compte donc les freinages depuis la ligne."""
+    return f"{n}{'er' if n == 1 else 'e'} freinage"
+
+
+def _mots(texte):
+    return " " + " ".join(re.sub(r"[^a-z0-9]+", " ", _normaliser(texte)).split()) + " "
+
+
+def _famille(mots):
+    """Le tracé principal du circuit cité (mots entiers : « spa » n'est pas dans « Spain »), ou None."""
+    return next((cle for cle, c in CIRCUITS.items() if any(f" {k} " in mots for k in c.get("cles", ()))), None)
+
+
+def trouver_circuit(nom_jeu, longueur=None):
+    """La clé de la table pour ce circuit, ou None. Le nom donne le circuit ; le tracé vient du nom s'il le dit,
+    sinon de la longueur mesurée par le jeu. None aussi quand le tracé ne ressemble à aucun de ceux connus."""
+    mots = _mots(nom_jeu)
+    cle = _famille(mots)
+    if cle is None:
+        return None
+
+    def ecart(c):
+        return abs(longueur / c["longueur"] - 1) if longueur and c["longueur"] else None
+    autres = [(k, c) for k, c in CIRCUITS.items() if c.get("famille") == cle]
+    for k, c in autres:
+        if any(f" {m} " in mots for m in c["mots"]) and (ecart(c) is None or ecart(c) <= MEME_TRACE):
+            return k
+    if not longueur:
+        return cle
+    proches = [(ecart(c), k) for k, c in [(cle, CIRCUITS[cle])] + autres if ecart(c) is not None]
+    return min(proches)[1] if min(proches)[0] <= MEME_TRACE else None
+
+
+def identifiant(nom_jeu, longueur=None):
+    """Une clé stable pour TOUT circuit, même absent de la table : ses sessions ne se mélangent à aucune autre.
+    Accepte aussi une clé déjà calculée."""
+    if nom_jeu in CIRCUITS or re.fullmatch(r"[a-z_]+_\d+m", nom_jeu or ""):
+        return nom_jeu
+    famille = _famille(_mots(nom_jeu))
+    return (trouver_circuit(nom_jeu, longueur) or (f"{famille}_{round(longueur)}m" if famille else None)
+            or _mots(nom_jeu).strip().replace(" ", "_") or "inconnu")
+
+
+def nom_circuit(cle, nom_jeu=None):
+    """Le nom à afficher. Un tracé inconnu garde celui que le jeu lui donne."""
+    if cle in CIRCUITS:
+        return CIRCUITS[cle]["nom"]
+    return nom_jeu if nom_jeu and nom_jeu != cle else "Circuit inconnu"
+
+
+def longueur_circuit(cle):
+    """La longueur connue (celle du tracé principal quand le tracé n'en change presque pas), ou None."""
+    c = CIRCUITS.get(cle, {})
+    return c.get("longueur") or (CIRCUITS[c["famille"]]["longueur"] if c.get("virages") else None)
 
 
 def aligner(detectes, references, longueur, tolerance=TOLERANCE):
+    """Associe les virages détectés aux virages de référence, dans l'ordre : une liste d'indices (ou None).
+
+    La ligne du jeu n'est pas toujours celle de la table (à Austin, départ et arrivée sont à 300 m l'une de
+    l'autre) : on essaie de décaler toute la table, et on garde le décalage qui explique le mieux TOUS les virages."""
+    essais = [_aligner(detectes, [r + d * longueur for r in references], longueur, tolerance) + (abs(d),)
+              for d in (0, *(s * k / 200 for k in range(1, 15) for s in (1, -1)))]
+    return min(essais, key=lambda x: x[0] + x[2])[1]
+
+
+def _aligner(detectes, references, longueur, tolerance):
     """Associe les virages détectés (positions en m, triées) aux virages de référence (triés).
 
     Alignement qui respecte l'ordre (programmation dynamique, comme un alignement de séquences) :
     associer i à j coûte l'écart relatif, laisser un virage sans correspondant coûte `tolerance`.
-    Renvoie une liste : pour chaque virage détecté, l'indice de la référence ou None.
+    Renvoie (coût, liste) : pour chaque virage détecté, l'indice de la référence ou None.
     """
     n, m = len(detectes), len(references)
     inf = float("inf")
@@ -247,7 +431,7 @@ def aligner(detectes, references, longueur, tolerance=TOLERANCE):
         if apparie:
             res[pi] = pj
         i, j = pi, pj
-    return res
+    return cout[n][m], res
 
 
 class CarteCircuit:
@@ -260,7 +444,7 @@ class CarteCircuit:
     def __init__(self, nom_jeu, longueur, dossier=None):
         self.nom_jeu = nom_jeu or "?"
         self.longueur = float(longueur or 0) or 1.0
-        self.cle = trouver_circuit(nom_jeu)
+        self.cle = trouver_circuit(nom_jeu, longueur)
         self.ref = CIRCUITS.get(self.cle)
         self.dossier = Path(dossier) if dossier else None
         self.bornes_secteurs = [None, None]   # fin S1, fin S2 (m), apprises en direct
@@ -273,7 +457,7 @@ class CarteCircuit:
         if not self.ref:
             return 1.0
         # Même circuit mais longueur légèrement différente (version du jeu) : on met à l'échelle.
-        r = self.longueur / self.ref["longueur"]
+        r = self.longueur / (self.ref["longueur"] or CIRCUITS[self.ref["famille"]]["longueur"])
         return r if 0.9 < r < 1.1 else 1.0
 
     def _depuis_reference(self):
@@ -311,7 +495,7 @@ class CarteCircuit:
                 fiche = self._fiche(i, z[2], z[0], z[1], r["nom"], r["numero"], True, z[3])
                 dernier_nom = f"virage {r['numero']}" if r["numero"] else r["nom"]
             else:
-                nom = f"petit virage après le {dernier_nom}" if dernier_nom else f"virage {i + 1}"
+                nom = f"petit virage après le {dernier_nom}" if dernier_nom else f"virage {i + 1}" if refs else rang(i + 1)
                 fiche = self._fiche(i, z[2], z[0], z[1], nom, None, True, z[3])
             res.append(fiche)
         self.virages = res
@@ -455,4 +639,7 @@ class CarteCircuit:
                                             v.get("vitesse_mini")) for i, v in enumerate(d["virages"])]
                 self.recale = True
             except (KeyError, TypeError):
-                pass
+                return
+            # carte apprise quand l'appli ne connaissait pas encore les virages de ce circuit : elle prend leurs noms
+            if self.ref and self.ref["virages"] and all(GENERIQUE.fullmatch(v["nom"]) and not v["numero"] for v in self.virages):
+                self.recaler([(v["debut"], v["fin"], v["apex"], v["vitesse_mini"] or 0) for v in self.virages])

@@ -143,7 +143,7 @@ def lancer_demo(acceleration: float = 5.0):
                 r.mPressure = 172 + rng.uniform(-1, 1)
                 r.mWear = usure[k]
                 r.mCompoundType = 1
-                r.mBrakeTemp = 450 + rng.uniform(-30, 30)
+                r.mBrakeTemp = 723 + rng.uniform(-30, 30)
 
             d.generic.events.SME_UPDATE_SCORING += 1
             d.generic.events.SME_UPDATE_TELEMETRY += 1

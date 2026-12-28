@@ -6,9 +6,10 @@ import unittest
 from pathlib import Path
 
 from banc import regles, scenarios
-from ingenieur import apprentissage, besoin, lecture, preparation
+from ingenieur import apprentissage, besoin, lecture, preparation, reponses_rapides
 from ingenieur.cadence import Cadence
 from ingenieur.cerveau import construire_message
+from ingenieur.discipline import Discipline, tenir
 from ingenieur.memoire_pilote import FiltreRetenir, MemoirePilote, lire_retenir, sans_retenir
 
 
@@ -51,6 +52,30 @@ class TestLecture(unittest.TestCase):
         self.assertIn("MAINTENANT : pneus, crevaison avant gauche", lecture.bloc(scenarios.construire("crevaison")[0]))
         self.assertNotIn("LE PLUS IMPORTANT", lecture.bloc(scenarios.construire("course")[0]))
 
+    def test_rival_colle_sans_inventer_son_rythme(self):
+        """« Laisse-le passer, il va plus vite » était faux : la lecture dit maintenant qui est le plus rapide."""
+        def derriere(v, avant_moi=()):
+            r = {"role": "derrière", "voiture": "Porsche 963 #5", "ecart_s": 0.2, "je_suis_plus_rapide_de_s_par_tour": v}
+            return lecture._derriere({"rivaux": {"classe": [r]}, "muret": {"s_arretent_avant_moi": list(avant_moi)}}, {})[2]
+        self.assertIn("plus lente que lui", derriere(0.5))
+        self.assertIn("plus de rythme que lui", derriere(-0.5))
+        self.assertIn("même rythme", derriere(0.0))
+        self.assertNotIn("rythme", derriere(None))
+        self.assertIn("s'arrête avant lui", derriere(0.5, ["Porsche 963 #5"]))
+        self.assertNotIn("s'arrête", derriere(0.5))
+        self.assertIn("à garder derrière", derriere(0.5, ["Porsche 963 #5"]))
+        self.assertIn("laisser passer", derriere(-0.5, ["Porsche 963 #5"]))
+
+    def test_vieille_moyenne_contredite(self):
+        """Plus rapide sur 3 tours : « sur moi dans 1 tour », tiré des 5 tours, ne doit plus être envoyé."""
+        from banc.ia import tableau
+        s, _ = scenarios.construire("bagarre")
+        self.assertNotIn(", sur moi dans", tableau(s, "Il va me doubler dans combien de tours ?", "strategie"))
+        self.assertIn("ça colle", reponses_rapides.repondre("Écart avec celui derrière ?", s))
+
+    def test_ou_suis_je_plus_rapide(self):
+        self.assertEqual(besoin.nature("Je suis plus rapide où que lui ?"), "ou")
+
     def test_rien_ne_casse_sans_donnees(self):
         class Vide:
             def analyse(self):
@@ -75,7 +100,7 @@ class TestMemoire(unittest.TestCase):
         self.dossier.cleanup()
 
     def test_parle_moins(self):
-        self.assertEqual(self.m.entendre("Parle moins.").reponse, "Reçu, je parle moins.")
+        self.assertEqual(self.m.entendre("Parle moins.").reponse, "Reçu.")
         self.assertTrue(self.m.autorise(1, "carburant"))
         self.assertTrue(self.m.autorise(2, "carburant"))
         self.assertFalse(self.m.autorise(3, "rivaux"))
@@ -99,6 +124,39 @@ class TestMemoire(unittest.TestCase):
         self.m.nouvelle_session()
         self.assertTrue(self.m.autorise(2, "carburant"))
 
+    def test_stop_est_obei_en_un_mot(self):
+        for q in ("Stop.", "Ok stop.", "Chut.", "Ça suffit.", "Arrête.", "Stop, c'est bon.", "Tais-toi."):
+            with self.subTest(phrase=q):
+                m = MemoirePilote()
+                r = m.entendre(q)
+                self.assertEqual((r.reponse, r.silence, r.continuer), ("Reçu.", True, False))
+                self.assertFalse(m.autorise(2, "carburant"))
+                self.assertTrue(m.autorise(1, "carburant"))         # box, crevaison : toujours
+                self.assertFalse(m.autorise(1, "analyse"))          # l'IA ne décide pas seule de l'urgence
+        for q in ("Stop and go, je dois le faire ?", "Je stoppe quand ?", "On s'arrête quand ?", "Arrêt dans combien de tours ?"):
+            with self.subTest(phrase=q):
+                self.assertIsNone(MemoirePilote().entendre(q))
+
+    def test_stop_sur_un_sujet(self):
+        self.assertEqual(self.m.entendre("Stop les écarts.").reponse, "Reçu.")
+        self.assertEqual((self.m.muets, self.m.volume), ({"rivaux"}, "normal"))
+
+    def test_parle_moins_se_redit_et_se_defait(self):
+        for q, attendu in (("parle moins", "moins"), ("parle moins", "minimum"), ("stop", "urgences"), ("parle moins", "urgences"),
+                           ("tu peux parler", "minimum"), ("parle plus", "moins"), ("parle plus", "normal"), ("parle plus", "plus")):
+            self.assertEqual(self.m.entendre(q).reponse, "Reçu.")
+            self.assertEqual(self.m.volume, attendu, q)
+
+    def test_consigne_avec_question_repond_sans_accuse(self):
+        r = self.m.entendre("Parle moins, il me reste combien d'essence ?")
+        self.assertEqual((r.reponse, r.continuer, self.m.volume), ("", True, "moins"))
+
+    def test_parle_moins_raccourcit_les_reponses(self):
+        mots = [besoin.comprendre("Ça va les pneus ?", None, v).mots_max for v in ("plus", "normal", "moins", "minimum")]
+        self.assertEqual(mots, sorted(mots, reverse=True))
+        self.assertEqual(len(set(mots)), 4)
+        self.assertEqual(besoin.comprendre("Détaille.", None, "minimum").mots_max, 60)
+
     def test_sens_contraires(self):
         self.m.entendre("ne me parle plus")
         self.assertEqual(self.m.volume, "urgences")
@@ -114,14 +172,14 @@ class TestMemoire(unittest.TestCase):
     def test_ne_promet_pas_ce_qu_il_ne_surveille_pas(self):
         self.assertIn("ne sais pas", self.m.entendre("préviens-moi quand la Porsche s'arrête").reponse)
         self.assertEqual(self.m.lister(), [])
-        self.assertEqual(self.m.entendre("préviens-moi quand il pleut").reponse, "Reçu, je te préviens.")
+        self.assertEqual(self.m.entendre("préviens-moi quand il pleut").reponse, "Reçu.")
 
     def test_objectif_et_oubli(self):
         r = self.m.entendre("Mon objectif c'est de finir devant la Porsche.")
         self.assertTrue(r.continuer)
         self.assertIn("SON OBJECTIF", self.m.texte_ia())
         self.m.entendre("sois plus court")
-        self.assertIn("plus courtes", self.m.entendre("Oublie ça.").reponse)
+        self.assertIn("plus courtes", self.m.entendre("Oublie ça.").note)
         self.assertEqual(len(self.m.lister()), 1)
         self.m.entendre("oublie toutes mes consignes")
         self.assertEqual(self.m.texte_ia(), "")
@@ -150,6 +208,51 @@ class TestMemoire(unittest.TestCase):
         c = Cadence(Suivi())
         c.pilote = self.m
         self.assertEqual(c.prochaine(2)[2], "Box, box, box.")
+        self.assertIsNone(c.prochaine(2))
+
+
+class TestDiscipline(unittest.TestCase):
+    def test_au_fil_comme_en_bloc(self):
+        for texte, maxi, attendu in (
+            ("Alors, tes pneus tiennent bien. La Porsche devant est une 963 pilotée par Campbell. Dis-moi si tu veux plus.", 8,
+             "Tes pneus tiennent bien."),
+            ("Reçu. Quatre places.", 12, "Quatre places."),
+            ("Reçu.", 12, "Reçu."),
+            ("Bon relais.", 12, "Bon relais."),
+            ("Tes freins vont bien, ils sont dans la bonne plage. Box ce tour, crevaison avant gauche.", 6,
+             "Tes freins vont bien, ils sont dans la bonne plage. Box ce tour, crevaison avant gauche."),
+            ("8 dixièmes devant. 1,5 seconde derrière.", 12, "8 dixièmes devant. 1,5 seconde derrière."),
+        ):
+            with self.subTest(texte=texte):
+                self.assertEqual(tenir(texte, maxi), attendu)
+                for taille in (1, 7):
+                    dits = []
+                    d = Discipline(dits.append, maxi)
+                    for i in range(0, len(texte), taille):
+                        d(texte[i:i + taille])
+                    d.terminer()
+                    self.assertEqual("".join(dits).strip(), attendu)
+
+    def test_premiere_phrase_part_sans_attendre(self):
+        dits = []
+        Discipline(dits.append, 12)("Tu perds deux dixièmes au virage dix")
+        self.assertTrue(dits)
+
+    def test_deux_annonces_ne_se_suivent_pas(self):
+        class Suivi:
+            alertes = [(2, "meteo", "A."), (2, "carburant", "B."), (1, "degats", "C.")]
+
+            def instantane(self):
+                return {"joueur": {}}
+
+            def prendre_alerte(self, niveau, details=False):
+                return self.alertes.pop(0) if self.alertes else None
+        t = [100.0]
+        c = Cadence(Suivi(), horloge=lambda: t[0], espace_s=15)
+        self.assertEqual(c.prochaine(2)[2], "C.")
+        self.assertIsNone(c.prochaine(2))
+        t[0] += 16
+        self.assertEqual(c.prochaine(2)[2], "A.")
         self.assertIsNone(c.prochaine(2))
 
 

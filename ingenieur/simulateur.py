@@ -89,6 +89,13 @@ def profil():
     return _PROFIL
 
 
+def position_xz(d):
+    """Position (x, z) en mètres à la distance d : un circuit imaginaire, juste pour avoir un plan à dessiner."""
+    a = 2 * math.pi * d / LONGUEUR
+    r = 1900 * (1 + 0.32 * math.cos(2 * a + 0.5) + 0.13 * math.cos(3 * a - 1.1) + 0.07 * math.cos(7 * a))
+    return round(1.35 * r * math.cos(a), 1), round(0.8 * r * math.sin(a), 1)
+
+
 def _temps_tour(vitesses):
     return sum(3.6 / max(x, 1.0) for x in vitesses[:-1])
 
@@ -209,7 +216,7 @@ class SimulateurCourse:
         self.moi = self.voitures[0]
         self.moi.pilote = "Toi"
         # Ordre de départ réaliste : Hypercars, LMP2, GT3 (toi en 6e position)
-        ordre = sorted(self.voitures, key=lambda v: (["Hypercar", "LMP2", "LMGT3"].index(v.classe), TOUR_REF[v.classe] + PILOTES[v.id - 1][3]))
+        ordre = sorted(self.voitures, key=lambda v: (list(TOUR_REF).index(v.classe), TOUR_REF[v.classe] + PILOTES[v.id - 1][3]))
         ordre.remove(self.moi)
         ordre.insert(5, self.moi)
         for i, v in enumerate(ordre):
@@ -220,6 +227,9 @@ class SimulateurCourse:
         self.choc_et, self.choc_force = 0.0, 0
         self.carrosserie = {}
         self.aero = 0
+        self.crevaisons = []
+        self.perte_degats_s = 0.0      # s par tour perdues à cause des dégâts (accident provoqué, voir accident())
+        self.reparation_s = None       # durée de réparation imposée ; None : 0,4 s par % d'aéro
         self.limites = 0
         self.tour_invalide = False
         self.dernier_reel = None
@@ -279,6 +289,17 @@ class SimulateurCourse:
             self.fcy_jusqua = self.et + self.rng.uniform(150, 300)
             self._immobiliser(lambda v: True, self.fcy_jusqua - 20)
 
+    def accident(self, aero=20, perte_s=2.0, reparation_s=40.0, force=15000, creve=()):
+        """Provoque un accident du pilote : dégâts, crevaison, et ce que ça lui coûte vraiment à chaque tour."""
+        self.choc_et, self.choc_force = self.et, force
+        self.aero, self.perte_degats_s, self.reparation_s = aero, perte_s, reparation_s
+        self.crevaisons = list(creve)
+        if aero:
+            self.carrosserie["avant"] = 2 if aero >= 15 else 1
+
+    def _reparation(self):
+        return self.aero * 0.4 if self.reparation_s is None else self.reparation_s
+
     def _immobiliser(self, ou, jusqua):
         """Une voiture (pas le pilote) s'arrête sur la piste : sortie, panne ou accrochage."""
         candidates = [v for v in self.voitures if not v.joueur and not v.aux_stands and ou(v)]
@@ -301,6 +322,8 @@ class SimulateurCourse:
             vitesse = 3.0  # arrêtée sur le bord de la piste
         else:
             vitesse = v.vitesses[int(d)] * v.facteur_vitesse(fcy)
+            if v.joueur and self.perte_degats_s:
+                vitesse /= 1 + self.perte_degats_s / TOUR_REF[v.classe]
             if fcy:
                 vitesse = min(vitesse, 80.0)
             elif self.jaunes.get(self._secteur(d), 0) > self.et:
@@ -424,7 +447,7 @@ class SimulateurCourse:
         pneus = v.relais_pneus >= 1 or min(v.usure.values()) < 70
         duree = 32.0 + (v.reservoir - v.carbu) * 0.12 + (6.0 if pneus else 0.0) + v.rng.uniform(0, 3)
         if v.joueur and self.aero:
-            duree += self.aero * 0.4
+            duree += self._reparation()
         return duree
 
     def _ravitailler(self, v):
@@ -442,7 +465,8 @@ class SimulateurCourse:
         v.arrets += 1
         v.arret_restant = 0.0
         if v.joueur:
-            self.carrosserie, self.aero = {}, 0
+            self.carrosserie, self.aero, self.crevaisons = {}, 0, []
+            self.perte_degats_s, self.reparation_s = 0.0, None
 
     def temp_pneus_neufs(self):
         for r in ROUES:
@@ -505,13 +529,14 @@ class SimulateurCourse:
                                            if v.secteurs_cours[1] and v.secteurs_cours[0] else None],
                 "ecart_leader_s": round((ecart_m % LONGUEUR if ecart_m >= LONGUEUR else ecart_m) / v_moy, 3),
                 "tours_derriere_leader": int(ecart_m // LONGUEUR),
+                "progres_tours": v.c / LONGUEUR,
                 "ecart_devant_s": round((ecart_dev_m % LONGUEUR if ecart_dev_m >= LONGUEUR else ecart_dev_m) / v_moy, 3),
                 "tours_derriere_devant": int(ecart_dev_m // LONGUEUR),
                 "vitesse_kmh": round(v.vitesse, 1),
                 "temps_dans_tour_s": round(v.temps_dans_tour, 2),
                 "aux_stands": v.aux_stands,
                 "au_garage": False,
-                "etat_stands": {0: "aucun", 2: "entrée", 3: "arrêté", 4: "sortie"}.get(v.etat_stands, "aucun"),
+                "etat_stands": "demandé" if v.va_aux_stands and not v.aux_stands else {0: "aucun", 2: "entrée", 3: "arrêté", 4: "sortie"}.get(v.etat_stands, "aucun"),
                 "arrets": v.arrets,
                 "penalites": getattr(v, "penalites", 0),
                 "statut": "en course",
@@ -523,7 +548,7 @@ class SimulateurCourse:
                 "compose_avant": v.compose, "compose_arriere": v.compose,
                 "usure_pneus_pct": [round(v.usure[r], 1) for r in ROUES],
                 "degats_carrosserie": v.degats if not v.joueur else sum(self.carrosserie.values()),
-                "pneus_creves": 0,
+                "pneus_creves": len(self.crevaisons) if v.joueur else 0,
             })
         moi = next(l for l in lignes if l["est_joueur"])
         idx = lignes.index(moi)
@@ -533,9 +558,11 @@ class SimulateurCourse:
         jaunes = {f"S{k}": fin > self.et for k, fin in self.jaunes.items()}
         fcy = self.et < self.fcy_jusqua
         rapport = 1 if m.vitesse < 5 else min(7, 1 + int(m.vitesse / 48))
+        xz = position_xz(moi["distance_tour_m"])
         joueur = {
             **{k: moi[k] for k in ("_id", "pilote", "voiture", "classe", "position", "position_classe")},
             "tours_completes": m.tours,
+            "x_m": xz[0], "z_m": xz[1],
             "secteur_actuel": moi["secteur"],
             "distance_tour_m": moi["distance_tour_m"],
             "dernier_tour_s": m.dernier,
@@ -579,7 +606,7 @@ class SimulateurCourse:
                 "pression_kpa": round(158 + (t - 70) * 0.55, 1),
                 "usure_restante_pct": round(m.usure[r], 1),
                 "compose": "medium",
-                "creve": False,
+                "creve": r in self.crevaisons,
                 "roue_detachee": False,
                 "temp_frein_c": round(m.temp_freins[r]),
                 "frein_epaisseur_mm": round(m.freins_mm[ROUES.index(r)], 2),
@@ -595,7 +622,7 @@ class SimulateurCourse:
             "session": {
                 "type": "course 1", "est_course": True, "circuit": "Circuit de la Sarthe (simulation)",
                 "phase": "full course yellow / safety car" if fcy else "drapeau vert",
-                "temps_ecoule_s": round(self.et, 2), "temps_restant_s": round(restant, 1) if restant else None,
+                "temps_ecoule_s": round(self.et, 2), "temps_restant_s": round(restant, 1),
                 "tours_max": None, "longueur_circuit_m": LONGUEUR, "nb_voitures": len(self.voitures),
                 "heure_du_jour": time.strftime("%H:%M", time.gmtime(14 * 3600 + self.et)),
                 "limites_piste_points_par_penalite": 5,
@@ -606,11 +633,11 @@ class SimulateurCourse:
                 "humidite_piste_moy_pct": 0, "humidite_piste_min_pct": 0, "humidite_piste_max_pct": 0,
                 "grip_piste": "élevé", "vent_m_s": 2.1,
                 "previsions": [
-                    {"moment": "début", "ciel": "quelques nuages", "temp_c": 22, "risque_pluie_pct": 0},
-                    {"moment": "25 %", "ciel": "partiellement nuageux", "temp_c": 23, "risque_pluie_pct": 5},
-                    {"moment": "50 %", "ciel": "très nuageux", "temp_c": 21, "risque_pluie_pct": 20},
-                    {"moment": "75 %", "ciel": "partiellement nuageux", "temp_c": 19, "risque_pluie_pct": 10},
-                    {"moment": "fin", "ciel": "dégagé", "temp_c": 17, "risque_pluie_pct": 0},
+                    {"moment": "de 0 à 20 %", "debut": 0.0, "ciel": "quelques nuages", "temp_c": 22, "risque_pluie_pct": 0},
+                    {"moment": "de 20 à 40 %", "debut": 0.2, "ciel": "partiellement nuageux", "temp_c": 23, "risque_pluie_pct": 5},
+                    {"moment": "de 40 à 60 %", "debut": 0.4, "ciel": "très nuageux", "temp_c": 21, "risque_pluie_pct": 20},
+                    {"moment": "de 60 à 80 %", "debut": 0.6, "ciel": "partiellement nuageux", "temp_c": 19, "risque_pluie_pct": 10},
+                    {"moment": "de 80 à 100 %", "debut": 0.8, "ciel": "dégagé", "temp_c": 17, "risque_pluie_pct": 0},
                 ],
             },
             "drapeaux": {
@@ -638,10 +665,10 @@ class SimulateurCourse:
             },
             "degats": {
                 "carrosserie": dict(self.carrosserie), "pieces_detachees": False, "roues_detachees": [],
-                "crevaisons": [], "dernier_choc_temps_s": round(self.choc_et, 1) if self.choc_et else None,
+                "crevaisons": list(self.crevaisons), "dernier_choc_temps_s": round(self.choc_et, 1) if self.choc_et else None,
                 "dernier_choc_force": self.choc_force, "surchauffe_moteur": False,
                 "aero_degats_pct": self.aero, "suspension_degats_pct": [0, 0, 0, 0],
-                "reparation_estimee_s": round(self.aero * 0.4, 1),
+                "reparation_estimee_s": round(self._reparation(), 1),
             },
         }
 
@@ -722,7 +749,7 @@ class SimulateurCourse:
                 # Sortie au ralenti à cause du patinage : l'écart (en v²) se résorbe sur 1200 m,
                 # donc la perte continue dans la ligne droite suivante (effet en chaîne).
                 ecart = base[a] ** 2 * (1 - 0.90 ** 2)
-                for d in range(a, a + 1201):
+                for d in range(a, min(n, a + 1201)):
                     poser(d, math.sqrt(max(1.0, base[d] ** 2 - ecart * (1 - (d - a) / 1200))), cle)
             elif cle == "herbe":
                 for d in range(a + 20, a + 251):

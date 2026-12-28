@@ -42,14 +42,16 @@ import unicodedata
 import weakref
 from pathlib import Path
 
+import edition
+
 from . import resultats_xml
-from .circuits import CIRCUITS, trouver_circuit
+from .circuits import identifiant, nom_circuit, trouver_circuit
 
 SEUIL_HUMIDE_PCT = 5.0        # humidité de piste (%) à partir de laquelle la piste est « humide »
 TRANCHE_TEMP_C = 5            # tranches de température de piste : 20-25, 25-30...
 EFFET_CARBURANT_DEFAUT = 0.03  # HYPOTHÈSE : secondes perdues par litre d'essence à bord (valeur usuelle)
+HORS_GARAGE = "arrêt aux stands, pas au garage"   # noté sur les arrêts mesurés en direct
 MIN_TOURS = 3                 # tours propres minimum pour qu'une référence soit jugée fiable
-DELAI_ECRITURE_S = 2.0        # écritures groupées : on valide sur le disque au plus toutes les 2 s
 RAYON_DOUBLON_NOTE_M = 30     # une note identique à moins de 30 m n'est pas ajoutée deux fois
 SUFFIXE_RESULTATS = Path("steamapps") / "common" / "Le Mans Ultimate" / "UserData" / "Log" / "Results"
 
@@ -96,6 +98,9 @@ CREATE INDEX IF NOT EXISTS rivaux_cle ON rivaux(circuit, modele);
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY, circuit TEXT, distance_m REAL, texte TEXT, source TEXT, cree_le REAL);
 CREATE INDEX IF NOT EXISTS notes_cle ON notes(circuit, distance_m);
+CREATE TABLE IF NOT EXISTS couts_arret (
+    session_cle TEXT PRIMARY KEY, circuit TEXT, classe TEXT, voie_s REAL, fixe_s REAL, plein_s REAL, pneus_s REAL,
+    arrets INTEGER, date REAL);
 CREATE TABLE IF NOT EXISTS fichiers (
     empreinte TEXT PRIMARY KEY, chemin TEXT, session_cle TEXT, importe_le REAL);
 """
@@ -107,17 +112,9 @@ def _normaliser(texte):
     return "".join(c for c in texte if unicodedata.category(c) != "Mn")
 
 
-def cle_circuit(nom):
-    """Nom de circuit donné par le jeu (ou le XML) -> clé stable : « le_mans », « spa »... ou le nom simplifié.
-
-    Remarque : deux tracés d'un même lieu (Monza GP / Curva Grande) ont la même clé ; references()
-    accepte longueur_m pour les séparer.
-    """
-    connu = trouver_circuit(nom or "")
-    if connu:
-        return connu
-    n = re.sub(r"[^a-z0-9]+", "_", _normaliser(nom)).strip("_")
-    return n or "inconnu"
+def cle_circuit(nom, longueur=None):
+    """Nom de circuit donné par le jeu (ou le XML) -> clé stable : « le_mans », « bahrain_outer »... ou le nom simplifié."""
+    return identifiant(nom, longueur)
 
 
 def cle_voiture(nom):
@@ -283,8 +280,8 @@ def rythme_corrige_carburant(tours, effet_s_par_l=None):
 def dossier_par_defaut():
     """%APPDATA%\\IngenieurCourseIA sous Windows, ~/.IngenieurCourseIA ailleurs."""
     if sys.platform == "win32":
-        return Path(os.environ.get("APPDATA", Path.home())) / "IngenieurCourseIA"
-    return Path.home() / ".IngenieurCourseIA"
+        return Path(os.environ.get("APPDATA", Path.home())) / edition.CODE
+    return Path.home() / f".{edition.CODE}"
 
 
 def _bibliotheques_steam():
@@ -362,7 +359,6 @@ class MemoireLongue:
             self._cx.execute("PRAGMA synchronous=NORMAL")
         self._cx.executescript(SCHEMA)
         self._cx.commit()
-        self._derniere_validation = time.monotonic()
         self._en_attente = False
         self._sessions = {}          # clé de session -> id
         self._pneus = {}             # id de session -> (âge, gomme restante totale) pour deviner l'âge des pneus
@@ -370,12 +366,12 @@ class MemoireLongue:
         ref = weakref.ref(self)
         atexit.register(lambda: ref() and ref().fermer())
 
-    # ------------------------------------------------------------------ écritures groupées
-    def _ecrit(self, force=False):
-        """Valide sur le disque si le délai est passé (les lectures voient déjà les données)."""
+    # ------------------------------------------------------------------ écritures
+    def _ecrit(self):
+        """Valide tout de suite. Une écriture laissée en attente verrouillerait la base jusqu'au tour suivant : un
+        second suivi (radio lancée pendant que l'enregistrement s'ouvre) attendrait ce verrou et figerait la radio."""
         self._en_attente = True
-        if force or time.monotonic() - self._derniere_validation >= DELAI_ECRITURE_S:
-            self.vider()
+        self.vider()
 
     def vider(self):
         """Écrit tout de suite sur le disque ce qui est en attente."""
@@ -383,7 +379,6 @@ class MemoireLongue:
             if self._en_attente and self._cx is not None:
                 self._cx.commit()
                 self._en_attente = False
-            self._derniere_validation = time.monotonic()
 
     def fermer(self):
         with self._verrou:
@@ -424,7 +419,7 @@ class MemoireLongue:
                 sid = self._cx.execute(
                     "INSERT INTO sessions (cle, source, circuit, circuit_nom, longueur_m, voiture, voiture_nom, classe,"
                     " type_session, debut, fin, capacite_l, fichier) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (cle, source, cle_circuit(circuit_nom), circuit_nom, contexte.get("longueur_m"),
+                    (cle, source, cle_circuit(circuit_nom, contexte.get("longueur_m")), circuit_nom, contexte.get("longueur_m"),
                      cle_voiture(voiture_nom), voiture_nom, contexte.get("classe"), contexte.get("type_session"),
                      maintenant, maintenant, contexte.get("capacite_l"), contexte.get("fichier"))).lastrowid
             self._sessions[cle] = sid
@@ -488,7 +483,7 @@ class MemoireLongue:
                  *(usure.get(r) for r in ROUES), gomme, age, temp, hum,
                  tour.get("carbu_fin_l", tour.get("carbu_l")), tour.get("carbu_pct"), compose or None,
                  int(bool(propre)), int(stands), tour.get("relais"),
-                 cle_circuit(contexte.get("circuit")), cle_voiture(contexte.get("voiture")), cond,
+                 cle_circuit(contexte.get("circuit"), contexte.get("longueur_m")), cle_voiture(contexte.get("voiture")), cond,
                  contexte.get("date") or time.time()))
             self._ecrit()
             return sid
@@ -506,11 +501,40 @@ class MemoireLongue:
             self._cx.execute(
                 "INSERT OR REPLACE INTO arrets (session_id, circuit, voiture, conditions, tour, perte_s, duree_arret_s,"
                 " essence_l, energie_pct, pneus, reparation, details, date) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (sid, cle_circuit(contexte.get("circuit")), cle_voiture(contexte.get("voiture")), cond,
+                (sid, cle_circuit(contexte.get("circuit"), contexte.get("longueur_m")), cle_voiture(contexte.get("voiture")), cond,
                  arret.get("tour"), arret.get("perte_s"), arret.get("duree_arret_s"), arret.get("essence_l"),
                  arret.get("energie_pct"), int(bool(arret.get("pneus"))), int(bool(arret.get("reparation"))),
                  arret.get("details"), contexte.get("date") or time.time()))
             self._ecrit()
+
+    def enregistrer_cout_arret(self, contexte, cout):
+        """Le détail mesuré d'un arrêt (plan_course.cout_arret) pour cette session : la dernière mesure remplace l'autre."""
+        if not cout.get("arrets_mesures"):
+            return
+        with self._verrou:
+            self._cx.execute(
+                "INSERT OR REPLACE INTO couts_arret VALUES (?,?,?,?,?,?,?,?,?)",
+                (contexte.get("session"), cle_circuit(contexte.get("circuit"), contexte.get("longueur_m")),
+                 contexte.get("classe"), cout["voie_s"] if cout.get("voie_mesuree") else None, cout["fixe_s"],
+                 cout["plein_s"], cout["pneus_s"], cout["arrets_mesures"], contexte.get("date") or time.time()))
+            self._ecrit()
+
+    def cout_arret(self, circuit, classe, longueur_m=None, sauf_session=None):
+        """Ce que les sessions passées disent d'un arrêt : {voie_s (ce circuit), fixe_s, plein_s, pneus_s (cette
+        classe, tous circuits), arrets}, ou {} si rien n'a été mesuré. Les plus récentes d'abord, cinq au plus."""
+        with self._verrou:
+            lignes = [dict(l) for l in self._q("SELECT * FROM couts_arret WHERE classe IS ? ORDER BY date DESC", (classe,))
+                      if l["session_cle"] != sauf_session]
+        c = cle_circuit(circuit, longueur_m)
+        voies = [(l["voie_s"], l["arrets"]) for l in lignes if l["circuit"] == c and l["voie_s"] is not None][:5]
+        recentes = lignes[:5]
+        if not recentes:
+            return {}
+        poids = [min(10, l["arrets"]) for l in recentes]
+        res = {k: _r(sum(l[k] * p for l, p in zip(recentes, poids)) / sum(poids), 1) for k in ("fixe_s", "plein_s", "pneus_s")}
+        res["voie_s"] = _r(sum(v * min(10, n) for v, n in voies) / sum(min(10, n) for _, n in voies), 1) if voies else None
+        res["arrets"] = sum(l["arrets"] for l in recentes)
+        return res
 
     def enregistrer_habitudes(self, circuit, voiture, h, session=None):
         """Enregistre le bilan du coach (Coach.habitudes()) pour cette session.
@@ -595,6 +619,9 @@ class MemoireLongue:
         if l_tour is None and ve_tour is None:
             return
         with self._verrou:
+            if session_cle:  # une seule ligne par modèle et par session : la dernière mesure est la meilleure
+                self._cx.execute("DELETE FROM rivaux WHERE circuit=? AND modele=? AND source=? AND session_cle=?",
+                                 (cle_circuit(circuit), cle_voiture(modele), source, session_cle))
             self._cx.execute(
                 "INSERT INTO rivaux (circuit, modele, modele_nom, classe, l_tour, ve_tour, source, session_cle, date)"
                 " VALUES (?,?,?,?,?,?,?,?,?)",
@@ -661,7 +688,10 @@ class MemoireLongue:
                 return {"importe": False, "raison": "déjà importé"}
         r = resultats_xml.lire_fichier(chemin_xml)
         # Clé du circuit : le tracé (TrackCourse) s'il est reconnu, sinon le lieu (TrackVenue).
-        c = trouver_circuit(r["trace"] or "") or trouver_circuit(r["lieu"] or "") or cle_circuit(r["trace"] or r["lieu"])
+        circuit = " ".join(x for x in (r["lieu"], r["trace"]) if x)     # le tracé est parfois dit par un seul des deux
+        if trouver_circuit(circuit) is None:
+            circuit = r["trace"] or r["lieu"]
+        c = cle_circuit(circuit, r["longueur_m"])
         cle_s = f"xml|{c}|{r['session']}|{r['date'] or empreinte}"
         bilan = {"importe": True, "raison": None, "session": cle_s, "tours": 0, "arrets": 0, "rivaux": 0,
                  "evenements": len(r["evenements"])}
@@ -671,7 +701,7 @@ class MemoireLongue:
                 # Même session déjà importée depuis une copie du fichier.
                 self._cx.execute("INSERT OR IGNORE INTO fichiers VALUES (?,?,?,?)",
                                  (empreinte, str(chemin_xml), cle_s, time.time()))
-                self._ecrit(force=True)
+                self._ecrit()
                 return {"importe": False, "raison": "session déjà importée"}
             joueurs = [v for v in r["voitures"] if (pilote and v["pilote"] == pilote) or (not pilote and v["joueur"])]
             moi = joueurs[0] if len(joueurs) == 1 else None
@@ -695,7 +725,7 @@ class MemoireLongue:
                 if deja:
                     bilan["raison"] = "tours déjà enregistrés en direct"
                     continue
-                contexte = {"circuit": r["trace"] or r["lieu"], "voiture": v["voiture"], "classe": v["classe"],
+                contexte = {"circuit": circuit, "voiture": v["voiture"], "classe": v["classe"],
                             "type_session": r["type_session"], "longueur_m": r["longueur_m"],
                             "capacite_l": _capacite(v["tours"]), "fichier": str(chemin_xml)}
                 sid = self._session(contexte, source="xml", cle=cle_s, date=date)
@@ -723,7 +753,7 @@ class MemoireLongue:
                 bilan["raison"] = "plusieurs pilotes humains : donne le nom du pilote pour importer ses tours"
             self._cx.execute("INSERT OR IGNORE INTO fichiers VALUES (?,?,?,?)",
                              (empreinte, str(chemin_xml), cle_s, time.time()))
-            self._ecrit(force=True)
+            self._ecrit()
         return bilan
 
     def importer_dossier(self, dossier=None, pilote=None):
@@ -744,12 +774,16 @@ class MemoireLongue:
         return bilan
 
     # ------------------------------------------------------------------ ce que lisent les agents
-    def references(self, circuit, voiture=None, conditions=None, longueur_m=None):
+    def references(self, circuit, voiture=None, conditions=None, longueur_m=None, sauf_session=None, compose=None,
+                   sans_qualif=False):
         """Références apprises pour le stratège et l'ingénieur.
 
         conditions : clé « sec_25 », dict {humidite_piste_pct, temp_piste_c} ou None (toutes).
         Si les conditions exactes manquent de tours, on élargit : tranches de température voisines
         (± 5 °C), puis même état de piste (sec / humide) à toute température. Jamais sec et humide mêlés.
+        sauf_session : identifiant (contexte["session"]) d'une session à ne pas compter, celle en cours.
+        compose : ne garder que cette gomme, si elle a assez de tours ; sinon toutes ("compose" vaut alors None).
+        sans_qualif : oublier les qualifications (réservoir vide, tour à fond : rien d'un relais de course).
         Renvoie {circuit, voiture, conditions, conditions_utilisees ("exactes", "voisines",
                  "meme_etat_piste", "toutes"), fiable, sessions, tours_propres, meilleur_tour_s,
                  meilleur_tour_date, tour_moyen_propre_s, conso_l_tour, conso_ve_tour,
@@ -761,25 +795,37 @@ class MemoireLongue:
         c = cle_circuit(circuit)
         cond = _conditions_depuis(conditions, self.seuil_humide_pct)
         with self._verrou:
-            sql = ("SELECT t.*, s.capacite_l AS capacite, s.longueur_m AS longueur FROM tours t"
+            sql = ("SELECT t.*, s.capacite_l AS capacite, s.longueur_m AS longueur, s.cle AS cle_session,"
+                   " s.type_session AS type_session FROM tours t"
                    " JOIN sessions s ON s.id=t.session_id WHERE t.circuit=?")
             p = [c]
             if voiture:
                 sql += " AND t.voiture=?"
                 p.append(cle_voiture(voiture))
             toutes = [dict(l) for l in self._q(sql + " ORDER BY t.session_id, t.num", p)]
-            sql_a, pa = "SELECT perte_s FROM arrets WHERE circuit=? AND perte_s IS NOT NULL", [c]
+            # En essais, un retour au garage ressemble à un arrêt : seuls comptent les arrêts vérifiés (HORS_GARAGE)
+            sql_a, pa = ("SELECT a.perte_s FROM arrets a JOIN sessions s ON s.id=a.session_id WHERE a.circuit=?"
+                         " AND a.perte_s IS NOT NULL AND (s.type_session LIKE 'course%' OR a.details=?)"), [c, HORS_GARAGE]
             if voiture:
-                sql_a += " AND voiture=?"
+                sql_a += " AND a.voiture=?"
                 pa.append(cle_voiture(voiture))
             pertes = [l["perte_s"] for l in self._q(sql_a, pa)]
             rivaux = self._q("SELECT modele, modele_nom, l_tour, ve_tour FROM rivaux WHERE circuit=?", (c,))
         if longueur_m:
             toutes = [t for t in toutes if not t["longueur"] or abs(t["longueur"] - longueur_m) <= 0.01 * longueur_m]
+        if sauf_session:
+            toutes = [t for t in toutes if t["cle_session"] != f"direct|{sauf_session}"]
+        if sans_qualif:
+            toutes = [t for t in toutes if not (t["type_session"] or "").startswith("qualif")]
+        gomme = None
+        if compose:
+            memes = [t for t in toutes if (t["compose"] or "").lower() == compose.lower()]
+            if sum(1 for t in memes if t["propre"] and t["temps_s"]) >= MIN_TOURS:
+                toutes, gomme = memes, compose
         lignes, niveau = _filtrer_conditions(toutes, cond)
 
         res = {"circuit": c, "voiture": cle_voiture(voiture) if voiture else None, "conditions": cond,
-               "conditions_utilisees": niveau}
+               "conditions_utilisees": niveau, "compose": gomme}
         propres = [t for t in lignes if t["propre"] and t["temps_s"]]
         if propres:
             meilleur = min(propres, key=lambda t: t["temps_s"])
@@ -790,6 +836,7 @@ class MemoireLongue:
         res["meilleur_tour_s"] = _r(meilleur["temps_s"], 3) if propres else None
         res["meilleur_tour_date"] = time.strftime("%Y-%m-%d", time.localtime(meilleur["date"])) if propres else None
         res["tour_moyen_propre_s"] = _r(statistics.fmean(t["temps_s"] for t in propres), 3) if propres else None
+        res["tour_median_propre_s"] = _r(_mediane([t["temps_s"] for t in propres]), 3)
         sans_stands = [t for t in lignes if not t["stands"]]
         res["conso_l_tour"] = _r(_mediane([t["conso_l"] for t in sans_stands]), 2)
         res["conso_ve_tour"] = _r(_mediane([t["conso_ve"] for t in sans_stands]), 2)
@@ -802,6 +849,7 @@ class MemoireLongue:
         usures = [[t[f"usure_{r.lower()}"] for r in ROUES if t[f"usure_{r.lower()}"] is not None] for t in sans_stands]
         res["usure_pct_par_tour"] = _r(_mediane([sum(u) / len(u) for u in usures if u]), 2)
         res["usure_max_pct_par_tour"] = _r(_mediane([max(u) for u in usures if u]), 2)
+        res["usure_par_roue"] = {r: _r(_mediane([t[f"usure_{r.lower()}"] for t in sans_stands]), 3) for r in ROUES}
         res["perte_arret_s"] = _r(_mediane(pertes), 1)
         res["arrets_mesures"] = len(pertes)
         # Relais maximum : réservoir plein / conso, 100 % d'énergie / conso d'énergie ; sinon le plus long vu.
@@ -827,7 +875,7 @@ class MemoireLongue:
     def briefing_avant_course(self, circuit, voiture=None, conditions=None, duree_s=None):
         """Briefing radio d'avant-course, en français, 8 lignes au plus, calculé en local (pas d'IA)."""
         ref = self.references(circuit, voiture, conditions)
-        nom_c = CIRCUITS.get(ref["circuit"], {}).get("nom") or circuit
+        nom_c = nom_circuit(ref["circuit"], circuit)
         if not ref["tours_propres"] and not ref["conso_l_tour"] and not ref["habitudes"]:
             return f"Première fois ici avec cette voiture ({nom_c}) : on apprend pendant la session."
         lignes = []

@@ -34,7 +34,7 @@ Toi : Ils tiennent bien, tu peux y aller.
 Pilote : ma moyenne sur 5 tours ?
 Toi : 3 minutes 30 et 7.
 Pilote : si je rentre maintenant, je perds combien de places ?
-Toi : Trois. Tu ressors dixième, juste derrière la Porsche.
+Toi : Trois.
 Pilote : putain, je fais que des erreurs !
 Toi : Ça arrive à tout le monde. Souffle, fais-moi un tour propre, le rythme va revenir.
 

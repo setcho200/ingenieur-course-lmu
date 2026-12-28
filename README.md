@@ -19,7 +19,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 - [Ce qu'il sait faire](#ce-quil-sait-faire)
 - [Ce qu'il te faut](#ce-quil-te-faut)
 - [Installation en 3 minutes](#installation-en-3-minutes)
-- [Premier lancement : fais passer les pastilles au vert](#premier-lancement--fais-passer-les-pastilles-au-vert)
+- [Premier lancement : tout régler sur l'Accueil](#premier-lancement--tout-régler-sur-laccueil)
 - [En course](#en-course)
 - [Combien ça coûte ?](#combien-ça-coûte-)
 - [Questions fréquentes et dépannage](#questions-fréquentes-et-dépannage)
@@ -38,9 +38,8 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
   pas de bavardage.
 - Comprend le **franglais du sim racing** : « lift and coast », « box box », « push », « undercut »,
   « stint », « safety car »...
-- **Voix gratuites et réalistes**, une par agent, choisies dans un seul menu : voix Kyutai sur ton PC (les plus
-  réalistes, sans Internet), voix naturelles en ligne (Rémy, Vivienne), ou voix Windows. Si une voix plante ou
-  déraille, une voix de secours prend le relais tout de suite : l'ingénieur ne reste jamais muet.
+- **Une voix gratuite et réaliste** : Julien, sur ton PC, sans Internet. S'il plante ou déraille, Rémy (en ligne) prend
+  le relais tout de suite, puis la voix Windows : l'ingénieur ne reste jamais muet.
 
 **📊 Il connaît ta course**
 - Télémétrie lue **10 fois par seconde** : temps et secteurs (les tiens et ceux des rivaux),
@@ -56,19 +55,33 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 - Il cherche ce que tu veux derrière ta question : « ça va les pneus ? » reçoit un avis (« ils tiennent, tu peux
   attaquer »), pas un relevé. Tu veux les chiffres ? Demande-les, ou dis « détaille ».
 - Dis-lui comment tu veux qu'il te parle : **« parle moins »**, **« pas besoin de me parler des freins »**. C'est appliqué
-  tout de suite, y compris aux annonces, et retenu pour les prochaines courses. Les vrais dangers passent toujours.
+  tout de suite, aux annonces comme aux réponses, et retenu pour les prochaines courses. Il répond « Reçu. », rien d'autre.
+  Redis « parle moins » pour encore moins, « parle plus » pour l'inverse.
+- **« Stop »** s'adapte à ce qui se passe :
+  - il parle : il lâche sa phrase, te laisse une minute et met ce sujet de côté (toute la session si tu le coupes deux fois) ;
+  - tu te bats, ou tu dis « laisse-moi me concentrer » : il se tait jusqu'à ce que ça se calme ;
+  - tu redis « stop », tu le dis à froid, ou « tais-toi » : silence jusqu'à « tu peux parler » ou la prochaine session ;
+  - « stop pendant deux tours », « silence jusqu'à l'arrêt » : il reparle au moment dit. « Stop les écarts » ne coupe que ce sujet.
+- Pendant un silence, il répond toujours à tes questions. Les urgences passent (box ce tour, crevaison, pénalité). Ce qui change
+  ta course (essence, pluie, dégâts, drapeau) attend un moment calme, une fois par tour au plus.
+- **« Je mets quoi à l'arrêt ? »** : l'énergie virtuelle et l'essence à régler. Les pneus seulement si tu les demandes ou si
+  c'est évident (40 % de gomme ou moins et encore du chemin, crevaison, piste mouillée).
+- Une info demandée, une info donnée : le bavardage de l'IA est coupé avant la voix.
 - **« Qu'est-ce que tu as retenu ? »** pour l'entendre, **« oublie ça »** pour effacer la dernière consigne.
 - Après la session, il relit vos échanges et en tire des leçons, seulement à partir de phrases que tu as vraiment dites.
 
 **🔔 Il parle quand il faut**
-- Annonces automatiques réglables (aucune, critiques, importantes, toutes) : carburant bas,
-  « box ce tour », drapeaux, chocs et crevaison, pénalité, limites de piste, pluie, fin de course.
+- D'origine, il se tait et attend tes questions. Il ne prend la parole que pour les **alertes** (drapeau sur ta route,
+  danger devant toi, dégâts et crevaison, pénalité, mauvais pneus pour la piste, moteur trop chaud) et pour **« box ce tour »**.
+  Jamais de conseil de pilotage que tu n'as pas demandé ; le débrief de fin s'écrit, dis « débrief » pour l'entendre.
+- Tu veux plus ? « Préviens-moi s'il pleut » ouvre ce sujet, « parle plus » ouvre les annonces importantes, et le réglage
+  « Il parle de lui-même » va de « Jamais » à « Souvent ».
 - **Analyse continue** facultative : l'IA surveille ta télémétrie et te glisse un conseil quand
   c'est utile. Tu choisis l'intensité (et donc la consommation) dans les réglages.
 
 **🖥️ Une application simple**
-- Trois onglets : **Préparer la session** (tout est vérifié à l'ouverture, une pastille par étape),
-  **Mes réglages** (personnalité, voix, radio...) et **Télémétrie** (ce que voit l'ingénieur, en direct).
+- Un **Accueil** qui vérifie tout (IA, jeu, micro, voix, volant) et te montre la prochaine chose à régler.
+- Des **Courses** à préparer, à suivre en direct et à revoir : relais, arrêts, énergie, pneus, météo, classement.
 - Une **fausse course** intégrée pour tout essayer sans lancer le jeu.
 
 ---
@@ -100,39 +113,65 @@ Les nouveautés de chaque version sont sur la page **[Toutes les versions](https
 
 ---
 
-## Premier lancement : fais passer les pastilles au vert
+## La fenêtre (depuis la V0.10)
 
-L'onglet **Préparer la session** vérifie tout à chaque ouverture
-(🟢 prêt, 🟠 presque, 🔴 problème, ⚪ pas encore vérifié). Un bouton à côté de chaque étape t'aide à la régler.
+- **Accueil** : cinq vérifications (Claude, le jeu, ton micro, sa voix, ton volant). L'appli te montre la prochaine
+  chose à régler. Clique sur une case pour la régler ou la tester.
+- **En piste**, tu n'as que la voix : aucun écran n'est fait pour le pilote. « Prendre la piste » lance la radio et
+  ouvre En direct, pour l'équipier qui regarde.
+- **Pendant tes essais**, laisse simplement l'appli ouverte : dès que le jeu tourne, elle enregistre tes tours toute
+  seule, sans micro, sans voix et sans IA. L'accueil te dit combien de tours propres sont gardés. En course, sur le même
+  circuit avec la même voiture, l'ingénieur connaît alors dès le départ ta conso d'énergie et d'essence, l'usure de tes
+  pneus (gomme par gomme) et le temps d'un arrêt. Au bout de trois tours, ce sont les mesures de la course qui
+  comptent ; si elles contredisent tes essais, ils sont oubliés. Le plus utile à rouler : un relais complet, puis un
+  arrêt comme en course, en passant par la voie des stands (pas par le garage).
+- **Créer** et **Préparer** : le planning des relais, les stratégies de pneus et tes essais comparés. Tout se recalcule
+  quand tu changes une hypothèse.
+- **En direct** : la course en cours (relais, classement, arrêt au stand, énergie, pneus, météo). Elle marche
+  aussi sans micro ni voix.
+  En haut, ce que l'ingénieur vient de dire au pilote ; radio éteinte, une phrase qu'un équipier peut lui dire.
+- **Revoir** : chaque session roulée avec l'appli est gardée sur ton PC, dans le dossier `courses` des réglages.
+- **Modifier mon dashboard** (Préparer, En direct, Revoir) : glisse une tuile pour la déplacer, tire son coin pour
+  changer sa taille, masque celles qui ne te servent pas. L'appli s'en souvient, page par page.
+- **Assistant** (à droite de Préparer, En direct et Revoir) : il connaît ce que la page affiche. Il peut proposer un
+  changement de planning ; rien ne change sans ton appui sur « Appliquer ».
+- Le repère « à vérifier en jeu » signale un chiffre jamais encore comparé au vrai jeu.
+- **Tous les réglages** (bouton « Réglages », puis « Tous les réglages ») : ouvre la fenêtre classique décrite
+  ci-dessous. Elle s'ouvre aussi toute seule si Windows ne peut pas afficher la nouvelle.
 
-1. **Cerveau : choisis ton IA** dans le menu déroulant, puis connecte-la.
+## Premier lancement : tout régler sur l'Accueil
+
+L'Accueil montre cinq cases. Touche une case pour la régler, puis passe à la suivante.
+
+1. **Ton IA** (la première case) : choisis-la, puis connecte-la.
 
    | IA | Avec ton abonnement | Avec une clé API |
    |---|---|---|
    | **Claude** (Anthropic) | ✅ Pro ou plus, via **Claude Code** (programme officiel) | ✅ |
    | **ChatGPT** (OpenAI) | ✅ Plus ou plus, via **Codex** (programme officiel) | ✅ |
-   | **Gemini** (Google) | ❌ Google ne l'autorise pas dans une autre appli | ✅ **gratuite** jusqu'à une limite (Google AI Studio) |
+   | **Gemini** (Google) | ❌ Google ne l'autorise pas dans une autre appli | ✅ **gratuite** jusqu'à une limite par jour (Google AI Studio, sans carte bancaire) |
    | **Mistral** (Le Chat) | ❌ | ✅ |
    | **Grok** (xAI) | ❌ | ✅ |
    | **DeepSeek** | ❌ | ✅ très bon marché |
 
    - **Abonnement** : **Installer** (une fenêtre bleue installe le programme officiel), puis **Se connecter**
-     dans ton navigateur. La pastille passe au vert toute seule.
-   - **Clé API** : **Créer une clé** ouvre la bonne page chez le fournisseur, puis **Entrer ma clé**.
-     **Actualiser la liste** affiche tous les modèles auxquels ta clé donne accès.
-   - **Question test** vérifie que l'IA répond vraiment. Toutes les IA ont les mêmes fonctions : questions,
-     annonces, analyse continue, savoir LMU.
-2. **Télémétrie LMU** : dans le jeu, Réglages > Gameplay > **Enable Plugins** = ON, puis quitte et
-   relance complètement le jeu. Pour essayer sans le jeu, choisis **Fausse course (test)**.
-3. **Reconnaissance vocale** : clique sur **Télécharger** une seule fois (environ 480 Mo).
-4. **Micro** : choisis ton micro, clique sur **Tester** et parle. L'application affiche ce qu'elle a compris.
-5. **Voix** : choisis ton casque comme sortie, puis **Tester**. Dans **Mes réglages > Voix**, choisis la voix
-   de l'ingénieur et celle du stratège dans la liste. La voix Kyutai (≈ 500 Mo) se télécharge toute seule au
-   premier lancement ; en attendant, c'est la voix en ligne qui parle.
-6. **Bouton du volant** : clique sur **Lier un bouton** puis appuie sur le bouton du volant qui ouvrira la radio.
+     dans ton navigateur. La case passe au vert toute seule.
+   - **Clé API** : **Créer une clé** ouvre la bonne page chez le fournisseur ; colle la clé, puis **Enregistrer**.
+     Pour Gemini, elle est gratuite.
+   - Toutes les IA ont les mêmes fonctions. « Comment faire ? », dans la case, donne le pas à pas de chacune.
+2. **Le jeu** : dans LMU, Réglages > Gameplay > **Enable Plugins** = ON, puis quitte et relance complètement le jeu.
+   Pour essayer sans le jeu, choisis **Une fausse course, pour essayer**.
+3. **Ton micro** : clique sur **Télécharger l'écoute** une seule fois (environ 480 Mo), choisis ton micro, puis **Tester**
+   et parle : l'appli affiche ce qu'elle a compris.
+4. **Sa voix** : choisis ton casque, puis **Écouter**. La voix est livrée avec l'appli, rien à télécharger.
+5. **Ton volant** : **Choisir le bouton**, puis appuie sur le bouton qui ouvrira la radio. Sans volant : la barre d'espace.
 
-Quand le résumé en haut dit **Tout est prêt**, clique sur **▶ LANCER LA RADIO**.
-Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglages).
+Quand tout est prêt, clique sur **Prendre la piste**.
+
+**Avant une course importante**, roule quelques tours d'essais avec l'appli ouverte et pose deux ou trois questions.
+
+**Après la course**, « Mes données » (en bas à gauche) puis « Télécharger les données » prépare un dossier dans tes
+Téléchargements. Rien n'est envoyé : c'est toi qui choisis à qui le donner.
 
 ---
 
@@ -142,10 +181,11 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
   arrive dans le casque, phrase par phrase. Si ton bouton est difficile à garder enfoncé, choisis
   « Appuyer pour parler, rappuyer pour envoyer » dans Mes réglages.
 - Appuyer pendant qu'il parle **lui coupe la parole**.
-- **Deux voix à la radio** : le **stratège** (carburant, arrêts, météo, rivaux) et l'**ingénieur**
+- **Deux agents à la radio**, avec la même voix :
+  le **stratège** (carburant, arrêts, météo, rivaux) et l'**ingénieur**
   (pilotage, pneus, freins, voiture, réglages). Chaque question va automatiquement au bon ; pour
   choisir, commence par « Stratège, … » ou « Ingé, … », ou lie un 2e bouton au stratège.
-- Les annonces arrivent **dès qu'il y a quelque chose à dire** (10 par tour au plus, sauf urgence :
+- Les annonces arrivent **dès qu'il y a quelque chose à dire** (4 par tour au plus, espacées, sauf urgence :
   box ce tour, crevaison, drapeau). Dis **« débrief »** pour ce que tu as réussi, où tu perds et un
   objectif pour le relais suivant (la note sur 100 reste à l'écran).
 
@@ -155,6 +195,9 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
 - « Mes pneus tiennent un double relais ? » · « Il va pleuvoir ? On passe en pluie quand ? »
 - « La voiture derrière revient ? » · « Quand est-ce que la voiture devant s'arrête ? »
 - « J'ai des dégâts ? » · « Combien de temps il reste ? »
+- « Je rentre » · « Je reste en piste » · « Je rentre ou je reste ? » · « Je perds combien au tour ? » : après un choc,
+  réponse immédiate, sans IA. Si tu appuies sur la demande d'arrêt du jeu, il te dit aussitôt ce que l'arrêt comprend,
+  le temps perdu et la place où tu ressors.
 - « Et si je rentre maintenant ? » · « Et s'il y a une Full Course Yellow ? » · « Ça sous-vire en entrée, je règle quoi ? »
 
 ---
@@ -182,12 +225,16 @@ Oui, de cette façon. L'application n'utilise pas ta connexion elle-même : elle
 officiel (**Claude Code** d'Anthropic, ou **Codex** d'OpenAI) que tu connectes toi-même à ton abonnement,
 et lui pose les questions de course. Elle ne voit jamais ton mot de passe ni tes identifiants.
 Pour Gemini, Google interdit ce fonctionnement avec les offres grand public : l'application passe donc
-par une clé API (gratuite jusqu'à une certaine limite).
+par une clé API (gratuite jusqu'à une limite par jour). Depuis juin 2026, Google ne sert d'ailleurs plus
+les abonnements Gemini dans son propre programme en ligne de commande. Si un modèle Gemini atteint sa limite
+gratuite, l'application passe toute seule au suivant (chaque modèle a sa propre limite).
 
 **Quelle IA choisir ?**
 Pour la radio, la rapidité compte le plus. Claude Haiku via Claude Code ou en clé API est le plus rapide
-et le mieux testé. ChatGPT via Codex répond d'un bloc, donc quelques secondes plus tard. Gemini en clé API
-est un bon choix gratuit.
+et le mieux testé. ChatGPT via Codex répond d'un bloc, donc une ou deux secondes plus tard (l'application
+remplace les longues consignes de programmeur de Codex par celles de l'ingénieur et prend GPT-6 Luna, le
+modèle le plus rapide). Gemini en clé API est un bon choix gratuit ; en endurance, garde l'analyse continue
+sur « Arrêt » ou « Éco » pour rester dans la limite gratuite.
 
 **Il faut une grosse carte graphique ?**
 Non. La reconnaissance vocale tourne sur le processeur, et l'IA tourne dans le cloud. LMU garde
@@ -205,7 +252,7 @@ Windows ne voit rien, choisis ta marque : l'application t'indique le logiciel du
 | Rien ne marche avec le jeu | Lance le jeu et l'application de la même façon (évite « en administrateur » pour un seul des deux) |
 | Micro « son trop faible » | Vérifie le micro choisi, le bouton muet du casque, et Paramètres Windows > Confidentialité > Microphone |
 | Il comprend mal | Parle après le bip, en phrases courtes. Si tu as une carte NVIDIA avec de la marge, choisis-la pour la reconnaissance vocale dans Mes réglages |
-| Voix robotique | C'est la voix Windows de secours : vérifie Internet, puis relance l'appli pour finir de télécharger Kyutai |
+| Voix robotique | C'est la voix Windows de secours : dans Mes réglages > Voix, choisis Julien, puis Écouter ; si ça continue, utilise « Signaler un problème » |
 | Cerveau rouge « pas connecté » ou « connexion expirée » | Clique sur **Se connecter** et termine la connexion dans le navigateur |
 | Cerveau orange « connecté avec une clé API » | Claude Code utilise une variable `ANTHROPIC_API_KEY` de ton PC : supprime-la pour revenir à l'abonnement |
 | « Limite d'utilisation atteinte » | Limite de ton abonnement : attends un peu, ou passe en clé API |
@@ -226,6 +273,13 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
 - Ta voix est transcrite **sur ton PC** : aucun enregistrement n'est envoyé sur Internet.
 - Seuls le texte de ta question et un résumé de la télémétrie partent vers l'IA que tu as choisie.
 - L'historique de tes tours est enregistré dans `%APPDATA%\IngenieurCourseIA\historique` pour les analyses.
+- **Mes données** (en bas à gauche) : « Télécharger les données » prépare dans Téléchargements un dossier avec tout ce
+  que l'appli a lu, calculé et répondu, pour la vérifier. Il marche pendant la course et après. Il contient les noms des
+  pilotes en course et ce que tu as dit à la radio (en texte), mais ni clé, ni jeton, ni ta voix. **Rien n'est envoyé** :
+  c'est toi qui choisis à qui donner le fichier.
+- Pour améliorer l'IA un jour, l'appli range aussi tes sessions et tes réactions à l'ingénieur dans le dossier `recolte`
+  des réglages : sans ton nom ni ta voix, les phrases de la radio à part. **Rien n'est envoyé.** Dans Mes données, tu
+  peux les voir, les effacer ou arrêter. Les effacer supprime aussi les enregistrements complets, mais ne touche ni à la page Revoir ni aux dernières radios (dossier `radio`).
 
 ---
 
@@ -243,13 +297,18 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
 
 ```
 Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétrie LMU ─► Voix ─► Casque
- (pygame-ce) (sounddevice) (faster-whisper, sur le PC) (Claude, ChatGPT, Gemini...)  (Kyutai, en ligne, Windows)
+ (pygame-ce) (sounddevice) (faster-whisper, sur le PC) (Claude, ChatGPT, Gemini...)  (Kitten, en ligne, Windows)
 ```
 
 | Dossier / fichier | Rôle |
 |---|---|
-| `app.py` | l'application (fenêtre customtkinter) |
+| `app.py` | le lancement et la fenêtre classique (customtkinter, `--classique`) |
+| `ingenieur/fenetre.py` | la fenêtre : lien entre la page et le moteur (pywebview, WebView2) |
+| `fenetre/` | la page affichée : écrans, tableaux, graphiques, police Saira (licence OFL) |
+| `ingenieur/tableau.py`, `ingenieur/assistant.py` | les chiffres des tableaux, et l'assistant de chaque page |
 | `ingenieur/` | cerveau, savoir LMU, écoute, voix, effet radio, micro, manettes, radio, analyse continue |
+| `ingenieur/recolte.py` | les données rangées sur le PC pour améliorer l'IA plus tard (aucun envoi) |
+| `ingenieur/carnet.py`, `ingenieur/dossier.py`, `ingenieur/revue.py` | tout ce que l'appli calcule et répond, le dossier à télécharger, les prévisions comparées au réel |
 | `telemetrie/` | lecture de la mémoire partagée `LMU_Data`, suivi de course, circuits, rangement par thèmes |
 | `texte.py` / `lancer_texte.bat` | discuter au clavier, sans micro ni voix |
 | `telemetrie_lmu.py` / `lmu_*.bat` | afficher la télémétrie, imiter le jeu, serveur local |
@@ -262,13 +321,17 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 Chaque modification de `main` refabrique et teste l'installeur, puis le publie dans
 [Releases](https://github.com/setcho200/ingenieur-course-lmu/releases) avec l'étiquette `v<VERSION>`
 (une dizaine de minutes). Pour changer de numéro, modifie le fichier `VERSION`.
+La branche `equipe` fait pareil pour l'édition en équipe, à part (`equipe-v<VERSION>`) : elle s'installe à côté, avec ses
+propres réglages. `edition.py` dit quelle édition une branche fabrique ; ne jamais fusionner `equipe` dans `main`.
 
 La feuille de route est dans [ROADMAP.md](ROADMAP.md).
 
 ### Licences
 
 Le format des structures de la mémoire partagée vient de pyLMUSharedMemory (licence MIT, voir
-`telemetrie/LICENCE_pyLMUSharedMemory.txt`). Voix Kyutai Pocket TTS : code MIT, voix sous leurs licences (CC0 / CC BY, certaines CC BY-NC, usage non commercial).
+`telemetrie/LICENCE_pyLMUSharedMemory.txt`). Voix Kitten TTS 2 Mini (KittenML) : licence Apache 2.0.
+Prononciation : eSpeak NG 1.52.0, programme séparé sous licence GPL v3, livré avec sa licence (dossier `espeak-ng`),
+code source : https://github.com/espeak-ng/espeak-ng/tree/1.52.0
 Le Mans Ultimate est une marque de ses propriétaires ; ce projet n'y est pas affilié.
 
 </details>

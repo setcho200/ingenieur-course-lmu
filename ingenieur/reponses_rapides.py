@@ -1,6 +1,7 @@
 """Réponses immédiates, calculées en local, aux questions simples du pilote.
 
 « Combien de tours d'essence ? », « quelle position ? », « écart devant ? », « temps restant ? »...
+Une info demandée, une info donnée : pas de marque de voiture (« devant », il sait qui c'est), pas de commentaire.
 La réponse est déjà dans les analyses du suivi de course : inutile d'attendre l'IA. La voix part en
 moins d'une seconde, sans jeton, quel que soit le fournisseur (Claude, ChatGPT, Gemini).
 
@@ -11,8 +12,8 @@ on renvoie None et c'est l'IA qui répond.
 
 import re
 
+from ingenieur import voisins
 from ingenieur.contexte import _sans_accents
-from ingenieur.lecture import nom_rival
 
 # Ce qui demande du raisonnement : on laisse l'IA répondre.
 COMPLEXE = (r"pourquoi", r"comment", r"est-ce que je (dois|peux|devrais)", r"je (dois|peux|devrais)",
@@ -36,19 +37,17 @@ def _temps_tour(s):
     """210.87 -> « 3 minutes 30 et 9 »."""
     if not s:
         return None
-    m, reste = divmod(round(s, 1), 60)
-    sec = int(reste)
-    dix = int(round((reste - sec) * 10)) % 10
-    return f"{int(m)} minutes {sec} et {dix}" if m else f"{sec} secondes {dix}"
+    m, reste = divmod(round(s * 10), 600)  # tout en dixièmes entiers : pas d'arrondi faux
+    sec, dix = divmod(reste, 10)
+    return f"{m} minute{'s' if m > 1 else ''} {sec} et {dix}" if m else f"{sec} secondes {dix}"
 
 
 def _ecart(s):
     """1.53 -> « 1 seconde 5 » ; 0.8 -> « 8 dixièmes »."""
-    s = abs(s)
-    if s < 1:
-        return f"{max(1, round(s * 10))} dixième{'s' if round(s * 10) > 1 else ''}"
-    sec = int(s)
-    dix = int(round((s - sec) * 10)) % 10
+    dixiemes = max(1, round(abs(s) * 10))
+    if dixiemes < 10:
+        return f"{dixiemes} dixième{'s' if dixiemes > 1 else ''}"
+    sec, dix = divmod(dixiemes, 10)
     return f"{sec} seconde{'s' if sec > 1 else ''}" + (f" {dix}" if dix else "")
 
 
@@ -69,16 +68,13 @@ def _tours_entiers(x):
 def _autonomie(a, e):
     cb, st = a.get("carburant", {}), a.get("strategie", {})
     reste = cb.get("tours_restants")
-    if reste is None:
+    if reste is None or cb.get("energie_inconnue"):
         return None
     if reste <= 1.2 and st.get("arrets_necessaires") != 0:
         return "C'est le dernier. Box à la fin de ce tour."
-    texte = f"Encore {_tours_entiers(reste)}"
-    if st.get("arrets_necessaires") == 0:
-        return texte + ", ça va jusqu'au bout."
-    if st.get("dernier_tour_possible"):
-        return texte + f", box au tour {st['dernier_tour_possible']} au plus tard."
-    return texte + "."
+    texte = _tours_entiers(reste)
+    texte = texte[0].upper() + texte[1:]
+    return texte + (", ça va jusqu'au bout." if st.get("arrets_necessaires") == 0 else ".")
 
 
 def _essence(a, e):
@@ -87,7 +83,7 @@ def _essence(a, e):
         return None
     texte = f"{_nombre(cb['litres'], 0)} litres"
     if cb.get("tours_restants_essence") is not None:
-        texte += f", de quoi faire {_tours_entiers(cb['tours_restants_essence'])}"
+        texte += f", {_tours_entiers(cb['tours_restants_essence'])}"
     return texte + "."
 
 
@@ -97,7 +93,7 @@ def _energie(a, e):
         return None
     texte = f"{_nombre(cb['ve_pct'], 0)} pour cent"
     if cb.get("tours_restants_ve") is not None:
-        texte += f", de quoi faire {_tours_entiers(cb['tours_restants_ve'])}"
+        texte += f", {_tours_entiers(cb['tours_restants_ve'])}"
     return texte + "."
 
 
@@ -107,49 +103,57 @@ def _position(a, e):
         return None
     if j["position_classe"] == 1:
         return "T'es en tête !"
-    return f"P{j['position_classe']} dans ta classe."
+    return f"P{j['position_classe']}."
 
 
 def _rival(a, role):
     return next((r for r in a.get("rivaux", {}).get("classe", []) if r.get("role", "").startswith(role)), None)
 
 
+def _sans_rival(a, e, cote):
+    """Personne dans sa catégorie ; mais une voiture d'une autre catégorie peut être juste là."""
+    s = voisins.proche(a, e, cote)
+    return "Personne." if s is None else f"{_ecart(s)}, autre catégorie."
+
+
 def _ecart_devant(a, e):
     r = _rival(a, "devant")
-    if not r or r.get("ecart_s") is None:
-        return "Personne devant toi dans ta classe." if a.get("rivaux") and not r else None
-    nom, v = nom_rival(r["voiture"]), r.get("je_suis_plus_rapide_de_s_par_tour")
+    if not r or (r.get("ecart_s") is None and not r.get("ecart_tours")):
+        return _sans_rival(a, e, "devant") if a.get("rivaux") and not r else None
+    v = r.get("je_suis_plus_rapide_de_s_par_tour")
     if r.get("ecart_tours"):
-        return f"{nom[0].upper() + nom[1:]} est à {r['ecart_tours']} tour{'s' if r['ecart_tours'] > 1 else ''}."
-    texte = f"{_ecart(r['ecart_s'])} sur {nom}"
+        n = abs(r["ecart_tours"])
+        return f"{n} tour{'s' if n > 1 else ''}."
+    texte = _ecart(r["ecart_s"])
     if v is not None and abs(v) >= 0.1:
-        texte += ", et tu reviens" if v > 0 else ", elle s'échappe un peu"
+        texte += ", tu reviens" if v > 0 else ", ça s'éloigne"
     return texte + "."
 
 
 def _ecart_derriere(a, e):
     r = _rival(a, "derri")
-    if not r or r.get("ecart_s") is None:
-        return "Personne derrière toi dans ta classe." if a.get("rivaux") and not r else None
-    nom, v = nom_rival(r["voiture"]), r.get("je_suis_plus_rapide_de_s_par_tour")
+    if not r or (r.get("ecart_s") is None and not r.get("ecart_tours")):
+        return _sans_rival(a, e, "derriere") if a.get("rivaux") and not r else None
+    v = r.get("je_suis_plus_rapide_de_s_par_tour")
     if r.get("ecart_tours"):
-        return f"{nom[0].upper() + nom[1:]} est à {r['ecart_tours']} tour{'s' if r['ecart_tours'] > 1 else ''} derrière. T'es tranquille."
-    texte = f"{_ecart(r['ecart_s'])} d'avance sur {nom}"
+        n = abs(r["ecart_tours"])
+        return f"{n} tour{'s' if n > 1 else ''}."
+    texte = _ecart(r["ecart_s"])
     if v is not None and abs(v) >= 0.1:
-        texte += ", et tu creuses" if v > 0 else ", mais elle revient"
+        texte += ", ça revient" if v < 0 else ", ça colle" if abs(r["ecart_s"]) < 0.7 else ", tu creuses"
     return texte + "."
 
 
 def _temps_restant(a, e):
     s = a.get("session", {}).get("temps_restant_s") or e.get("session", {}).get("temps_restant_s")
-    return f"Encore {_duree(s)}." if s else None
+    return f"{_duree(s)}." if s else None
 
 
 def _tours_restants(a, e):
     st = a.get("strategie", {})
     if st.get("tours_avant_arrivee") is None:
         return None
-    return f"À peu près {round(st['tours_avant_arrivee'])} tours."
+    return f"À peu près {round(st['tours_avant_arrivee'])}."
 
 
 def _arrets(a, e):
@@ -163,6 +167,11 @@ def _arrets(a, e):
 
 
 def _quand_box(a, e):
+    plan = (a.get("strategie_avancee") or {}).get("plan") or {}
+    if plan and not plan["infaisable"]:
+        if not plan["arrets"]:
+            return "Plus d'arrêt, tu vas au bout."
+        return f"Fin du tour {plan['arrets'][0]['tour']}."
     st, tour = a.get("strategie", {}), (e.get("joueur") or {}).get("tours_completes")
     dernier = st.get("dernier_tour_possible")
     if not dernier or st.get("arrets_necessaires") == 0:
@@ -201,7 +210,7 @@ def _moyenne(n):
 def _vitesse_pointe(a, e):
     v = (a.get("vitesses") or {}).get("moi") or {}
     x = v.get("dernier_tour") or v.get("meilleure")
-    return f"{round(x)} au dernier tour." if x else None
+    return f"{round(x)}." if x else None
 
 
 MOYENNES = {n: _moyenne(n) for n in (3, 5, 10)}
@@ -248,12 +257,54 @@ def trouver(question):
     return trouvees[0] if len(trouvees) == 1 else None
 
 
+# « Je dois mettre quoi comme paramètres pour mon passage au stand ? », « je mets combien d'essence à l'arrêt ? »
+_REGLER = r"\b(met|mets|mettre|mette|remets?|remettre|remette|regle|regles|regler)\b"
+_ARRET = r"\b(arrets?|stands?|box|pit ?stop|pit|ravitaill\w*)\b"
+_AUTRE_SUJET = (r"\b(temps|secondes?|minutes?|places?|tours?|quand|pourquoi|si|voiture|aileron|barre|suspension|frein\w*|abs|"
+                r"antipatinage|pression\w*|repar\w*)\b")
+
+
+def reglages_arret(question):
+    """{essence, energie, pneus} si le pilote demande quoi régler pour son arrêt, sinon None."""
+    q = re.sub(r"[^a-z0-9]+", " ", _sans_accents(question or "")).strip()
+    if not q or len(q.split()) > 22 or re.search(_AUTRE_SUJET, q) or not re.search(r"\b(quoi|quels?|quelles?|combien|que)\b", q):
+        return None
+    essence = bool(re.search(r"essence|carbu|litres?|fuel", q))
+    energie = bool(re.search(r"energie", q))
+    menu = re.search(r"parametres?|reglages?|\bmenu\b", q)
+    if not ((menu or re.search(_REGLER, q)) and (re.search(_ARRET, q) or (essence or energie) and re.search(_REGLER, q))):
+        return None
+    pneus = bool(re.search(r"pneus?|gommes?", q))
+    if pneus and not re.search(r"\b(et|avec|pour) (\w+ ){0,3}(pneus?|gommes?)", q):
+        return None     # « je mets quels pneus à l'arrêt ? » : un choix à discuter
+    if not essence and not energie or pneus:
+        essence = energie = True
+    return {"essence": essence, "energie": energie, "pneus": pneus}
+
+
 def repondre(question, suivi):
     """La réponse immédiate en texte, ou None si la question demande l'IA."""
+    urgence = getattr(suivi, "urgence", None)
+    if urgence is not None:     # « je rentre », « je reste » : l'arrêt et les dégâts sont déjà chiffrés
+        try:
+            texte = urgence.entendre(_sans_accents(question or ""))
+        except Exception:
+            texte = None
+        if texte:
+            return texte
+    demande = reglages_arret(question)
+    if demande and urgence is not None:
+        try:
+            fige = (suivi.instantane().get("fige_depuis_s") or 0) >= 5
+            return None if fige else urgence.reglages(**demande)
+        except Exception:
+            return None
     f = trouver(question)
     if f is None:
         return None
     try:
+        if (suivi.instantane().get("fige_depuis_s") or 0) >= 5:
+            return None     # pause ou jeu fermé : l'IA sait dire que ces chiffres datent
         return f(suivi.analyse(), suivi.instantane())
     except Exception:
         return None  # au moindre doute, l'IA répond

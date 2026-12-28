@@ -23,18 +23,19 @@ def fiche_pluie(seuil=SEUIL_PNEUS_PLUIE_PCT):
     return f"""PLUIE ET PNEUS PLUIE (LMU)
 - Le chiffre qui décide, c'est l'humidité de la PISTE (moyenne, mini, maxi), pas le pourcentage de pluie qui tombe ni la prévision.
 - Dans LMU, le pneu pluie devient plus rapide que le slick dès environ {seuil} % d'humidité moyenne de piste. Au-dessus : pneus pluie. En dessous et piste qui sèche : slicks.
-- Entre {max(seuil - 2, 1)} et {seuil} % avec la pluie qui augmente : prépare le passage aux stands pour les pneus pluie, annonce-le ("box pluie au prochain tour si ça continue").
+- Les mesures du jeu avancent par paliers (environ 5, 12, 40, 60 % d'humidité) : la piste peut sembler sèche puis passer le seuil d'un coup. Dès qu'il pleut vraiment, prépare le passage aux stands pour les pneus pluie sans attendre un chiffre intermédiaire.
+- "Pluie en %" dans la télémétrie = la FORCE de la pluie qui tombe maintenant, pas une probabilité. Seul le "risque de pluie" des prévisions est une probabilité.
 - Piste qui sèche avec les pneus pluie : ils surchauffent et s'usent vite ; repasse en slicks dès que l'humidité moyenne redescend sous {seuil} %.
 - LMU n'a pas de trajectoire de pluie : on reste sur la trajectoire sèche, en évitant les flaques et les vibreurs mouillés. Freinages plus tôt, accélérations douces, contrôle de traction plus haut.
 - Sous la pluie, pneus et freins refroidissent : ne t'alarme pas de températures plus basses.
-- Prévisions : le jeu découpe la session en 5 blocs (début, 25, 50, 75 %, fin) avec un risque de pluie pour chacun. Un risque n'est pas une certitude : surveille l'humidité réelle."""
+- Prévisions : le jeu découpe la session en 5 blocs de même durée (0 à 20 %, 20 à 40 %, 40 à 60 %, 60 à 80 %, 80 à 100 %) avec un risque de pluie pour chacun ; on ne sait pas quand il pleut à l'intérieur du bloc. Un risque n'est pas une certitude : surveille l'humidité réelle."""
 
 
 FICHES = {
     "carburant": """ÉNERGIE ET CARBURANT (LMU)
-- L'énergie virtuelle (affichée NRG) est le budget d'énergie par relais imposé par le règlement WEC, en Hypercar ET en LMGT3. Pas d'énergie virtuelle en LMP2 ni en LMGTE : seulement l'essence.
+- L'énergie virtuelle (affichée NRG) est le budget d'énergie par relais imposé par le règlement WEC, en Hypercar ET en LMGT3. Pas d'énergie virtuelle en LMP2, LMP3, LMGTE ni sur la Camaro du Garage 56 : seulement l'essence.
 - Énergie virtuelle à 0 % pendant un relais : stop-and-go de 100 secondes, puis 100 de plus à chaque récidive. C'est la pire chose qui puisse arriver : préviens tôt.
-- À l'arrêt, l'énergie est remise au niveau choisi. Le rapport carburant (fuel ratio) dit combien de litres pour 1 % d'énergie ; trop d'essence n'apporte que du poids. Pour un ravitaillement court (splash), on baisse l'énergie à remettre, pas le rapport carburant.
+- À l'arrêt, le menu des stands demande un NIVEAU à atteindre (« VIRTUAL ENERGY 82 % » = tu repars à 82 %), pas une quantité à ajouter : donne toujours le niveau. Le rapport carburant (fuel ratio) dit combien de litres pour 1 % d'énergie ; trop d'essence n'apporte que du poids. Pour un ravitaillement court (splash), on baisse l'énergie à remettre, pas le rapport carburant.
 - Économiser : lever le pied avant les gros freinages (lift and coast), passer les rapports plus tôt. Jusqu'à 2 % c'est facile, jusqu'à 5 % en lift and coast, au-delà ça coûte vraiment du temps.
 - Box sous Full Course Yellow ou voiture de sécurité : l'arrêt coûte beaucoup moins de temps, c'est souvent le bon moment si la fenêtre est proche.""",
 
@@ -44,7 +45,7 @@ FICHES = {
 - Pas de couvertures chauffantes en WEC : le tour de sortie des stands est sur des pneus froids, il faut les monter en température (le tendre vers 75 degrés environ). Les Hypercars mettent plus longtemps à chauffer depuis la mise à jour 1.2.
 - Un blocage de roue crée un plat qui reste sur le pneu. Usure plus forte avec la pluie qui sèche, les vibreurs et les glissades.
 - Températures : un pneu nettement plus chaud que les autres = il travaille trop (glisse, carrossage) ; intérieur bien plus chaud que l'extérieur = trop de carrossage ou pression basse.
-- Freins : en carbone (Hypercar, LMP2) la bonne fenêtre est environ 400 à 800 degrés ; en acier (GT3) environ 300 à 600. Batterie à 100 % = plus de récupération au freinage, freins plus chauds et blocages.""",
+- Freins : en carbone (Hypercar, LMP2, Camaro du Garage 56) la bonne fenêtre est environ 400 à 800 degrés ; en acier (GT3) environ 300 à 600. Batterie à 100 % = plus de récupération au freinage, freins plus chauds et blocages.""",
 
     "rythme": """RYTHME ET PILOTAGE
 - Compare toujours sur plusieurs tours propres (sans arrêt, sans drapeau jaune, sans tour invalidé), jamais sur un tour isolé.
@@ -53,7 +54,7 @@ FICHES = {
 - Vitesse de pointe basse : sortie du virage précédent ratée, aspiration, réglage d'aileron, ou carto moteur ou batterie vide.""",
 
     "rivaux": """MULTICLASSE ET RIVAUX (LMU)
-- Classes, de la plus rapide à la plus lente : Hypercar (LMH et LMDh), LMP2, LMGTE, LMGT3. Chaque classe fait sa propre course : seuls les rivaux de sa classe comptent pour le résultat.
+- Classes, de la plus rapide à la plus lente : Hypercar (LMH et LMDh), LMP2, LMP3, LMGTE, LMGT3 (la LMP3 est plus rapide que les GT dans les virages rapides). La Camaro du Garage 56 roule seule dans sa classe. Chaque classe fait sa propre course : seuls les rivaux de sa classe comptent pour le résultat.
 - Drapeau bleu : conseillé, pas obligatoire. C'est la voiture la plus rapide qui doit dépasser proprement ; la plus lente garde une trajectoire prévisible sans freiner sur la trajectoire.
 - Dépasser un GT3 : choisis l'endroit (ligne droite, sortie de virage lent), annonce les voitures lentes à l'approche d'une zone de freinage.
 - Rival plus rapide derrière : en endurance, se battre trop longtemps coûte du temps et des pneus à tous les deux ; souvent mieux de le laisser passer proprement et de garder son rythme, sauf en fin de course ou s'il va s'arrêter bientôt.
@@ -61,6 +62,7 @@ FICHES = {
 
     "degats": """DÉGÂTS (LMU)
 - Aéro abîmé : perte en virages rapides et vitesse de pointe ; suspension touchée : la voiture tire d'un côté, pneus qui s'usent mal.
+- FORCE MAJEURE, si elle est là, donne la perte mesurée et la décision déjà calculée : dis la décision, puis sa raison en quelques mots.
 - La durée de réparation estimée par le jeu s'ajoute à l'arrêt. Petits dégâts aéro : souvent mieux d'attendre l'arrêt prévu. Suspension ou crevaison : rentrer tout de suite.
 - Un pneu crevé ou arraché ne peut pas être remonté.""",
 
@@ -70,7 +72,7 @@ FICHES = {
 - Puissance totale limitée à 500 kilowatts en Hypercar : l'électrique remplace une partie du moteur thermique, il n'ajoute rien. Il sert à consommer moins d'énergie.
 - LMH (Toyota, Ferrari, Peugeot) : moteur électrique avant jusqu'à 200 kilowatts, quatre roues motrices au-dessus d'une certaine vitesse. LMDh (Porsche, Cadillac, BMW, Alpine, Lamborghini) : électrique arrière limité à 50 kilowatts.
 - Carto moteur électrique haute = batterie qui se vide plus vite ; récupération haute = freinage plus fort et recharge plus rapide. Ne jamais laisser la batterie à 100 % (plus de récupération, blocages : l'arrière sur les LMH, l'avant sur les LMDh) ni rentrer aux stands batterie vide (certaines LMDh repartent à l'électrique).
-- ABS seulement en LMGT3. Contrôle de traction réglable : plus haut sous la pluie ou pneus usés.""",
+- ABS seulement en LMGT3 (pas en Hypercar, LMP2, LMP3, LMGTE ni sur la Camaro du Garage 56). Contrôle de traction réglable : plus haut sous la pluie ou pneus usés.""",
 
     "regles": """RÈGLES ET PÉNALITÉS (LMU)
 - Limites de piste : chaque sortie donne des points. Une grosse sortie (plus de 3 points) = drive-through direct ; le cumul au-delà du seuil de la course = drive-through ; une coupe énorme = stop-and-go. En essais et qualification, la sortie annule le tour (et le suivant si elle a lieu après le dernier gros freinage).

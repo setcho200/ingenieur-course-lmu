@@ -5,8 +5,9 @@ Pratique pour tester le cerveau. Lancement : lancer_texte.bat (ou : python texte
 
 from ingenieur import config
 from ingenieur.cerveau import message_erreur
-from ingenieur import preparation
+from ingenieur import besoin, preparation
 from ingenieur.contexte import construire_contexte
+from ingenieur.discipline import Discipline
 from ingenieur.memoire_pilote import FiltreRetenir, MemoirePilote, lire_retenir
 from ingenieur.moteur import creer_ingenieur
 from ingenieur.sources import ouvrir_suivi
@@ -66,8 +67,10 @@ def main():
         tableau = preparation.tableau(suivi, question, memoire=memoire, cfg=cfg)
         print("Ingé > ", end="", flush=True)
         try:
-            reponse = ingenieur.repondre(question, tableau,
-                                         au_fil=FiltreRetenir(lambda x: print(x, end="", flush=True)))
+            discipline = Discipline(lambda x: print(x, end="", flush=True),
+                                    besoin.comprendre(question, suivi, memoire.volume).mots_max)
+            reponse = ingenieur.repondre(question, tableau, au_fil=FiltreRetenir(discipline))
+            discipline.terminer()
             print()
             for portee, muets, consigne in lire_retenir(reponse):
                 if memoire.ajouter(consigne, muets=muets, portee=portee):

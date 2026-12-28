@@ -19,6 +19,7 @@ import webbrowser
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
 
+import edition  # noqa: E402
 from ingenieur import config  # noqa: E402
 
 # Une application fenêtrée n'a pas de console : on écrit les messages dans un fichier journal.
@@ -32,7 +33,7 @@ import customtkinter as ctk  # noqa: E402
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.9.5"
+VERSION = "0.10.0"
 # Couleurs d'état, adoucies pour un fond sombre.
 COULEURS = {"vert": "#3fb97f", "orange": "#e0a35a", "rouge": "#d9675f", "gris": "#6c7785", "bleu": "#5a9bd8"}
 
@@ -94,9 +95,9 @@ MODELES_CLAUDE = {
     "Opus 5.5 (lent, pour analyser)": "claude-opus-5-5",
 }
 ANNONCES = {
+    "Annonces : alertes et « box »": "critiques",
     "Annonces : importantes": "importantes",
     "Annonces : toutes": "toutes",
-    "Annonces : critiques seulement": "critiques",
     "Annonces : aucune": "aucune",
 }
 AGENTS = {"Ingénieur + stratège (conseillé)": "deux", "Ingénieur seul": "ingenieur_seul"}
@@ -140,8 +141,9 @@ Pourquoi passer par Codex ?
 OpenAI permet d'utiliser Codex, connecté à ton compte ChatGPT, dans tes propres scripts (commande « codex exec »). L'application lui pose simplement les questions de course : elle ne voit jamais ton mot de passe ni tes identifiants.
 
 Bon à savoir
-- Les questions comptent dans les limites d'utilisation de ton abonnement ChatGPT.
-- Codex donne sa réponse d'un bloc : compte quelques secondes de plus qu'avec Claude Code.
+- Il faut ChatGPT Plus ou plus : Codex n'est pas compris dans les offres Free et Go.
+- Les questions comptent dans les limites d'utilisation de ton abonnement ChatGPT. L'appli remplace les longues consignes de programmeur de Codex par celles de l'ingénieur : chaque question consomme peu.
+- Codex donne sa réponse d'un bloc : compte une ou deux secondes de plus qu'avec Claude Code.
 - Pas d'abonnement ChatGPT ? Choisis « Clé API » (facturée à l'usage par OpenAI)."""
 
 
@@ -239,7 +241,7 @@ class Application(ctk.CTk):
         ctk.set_appearance_mode("dark")
         ctk.set_widget_scaling(float(self.cfg.get("interface", "taille", fallback="1.0")))
         super().__init__()
-        self.title(f"Ingénieur de course IA  (V{VERSION})")
+        self.title(f"{edition.NOM}  (V{VERSION})")
         self.geometry("1320x860")
         self.minsize(1100, 700)
         self.file_ui = queue.Queue()
@@ -494,7 +496,7 @@ class Application(ctk.CTk):
             return dict(MODELES_CLAUDE)
         choix = {}
         if f == "openai" and self.mode() == "abonnement":
-            choix["Par défaut de Codex (conseillé)"] = ""
+            choix["GPT-6 Luna, le plus rapide (conseillé)"] = ""
         choix.update({libelle: m for m, (libelle, *_prix) in FOURNISSEURS[f].get("modeles", {}).items()})
         for m in self.cfg.get("cerveau", f"liste_{f}", fallback="").split(","):
             if m.strip() and m.strip() not in choix.values():
@@ -938,7 +940,7 @@ class Application(ctk.CTk):
         self.menu_reglage(z, TONS, "ingenieur", "ton", "calme")
         z = self.reglage(s, "Annonces spontanées", "Il parle de lui-même : carburant bas, drapeaux, dégâts, "
                                                    "rivaux qui reviennent...")
-        self.menu_reglage(z, ANNONCES, "annonces", "niveau", "importantes")
+        self.menu_reglage(z, ANNONCES, "annonces", "niveau", "critiques")
         z = self.reglage(s, "Pressions des pneus en")
         self.menu_reglage(z, PRESSIONS, "ingenieur", "pression", "kPa", largeur=110)
         try:
@@ -968,16 +970,9 @@ class Application(ctk.CTk):
             maj_veille()
 
         # ---------------------------------------------------------- voix (un seul endroit)
-        s = self.section(page, "Voix", "Choisis la voix de chaque agent dans la liste, c'est tout. Les voix « de "
-                                       "l'appli » et Marius, Estelle... sont des voix Kyutai : réalistes, gratuites, sur "
-                                       "ton PC (téléchargées toutes seules la première fois, ≈ 500 Mo). Rémy et Vivienne "
-                                       "sont en ligne (besoin d'Internet). Windows : robotique, mais marche partout.")
-        self.menus_voix = {}
-        for agent, titre in (("ingenieur", "Voix de l'ingénieur"), ("strategie", "Voix du stratège")):
-            z = self.reglage(s, titre)
-            self.menus_voix[agent] = self.menu_voix(z, agent)
-            ctk.CTkButton(z, text="Écouter", command=lambda a=agent: self.tester_voix(a), height=30, width=80,
-                          **SECONDAIRE).pack(side="left")
+        s = self.section(page, "Voix", "Julien parle sur ton PC, sans Internet. S'il ne répond pas, Rémy prend le relais "
+                                       "(avec Internet), puis la voix Windows.")
+        self.menu_voix(self.reglage(s, "Sa voix"))
         z = self.reglage(s, "Volume")
         self.choix_volume = ctk.CTkOptionMenu(z, values=VOLUMES, width=90, height=30,
                                               command=lambda x: self.modifier("voix", "volume", x.split()[0]))
@@ -985,7 +980,7 @@ class Application(ctk.CTk):
         self.choix_volume.pack(side="left")
 
         # ---------------------------------------------------------- équipe : ingénieur + stratège
-        s = self.section(page, "Ton équipe à la radio", "Deux agents IA, chacun avec sa voix : l'INGÉNIEUR (pilotage, "
+        s = self.section(page, "Ton équipe à la radio", "Deux agents IA : l'INGÉNIEUR (pilotage, "
                                                         "voiture, incidents) et le STRATÈGE (carburant, arrêts, pneus, "
                                                         "météo, rivaux). Ta question va automatiquement au bon.")
         z = self.reglage(s, "Agents")
@@ -1040,73 +1035,34 @@ class Application(ctk.CTk):
         from ingenieur.voix import sorties_audio
         self.tache("sorties", sorties_audio, fin)
 
-    def menu_voix(self, zone, agent):
-        """Le menu unique des voix d'un agent (voix de l'appli, Kyutai, en ligne, Windows)."""
-        from ingenieur.voix import catalogue, cle_choix, libelle
-        choix = catalogue()
+    def menu_voix(self, zone):
+        """La voix des deux agents : Julien ou la voix de secours."""
+        from ingenieur.voix import MENU, libelle
 
         def changer(lib):
-            self.modifier("voix", cle_choix(agent), choix[lib])
+            self.modifier("voix", "choix", MENU[lib])
             self.verifier_voix()
 
-        m = ctk.CTkOptionMenu(zone, values=list(choix), command=changer, width=260, height=30, dynamic_resizing=False)
-        m.set(libelle(self.cfg.get("voix", cle_choix(agent), fallback="")))
+        m = ctk.CTkOptionMenu(zone, values=list(MENU), command=changer, width=260, height=30, dynamic_resizing=False)
+        m.set(libelle(self.cfg.get("voix", "choix")))
         m.pack(side="left", padx=(0, 6))
-        return m
-
-    def voix_choisies(self):
-        """(moteur, voix) de chaque agent, d'après les réglages."""
-        from ingenieur.voix import cle_choix, resoudre
-        return {a: resoudre(self.cfg.get("voix", cle_choix(a), fallback=""), a) for a in ("ingenieur", "strategie")}
+        ctk.CTkButton(zone, text="Écouter", command=self.tester_voix, height=30, width=80, **SECONDAIRE).pack(side="left")
 
     def verifier_voix(self):
-        from ingenieur.voix import cle_choix, kyutai_presente, libelle
-        choisies = self.voix_choisies()
-        nom = libelle(self.cfg.get("voix", cle_choix("ingenieur"), fallback=""))
-        if "telecharger_kyutai" in self.occupe:
-            return  # le téléchargement affiche lui-même où il en est
-        if all(m == "windows" for m, _ in choisies.values()):
-            self.carte_voix.afficher("orange", "Voix Windows : elle marche partout mais elle est robotique.")
-        elif kyutai_presente() or choisies["ingenieur"][0] != "kyutai":
-            self.carte_voix.afficher("vert", f"Voix prête : {nom}. Clique sur « Tester ».")
-        else:
-            self.preparer_kyutai()
+        from ingenieur.voix import libelle
+        self.carte_voix.afficher("vert", f"Voix prête : {libelle(self.cfg.get('voix', 'choix'))}. Clique sur « Tester ».")
 
-    def preparer_kyutai(self):
-        """Premier lancement : télécharge Kyutai tout seul, en arrière-plan (≈ 500 Mo, une seule fois)."""
-        from ingenieur.voix import kyutai_incompatible, kyutai_par_defaut, preparer_kyutai_isole
-        if kyutai_incompatible():
-            self.carte_voix.afficher("orange", "La voix Kyutai ne marche pas sur ce PC : l'ingénieur parle avec la "
-                                               "voix en ligne (Rémy), puis Windows sans Internet.")
-            return
-        if getattr(self, "_kyutai_rate", False):
-            self.carte_voix.afficher("orange", "La voix Kyutai n'a pas pu se télécharger : en attendant, voix en "
-                                               "ligne (Rémy). Vérifie Internet puis relance l'appli.")
-            return
-        voix = [v if m == "kyutai" else kyutai_par_defaut(a) for a, (m, v) in self.voix_choisies().items()]
-        self.carte_voix.afficher("gris", "Préparation de la voix (≈ 500 Mo, une seule fois, quelques minutes). "
-                                         "Tu peux déjà rouler : voix en ligne en attendant.")
-
-        def fin(r):
-            if isinstance(r, Exception):
-                self._kyutai_rate = True
-            self.verifier_voix()
-
-        self.tache("telecharger_kyutai", lambda: preparer_kyutai_isole(voix), fin)
-
-    def tester_voix(self, agent="ingenieur"):
+    def tester_voix(self):
         if self.radio:
             return
         self.bouton_test_voix.configure(state="disabled")
         self.carte_voix.afficher("gris", "Test en cours...")
         v = dict(self.cfg["voix"])
-        phrase = ("Radio check. Les pneus sont en température, on rentre dans deux tours. Tu m'entends bien ?"
-                  if agent == "ingenieur" else
-                  "Ici la stratégie. On vise un arrêt au tour 14, carburant et pneus. Je surveille la pluie.")
+        phrase = "Radio check. Les pneus sont en température, on rentre dans deux tours. Tu m'entends bien ?"
 
         def test():
             from ingenieur.voix import Voix
-            voix = Voix.depuis_config(v, agent)
+            voix = Voix.depuis_config(v)
             voix.bip(aigu=True)
             voix.dire(phrase)
             voix.bip(aigu=False)
@@ -1114,16 +1070,14 @@ class Application(ctk.CTk):
 
         def fin(r):
             self.bouton_test_voix.configure(state="normal")
-            noms = {"kyutai": "voix Kyutai", "edge": "voix en ligne", "windows": "voix Windows"}
+            noms = {"kitten": "voix sur ton PC", "edge": "voix en ligne", "windows": "voix Windows"}
             if isinstance(r, Exception):
                 self.carte_voix.afficher("rouge", f"Pas de voix : {r}")
                 return
             choisi, entendu = r
             if entendu != choisi:
-                attente = (" Elle se télécharge encore : réessaie dans quelques minutes."
-                           if choisi == "kyutai" and "telecharger_kyutai" in self.occupe else "")
                 self.carte_voix.afficher("orange", f"La voix choisie n'a pas répondu : tu as entendu la "
-                                                   f"{noms.get(entendu, entendu)} à la place.{attente}")
+                                                   f"{noms.get(entendu, entendu)} à la place.")
             else:
                 self.carte_voix.afficher("vert", f"Tu dois avoir entendu « Radio check » ({noms.get(entendu, entendu)}).")
 
@@ -1482,8 +1436,9 @@ class Application(ctk.CTk):
         if radio:
             radio.arreter()
             radio.join(timeout=2)
-            if radio.ingenieur is not None and hasattr(radio.ingenieur, "fermer"):
-                radio.ingenieur.fermer()  # ne pas laisser Claude Code tourner après la fermeture
+            for cerveau in list(radio.cerveaux.values()):
+                if hasattr(cerveau, "fermer"):
+                    cerveau.fermer()  # ne pas laisser Claude Code tourner après la fermeture
         self.destroy()
 
 
@@ -1529,27 +1484,21 @@ def verifier_installation(chemin_rapport):
     def voix_en_ligne():
         import asyncio
 
-        from ingenieur.voix import VOIX_EN_LIGNE, synthese_edge
-        return ", ".join(f"{nom.split('-')[2][:6]} {asyncio.run(synthese_edge('Radio check', nom, '+20%')).getbuffer().nbytes} octets"
-                         for nom in VOIX_EN_LIGNE.values())
+        from ingenieur.voix import REMY, synthese_edge
+        return f"Rémy {asyncio.run(synthese_edge('Radio check', REMY, '+20%')).getbuffer().nbytes} octets"
 
-    etape("voix en ligne (Rémy, Vivienne)", voix_en_ligne)
+    etape("voix de secours (Rémy)", voix_en_ligne)
 
-    def voix_kyutai():
+    def voix_kitten():
         import time as t
-        from ingenieur.voix import catalogue, fichier_voix_livree, preparer_kyutai_isole, synthese_kyutai, voix_livrees
-        preparer_kyutai_isole(("marius", "estelle"))  # comme au premier lancement : dans un processus à part
-        resultats = []
-        for nom in ("marius", "estelle"):
-            debut = t.monotonic()
-            x, sr = synthese_kyutai("Radio check. Les pneus sont en température, on rentre dans deux tours.", nom)
-            resultats.append(f"{nom} {len(x) / sr:.1f} s de voix en {t.monotonic() - debut:.1f} s")
-        for nom in voix_livrees().values():  # voix de l'atelier : lues sans jeton Hugging Face
-            x, sr = synthese_kyutai("Radio check, tu m'entends ?", fichier_voix_livree(nom))
-            resultats.append(f"{nom} (voix de l'appli) {len(x) / sr:.1f} s")
-        return ", ".join(resultats) + f" ; {len(voix_livrees())} voix de l'appli, menu de {len(catalogue())} choix"
+        from ingenieur import kitten
+        from ingenieur.voix import synthese_kitten
+        assert kitten.commande_espeak()[1:], "eSpeak NG n'est pas livré avec l'appli"
+        debut = t.monotonic()
+        x, sr = synthese_kitten("Radio check. Les pneus sont en température, on fait l'undercut dans 2 tours.")
+        return f"{len(x) / sr:.1f} s de voix en {t.monotonic() - debut:.1f} s"
 
-    etape("voix Kyutai", voix_kyutai)
+    etape("voix Julien", voix_kitten)
 
     def voix_windows():
         from ingenieur.voix import lire_wav, synthese_windows
@@ -1564,15 +1513,12 @@ def verifier_installation(chemin_rapport):
         import numpy as np
         import pygame
 
-        from ingenieur.voix import synthese_edge
+        from ingenieur.voix import REMY, synthese_edge
         os.environ["SDL_AUDIODRIVER"] = "dummy"  # pas de carte son sur le serveur de test
         pygame.mixer.init(44100, -16, 2)
-        resume = []
-        for nom in ("fr-FR-RemyMultilingualNeural", "fr-FR-VivienneMultilingualNeural"):
-            mp3 = asyncio.run(synthese_edge("Radio check", nom, "+10%"))
-            x = pygame.sndarray.array(pygame.mixer.Sound(file=mp3)).astype(np.float32).mean(axis=1) / 32768
-            resume.append(f"{nom.split('-')[2][:6]} {len(x) / 44100:.1f} s")
-        return ", ".join(resume)
+        mp3 = asyncio.run(synthese_edge("Radio check", REMY, "+10%"))
+        x = pygame.sndarray.array(pygame.mixer.Sound(file=mp3)).astype(np.float32).mean(axis=1) / 32768
+        return f"{len(x) / 44100:.1f} s"
 
     etape("chaîne du son (voix en ligne décodée)", chaine_son)
     etape("voie abonnement", lambda: __import__("ingenieur.claude_code", fromlist=["x"]).etat_connexion()[1])
@@ -1592,14 +1538,93 @@ def verifier_installation(chemin_rapport):
     return ok
 
 
+def verifier_fenetre(chemin_rapport):
+    """Test automatique de la fenêtre : elle s'ouvre, la page se dessine et parle avec Python,
+    puis la radio démarre sur la fausse course. Le PC de test n'a ni son, ni micro, ni Claude : on utilise une
+    sortie muette, le petit modèle d'écoute, une fausse clé et des réglages temporaires (jamais les tiens)."""
+    import tempfile
+    from pathlib import Path
+
+    from ingenieur import fenetre
+    os.environ["SDL_AUDIODRIVER"] = "dummy"
+    temporaire = Path(tempfile.mkdtemp())
+    config.FICHIER, config.dossier = temporaire / "config.ini", lambda: temporaire
+    for section, cle, valeur in (("cerveau", "mode", "api"), ("cerveau", "cle_api", "essai"),
+                                 ("ecoute", "modele", "tiny"), ("voix", "choix", "windows")):
+        config.modifier(section, cle, valeur)
+    lignes, ok = [], []
+
+    def attendre(f, script, secondes=20):
+        fin = time.monotonic() + secondes
+        while time.monotonic() < fin:
+            resultat = f.evaluate_js(script)
+            if resultat:
+                return resultat
+            time.sleep(0.5)
+        raise TimeoutError(script)
+
+    def essai(f, pont):
+        try:
+            lampes = attendre(f, "document.querySelectorAll('#lampes button').length")
+            lignes.append(f"OK   page dessinée, {lampes} lampes")
+            attendre(f, "document.fonts.check('700 20px Saira') && document.fonts.size")
+            time.sleep(6)
+            lignes.append("     titre : " + str(f.evaluate_js("document.getElementById('titre').textContent")))
+            f.evaluate_js("document.getElementById('rouler').click()")
+            attendre(f, "page === 'direct' && !document.getElementById('voix').hidden", 60)
+            lignes.append("OK   En direct ouvert, radio lancée")
+            attendre(f, "!!document.querySelector('#page .kp')", 60)
+            lignes.append("OK   chiffres : " + str(f.evaluate_js("document.querySelector('#page .kp').innerText")))
+            lignes.append("OK   bandeau de la voix : " + str(f.evaluate_js("document.getElementById('voix').innerText")))
+            time.sleep(8)
+            for nom, repere in (("creer", ".fiche"), ("preparer", ".plan"), ("courses", ".moments"), ("direct", ".kp"),
+                                ("revoir", ".pn")):
+                if nom == "preparer":   # une course inventée, dans les réglages temporaires
+                    f.evaluate_js("Object.assign(E.fiche, {circuit: 'le_mans', duree: '6', pil: ['Léo', 'Zoé']}); ACT.creer()")
+                else:
+                    f.evaluate_js(f"void aller('{nom}')")
+                attendre(f, f"!document.getElementById('page').hidden && !!document.querySelector('#page {repere}')", 40)
+                lignes.append(f"OK   page {nom} affichée")
+                if nom == "courses":   # les trois onglets, puis la course en cours
+                    for onglet in ("venir", "passees", "cours"):
+                        f.evaluate_js(f"document.querySelector('[data-a=onglet][data-v={onglet}]').click()")
+                        attendre(f, f"!!document.querySelector('[data-v={onglet}][aria-selected=true]')")
+                    lignes.append("OK   onglets À venir, Passées, En cours")
+                if nom == "direct":   # une tuile enlevée, puis tout remis comme avant
+                    f.evaluate_js("ACT.modifier(); ACT.masquer('Journal')")
+                    attendre(f, "!!document.querySelector('[data-a=remettre][data-v=Journal]')")
+                    f.evaluate_js("ACT['annuler-modif']()")
+                    lignes.append("OK   tuiles modifiables")
+                time.sleep(4)   # le temps que la photo de contrôle soit prise
+            lignes.append("     état : " + str(pont.etat()["radio"]) + " ; " + str(pont.journal()[-3:]))
+            ok.append(True)
+        except Exception as err:
+            traceback.print_exc()
+            lignes.append(f"ECHEC {type(err).__name__}: {err} ; journal : {pont.journal()[-4:]}")
+
+    try:
+        fenetre.lancer(VERSION, essai)
+    except Exception as err:
+        lignes.append(f"ECHEC ouverture : {type(err).__name__}: {err}")
+    with open(chemin_rapport, "w", encoding="utf-8") as f:
+        f.write("\n".join(lignes) + "\n")
+    return bool(ok)
+
+
 def main():
-    if "--essai-kyutai" in sys.argv:  # premier lancement : Kyutai essayée dans un processus à part
-        from ingenieur.voix import essai_kyutai
-        i = sys.argv.index("--essai-kyutai")
-        sys.exit(essai_kyutai(sys.argv[i + 1] if len(sys.argv) > i + 1 else ""))
     if "--verifier" in sys.argv:
         chemin = sys.argv[sys.argv.index("--verifier") + 1]
         sys.exit(0 if verifier_installation(chemin) else 1)
+    if "--verifier-fenetre" in sys.argv:
+        chemin = sys.argv[sys.argv.index("--verifier-fenetre") + 1]
+        sys.exit(0 if verifier_fenetre(chemin) else 1)
+    if "--classique" not in sys.argv:
+        try:
+            from ingenieur import fenetre
+            fenetre.lancer(VERSION)
+            return
+        except Exception:  # Windows sans WebView2, page absente... : l'ancienne fenêtre marche partout
+            traceback.print_exc()
     Application().mainloop()
 
 

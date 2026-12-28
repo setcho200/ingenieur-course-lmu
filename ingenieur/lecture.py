@@ -41,6 +41,9 @@ def _autonomie(a, e):
     quoi = "l'énergie" if (cb.get("limitant") or "").startswith("énergie") else "l'essence"
     if (a.get("session") or {}).get("categorie") == "course" and st.get("arrets_necessaires") == 0:
         return "autonomie", 0, "il va au bout sans s'arrêter"
+    if cb.get("energie_inconnue"):
+        return ("autonomie", 1, "l'essence suffit, mais son énergie virtuelle n'est pas lisible : c'est elle qui décide de "
+                "l'arrêt, il doit la surveiller sur son volant")
     if reste <= 1.2:
         return "autonomie", 3, f"{quoi} ne tient pas un tour de plus : il doit rentrer à la fin de ce tour"
     if reste <= 2.5:
@@ -86,7 +89,7 @@ def _freins(a, e):
     fr = a.get("freins") or {}
     if not fr.get("dernier_av"):
         return None
-    limite = FREINS_CHAUDS_C["acier" if "GT" in ((e.get("joueur") or {}).get("classe") or "") else "carbone"]
+    limite = FREINS_CHAUDS_C["acier" if any(x in ((e.get("joueur") or {}).get("classe") or "") for x in ("GT", "LMP3")) else "carbone"]
     exces = fr["dernier_av"] - limite
     if exces > 100:
         return "freins", 2, "beaucoup trop chauds à l'avant : lever un peu avant de freiner pendant quelques tours"
@@ -100,47 +103,57 @@ def _rival(a, role):
     return next((r for r in (a.get("rivaux") or {}).get("classe") or [] if r.get("role", "").startswith(role)), None)
 
 
+def _arret_avant_moi(a, r):
+    """Le rival doit s'arrêter avant le pilote (calcul du muret) : souvent la vraie raison d'attendre ou de laisser passer."""
+    return bool(r.get("voiture")) and r["voiture"] in ((a.get("muret") or {}).get("s_arretent_avant_moi") or [])
+
+
 def _devant(a, e):
     r = _rival(a, "devant")
-    if not r or r.get("ecart_s") is None:
+    if not r or (r.get("ecart_s") is None and not r.get("ecart_tours")):
         return None
-    nom = nom_rival(r["voiture"])
     if r.get("aux_stands"):
-        return "devant", 1, f"{nom} devant est aux stands"
+        return "devant", 1, "devant, ça s'arrête aux stands"
     if r.get("ecart_tours"):
-        return "devant", 0, f"{nom} devant a un tour d'avance, pas la peine de la regarder"
+        return "devant", 0, f"la voiture devant a {_tours(abs(r['ecart_tours']))} d'avance, pas la peine de la regarder"
     ecart, v, tours = abs(r["ecart_s"]), r.get("je_suis_plus_rapide_de_s_par_tour"), r.get("rattrape_dans_tours")
+    arret = " ; elle s'arrête avant lui" if _arret_avant_moi(a, r) else ""
     if ecart < 0.7:
-        return "devant", 1, f"il est dans les roues de {nom}"
+        return "devant", 1, f"le pilote est dans les roues de la voiture devant, à portée d'attaque{arret}"
     if v is not None and v >= 0.1 and tours and tours <= 15:
-        return "devant", 0, f"il revient sur {nom}, au contact dans {_tours(max(1, round(tours)))} environ"
+        return "devant", 0, f"le pilote revient sur la voiture devant, au contact dans {_tours(max(1, round(tours)))} environ : trop loin pour attaquer maintenant{arret}"
     if v is not None and v <= -0.1:
-        return "devant", 0, f"{nom} s'échappe doucement, inutile de s'épuiser derrière"
-    return "devant", 0, f"{nom} devant roule au même rythme, écart stable"
+        return "devant", 0, f"la voiture devant s'éloigne doucement, inutile que le pilote s'épuise{arret}"
+    return "devant", 0, f"même rythme, écart stable{arret}"
 
 
 def _derriere(a, e):
     r = _rival(a, "derri")
-    if not r or r.get("ecart_s") is None:
+    if not r or (r.get("ecart_s") is None and not r.get("ecart_tours")):
         return None
-    nom = nom_rival(r["voiture"])
     if r.get("aux_stands"):
-        return "derrière", 0, f"{nom} derrière est aux stands, il est tranquille"
+        return "derrière", 0, "la voiture derrière s'arrête aux stands, le pilote est tranquille"
     if r.get("ecart_tours"):
         return "derrière", 0, "personne ne le menace derrière"
     ecart, v, tours = abs(r["ecart_s"]), r.get("je_suis_plus_rapide_de_s_par_tour"), r.get("sur_moi_dans_tours")
     if ecart < 0.7:
-        plus = " et elle a plus de rythme que lui" if v is not None and v <= -0.1 else ""
-        return "derrière", 2, f"{nom} est dans ses échappements{plus}"
+        # Sans le rythme, l'IA en inventait un (« laisse-le passer, il va plus vite » alors qu'il est plus lent).
+        plus = ("" if v is None else ", et elle a plus de rythme que lui" if v <= -0.1 else
+                ", mais elle est plus lente que lui sur les derniers tours" if v >= 0.1 else ", au même rythme que lui")
+        arret = " ; elle s'arrête avant lui" if _arret_avant_moi(a, r) else ""
+        # La décision est prise ici : laissée à l'IA, elle changeait d'une réponse à l'autre.
+        avis = ("" if v is None else " : à garder derrière, sans s'user" if v > -0.1 else
+                " : la laisser passer coûte peu" if arret else "")
+        return "derrière", 2, f"la voiture derrière colle le pilote{plus}{arret}{avis}"
     if ecart <= 1.5:  # à portée d'une erreur ou d'un arrêt anticipé : jamais « tranquille derrière »
         if v is not None and v <= -0.1:
-            return "derrière", 1, f"{nom} est juste derrière et elle revient"
-        return "derrière", 1, f"{nom} est juste derrière, il la tient mais elle est à portée"
+            return "derrière", 1, "une voiture juste derrière le pilote, et elle revient"
+        return "derrière", 1, "une voiture juste derrière, le pilote la tient mais elle est à portée"
     if v is not None and v <= -0.1 and tours and tours <= 15:
-        return "derrière", 1, f"{nom} revient, sur lui dans {_tours(max(1, round(tours)))} environ"
+        return "derrière", 1, f"la voiture derrière revient, sur le pilote dans {_tours(max(1, round(tours)))} environ"
     if v is not None and v >= 0.1:
-        return "derrière", 0, f"il creuse sur {nom}, pas une menace"
-    return "derrière", 0, f"{nom} derrière reste à distance"
+        return "derrière", 0, "le pilote creuse, pas une menace"
+    return "derrière", 0, "ça reste à distance"
 
 
 def _meteo(a, e):
@@ -157,6 +170,8 @@ def _meteo(a, e):
             return "météo", 2, f"il pleut, les slicks tiennent encore mais plus pour longtemps : pneus pluie dès {seuil:g} pour cent d'humidité"
         return "météo", 1, "il commence à pleuvoir, la piste tient encore en slicks"
     # la prochaine pluie sérieuse, si elle est dans l'heure
+    if any(p.get("en_cours") and (p.get("risque_pluie_pct") or 0) >= 50 for p in mt.get("previsions") or []):
+        return "météo", 1, "sec pour l'instant, mais la pluie peut arriver d'un moment à l'autre"
     pluies = [p["dans_s"] for p in mt.get("previsions") or [] if (p.get("risque_pluie_pct") or 0) >= 50
               and p.get("dans_s") is not None and 0 < p["dans_s"] < 3600]
     if pluies:
@@ -171,6 +186,8 @@ def _voiture(a, e):
     if dg.get("roues_detachees"):
         return "voiture", 3, "roue perdue"
     aero = dg.get("aero_degats_pct") or 0
+    if dg.get("pieces_detachees"):
+        return "voiture", 3, "l'aileron arrière est arraché : plus d'appui à l'arrière, rouler doucement et rentrer réparer"
     if aero >= 10 or any(n >= 2 for n in (dg.get("carrosserie") or {}).values()):
         return "voiture", 2, "abîmée, elle a perdu de l'appui : prudence dans les virages rapides"
     if aero or dg.get("carrosserie"):
