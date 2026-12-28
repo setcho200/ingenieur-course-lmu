@@ -282,13 +282,16 @@ def repartir(dossier):
 
 
 def effacer(dossier):
-    """Efface toute la récolte et change de numéro. Les sessions de la page Revoir ne sont pas touchées, et ce qui a
-    commencé avant maintenant ne sera pas récolté de nouveau."""
+    """Efface toute la récolte, le carnet et les enregistrements complets, et change de numéro. Les sessions de la page
+    Revoir ne sont pas touchées, et ce qui a commencé avant maintenant ne sera pas récolté de nouveau."""
     with _verrou:
         racine = Path(dossier) / DOSSIER
         for genre in FICHES:
             if (racine / genre).exists():
                 shutil.rmtree(racine / genre)
+        # le carnet et la boîte noire ne servent qu'à vérifier l'appli ; un fichier en cours d'écriture peut résister
+        for nom in ("carnet", "boite_noire"):
+            shutil.rmtree(Path(dossier) / nom, ignore_errors=True)
         for nom in ("bilan.txt", "etat.json"):
             (racine / nom).unlink(missing_ok=True)
         repartir(dossier)
