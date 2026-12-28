@@ -21,9 +21,9 @@ function pageEquipe() {
   const questions = [...Q.questions].reverse().map((q) => `<tr><td class="l">${heureDe(q.posee_le)}</td><td class="l nom">${esc(q.nom)}</td><td class="l lib">${esc(q.texte)}</td><td class="l lib">${q.reponse ? esc(q.reponse) : `<span class="nd">${ETATS_Q[q.etat] || ''}</span>`}</td></tr>`);
   const locaux = EQ.locaux.filter((p) => !E.plans.some((x) => x.id === p.id));
   return `${avis}${kp([[Q.direct ? 'Équipe' : 'Équipe, connexion en cours', esc(S.nom), '', 'ti'], ['En ligne', `${Q.membres.filter((m) => m.en_ligne).length} sur ${Q.membres.length}`], ['Au volant', esc(Q.membres.filter((m) => m.roule).map((m) => m.nom).join(', ')) || 'Personne'], ['IA', S.central ? esc(S.nom_central) : 'Aucune']])}
-    <div class="gr">${pn(9, 'pilote', 'Équipiers', '', dt(['<Nom', '<État', '<IA'], membres, 'd6'))}
-    ${pn(6, 'plus', 'Inviter', '', `<p class="code">${esc(C)}</p><div class="lig2"><button class="bt" data-a="eq-copier" data-v="${esc(C)}">Copier le code</button></div><p class="nt">Envoie ce code à un équipier. Il se connecte avec Discord, puis touche « Rejoindre ». Celui qui a le code voit tout et peut tout modifier.</p>`)}
-    ${pn(9, 'direct', 'IA de l\'équipe', '', ia)}
+    <div class="gr">${pn(12, 'pilote', 'Équipiers', '', dt(['<Nom', '<État', '<IA'], membres, 'd6'))}
+    ${pn(12, 'plus', 'Inviter', '', `<p class="code">${esc(C)}</p><div class="lig2"><button class="bt" data-a="eq-copier" data-v="${esc(C)}">Copier le code</button></div><p class="nt">Envoie ce code à un équipier. Il se connecte avec Discord, puis touche « Rejoindre ». Celui qui a le code voit tout et peut tout modifier.</p>`)}
+    ${pn(24, 'direct', 'IA de l\'équipe', '', ia, '', true)}
     ${locaux.length ? pn(24, 'plan', 'Tes plannings, sur ce PC seulement', '', dt(['<Course', '<'], locaux.map((p) => `<tr><td class="l"><b>${esc(p.nom)}</b></td><td><button class="bt" data-a="eq" data-v="partager_plan:${esc(p.id)}">Partager avec l'équipe</button></td></tr>`), 'd6'), '', true) : ''}
     ${pn(24, 'liste', 'Questions à l\'IA', 'toute l\'équipe voit les mêmes réponses', questions.length ? `<div class="tl">${dt(['<Heure', '<Qui', '<Question', '<Réponse'], questions, 'd6')}</div>` : vide('Aucune question pour l\'instant.'), '', true)}
     ${champs}</div>
@@ -32,7 +32,9 @@ function pageEquipe() {
 async function agirEquipe(action, valeur) {
   if (EQ.occupe) return; EQ.occupe = true; EQ.msg = '';
   if (page === 'equipe' && !enSaisie()) rendre();
-  const r = await pont().equipe(action, valeur ?? null); EQ.occupe = false; EQ.msg = r || ''; await lire(); if (page === 'equipe') rendre();
+  const r = await pont().equipe(action, valeur ?? null); EQ.occupe = false; EQ.msg = r || ''; await lire();
+  if (!r && page === 'equipe') document.activeElement?.blur(); // le champ rempli ne doit plus retenir la page
+  if (page === 'equipe') rendre();
 }
 const ACT_EQUIPE = {
   eq(v) { const [a, x] = v.split(':'), champ = { creer: 'eq-nom', rejoindre: 'eq-code' }[a]; agirEquipe(a, champ ? $(champ).value : x); },
@@ -54,7 +56,7 @@ function barresEquipe() {
   $('attente-oui').disabled = $('attente-non').disabled = EQ.occupe;
   const D = E.direct, s = D?.source, voir = page === 'direct' && Q?.salle && s, autres = (Q?.sources || []).filter((x) => x.id !== Q.moi);
   cacher($('source'), !voir); if (!voir) return;
-  const age = Math.round(s.id === Q.source?.id ? Q.source.age : s.age || 0), vieux = !s.moi && !s.direct;
+  const age = Math.round(s.id && s.id === Q.source?.id ? Q.source.age : s.age || 0), vieux = !s.moi && !s.direct;
   $('source').className = vieux ? 'vieux' : '';
   texte($('source-t'), s.moi ? (s.conduit ? 'C\'est toi qui conduis : toute l\'équipe voit cette page.' : 'Vu de ton PC. L\'appli de celui qui conduit n\'envoie rien.') : vieux ? `Dernières données du PC de ${s.nom}, il y a ${mmss(age)}.` : `En direct du PC de ${s.nom}, il y a ${age} s.`);
   const plusieurs = autres.length > (s.moi ? 0 : 1) || Q.choix, cle = plusieurs ? JSON.stringify([autres, Q.choix]) : '';
