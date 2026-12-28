@@ -356,7 +356,7 @@ class Urgence:
         fcy = bool((etat.get("drapeaux") or {}).get("full_course_yellow"))
         # une fois par demi-tour, et toutes les 10 s sous full course yellow (l'arrêt coûte moins cher)
         cle = ("fcy", int(et / 10)) if fcy else (j["tours_completes"], fraction >= 0.5)
-        if self._annonce is not None and cle == self._decide_vu:
+        if cle == self._decide_vu:
             return
         self._decide_vu = cle
         self.decision = d = self.calculer()
@@ -543,7 +543,7 @@ class Urgence:
     def _sortie_des_stands(self, etat, et):
         """Réparée ou non ? On ne le dit que si le travail promis n'est pas fait."""
         self.arret_demande = False
-        self._box_dit = self._annonce = self._choc = self._critique_jusqua = None
+        self._box_dit = self._annonce = self._choc = self._critique_jusqua = self._decide_vu = None
         lu = self._lire_dommages(etat.get("degats") or {})
         reste = (lu["aero"] or 0) >= AERO_NOTABLE_PCT or (lu["suspension"] or 0) >= SUSPENSION_NOTABLE_PCT or lu["zone_max"] >= 2
         if reste and self._reparation_promise:
