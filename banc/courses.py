@@ -285,11 +285,12 @@ STRATEGIES = {"actuel_eco": actuel_eco, "plan": plan, "actuel": actuel, "actuel_
 
 
 # ====================================================================== une course, une série
-def courir(graine, nom, energie_seule=False):
+def courir(graine, nom, energie_seule=False, memoire=None, observer=None):
+    """memoire : ce que les essais ont appris (banc/essais.py) ; observer(suivi) : appelé à chaque lecture."""
     global ESSENCE_RIVAUX_VISIBLE
     ESSENCE_RIVAUX_VISIBLE = not energie_seule
     c = CourseJugee(graine)
-    c.suivi = suivi = SuiviCourse(c)
+    c.suivi = suivi = SuiviCourse(c, memoire=memoire)
     c.politique = STRATEGIES[nom]
     previsions = []
     i = 0
@@ -299,6 +300,8 @@ def courir(graine, nom, energie_seule=False):
         if i % LECTURE_TOUS_LES == 0:
             tours = c.moi.tours
             suivi.ingerer(c.lire())
+            if observer:
+                observer(suivi)
             if tours >= 5 and tours % 5 == 0 and (not previsions or previsions[-1][0] != tours):
                 previsions.append((tours, suivi.analyse_strategie().get("tour_arrivee")))
     while len(c.arrivees) < len(c.voitures) and c.et < c.m["duree_s"] + 1500:

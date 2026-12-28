@@ -77,7 +77,11 @@ def degradation(suivi):
     lignes = [{"temps": t["temps"], "age": t.get("age_pneus"), "carbu": t.get("carbu_fin_l"),
                "session": 0} for t in tours if t.get("age_pneus") is not None]
     if len(lignes) < 4:
-        return {}
+        connu = suivi.acquis
+        if connu.get("degradation") is None or connu["tours"] < 6:
+            return {}
+        return {"s_par_tour": round(max(0.0, connu["degradation"]), 3), "methode": "essais", "tours": connu["tours"],
+                "effet_essence_s_par_l": round(connu.get("effet_essence") or EFFET_CARBURANT_DEFAUT, 3)}
     e = _estimer_effets(lignes)
     if e.get("degradation") is None:
         return {}
@@ -113,6 +117,8 @@ def perte_arret(suivi):
     perte, mesuree = suivi.perte_arret()
     if mesuree:
         return perte, "mesurée sur mes arrêts"
+    if suivi.acquis.get("perte_arret"):
+        return perte, "mesurée sur mes arrêts en essais"
     moi = _moi(suivi.dernier)
     if moi:
         from .muret import perte_stands_voiture

@@ -289,7 +289,9 @@ def sections(suivi):
     if cb.get("litres") is not None:
         txt = f"CARBURANT : {cb['litres']:.1f} L" + (f" sur {cb['capacite_l']:.0f} L" if cb.get("capacite_l") else "")
         if cb["conso_moy"]:
-            txt += (f", conso {'ESTIMÉE sur ce tour' if cb['estimation_provisoire'] else 'moyenne 3 derniers tours'} "
+            source = ("d'après ses essais" if cb.get("conso_des_essais") else "ESTIMÉE sur ce tour"
+                      if cb["estimation_provisoire"] else "moyenne 3 derniers tours")
+            txt += (f", conso {source} "
                     f"{cb['conso_moy']:.2f} L/tour")
             if len(cb["conso_derniers"]) > 1:
                 txt += f" (derniers tours : {', '.join(f'{x:.2f}' for x in cb['conso_derniers'])})"
@@ -365,7 +367,7 @@ def sections(suivi):
         strat.append(f"pneus à la fin de ce relais ≈ {fins[pire]:.0f} % au pire ({pire})")
     if st.get("perte_arret_s"):
         txt = (f"UN ARRÊT COÛTE ≈ {st['perte_arret_s']} s "
-               f"({'mesuré sur mes arrêts' if st.get('perte_arret_mesuree') else 'estimé : durée du jeu + voie des stands'})")
+               f"({'mesuré sur mes arrêts' if st.get('perte_arret_mesuree') else 'mesuré pendant ses essais' if (a.get('acquis') or {}).get('perte_arret') else 'estimé : durée du jeu + voie des stands'})")
         ca = st.get("cout_arret")
         if ca:
             txt += f" : si je m'arrête maintenant, je perds {ca['places_perdues']} place(s) en classe, ressortie P{ca['position_classe_apres']}"
@@ -695,7 +697,16 @@ def _rubriques_v07_v10(R, a):
             txt.append(f"perte aux stands habituelle {me['perte_arret_s']:.0f} s")
         if rp := co.get("rappels"):
             txt.append("habitudes : " + " ".join(rp))
-        L.append("HISTORIQUE DU CIRCUIT (mémoire longue) : " + " ; ".join(txt) + ".")
+        ac = a.get("acquis") or {}
+        if ac.get("tours"):
+            usure = max(ac["usure"].values(), default=None)
+            if usure:
+                txt.append(f"pneu le plus usé : {usure:.1f} % par tour" + (f" en {ac['compose']}" if ac.get("compose") else "")
+                           + (f", soit {max(0, 100 - usure * ac['relais_max']):.0f} % restants après un relais plein de "
+                              f"{ac['relais_max']} tours" if ac.get("relais_max") else ""))
+            if a["carburant"].get("conso_des_essais") or (a.get("pneus") or {}).get("usure_des_essais"):
+                txt.append("les calculs s'appuient sur ces mesures tant que trois tours n'ont pas été mesurés dans cette session")
+        L.append("CE QUE SES ESSAIS ONT APPRIS (sessions passées, même circuit et même voiture) : " + " ; ".join(txt) + ".")
 
 
 # Ce que chaque agent reçoit (V0.7+). L'ingénieur : pilotage et voiture. Le stratège : course et arrêts.
@@ -747,7 +758,7 @@ SUJETS = {
 }
 RUBRIQUES_SUJET = {
     "carburant": ("carburant", "strategie", "strategie_av", "moyennes", "muret", "memoire"),
-    "pneus": ("pneus", "strategie_av"),
+    "pneus": ("pneus", "strategie_av", "memoire"),
     "rythme": ("rythme", "moyennes", "vitesses", "secteurs", "virages", "coaching", "pilotage", "memoire"),
     "rivaux": ("rivaux", "secteurs", "vitesses", "muret", "incidents", "strategie_av"),
     "degats": ("degats", "strategie_av"),
