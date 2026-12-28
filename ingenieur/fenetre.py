@@ -126,7 +126,8 @@ class Pont:
             radio = self._radio
             return {
                 "version": self._version,
-                "lampes": [{"cle": c, "nom": NOMS[c], **self._lampes[c]} for c in ORDRE],
+                "lampes": [{"cle": c, "nom": self._nom_ia() if c == "claude" else NOMS[c], **self._lampes[c]}
+                           for c in ORDRE],
                 "manque": self._manque(),
                 "radio": self._etat_radio if radio else "arret",
                 "question": self._question, "reponse": self._reponse, "qui": self._qui,
@@ -151,12 +152,7 @@ class Pont:
             return None
         p = {"titre": NOMS[cle], "texte": lampe["texte"], "menus": [], "boutons": []}
         if cle == "claude":
-            from ingenieur.fournisseurs import nom_court
-            p["titre"] = nom_court(self._cfg)
-            p["boutons"] = [["verifier", "Vérifier"]]
-            if self._abonnement():
-                p["boutons"].insert(0, ["connecter", "Se connecter"])
-            p["boutons"].append(["classique", "Changer d'IA"])
+            self._panneau_ia(p)
         elif cle == "jeu":
             p["menus"] = [["source", "Que lire ?", self._cfg["telemetrie"]["source"],
                            [["lmu", "Le Mans Ultimate"], ["simulation", "Une fausse course, pour essayer"]]]]
@@ -183,6 +179,71 @@ class Pont:
             if self._cfg.getint("volant", "bouton") >= 0:
                 p["boutons"].append(["effacer_bouton", "Oublier ce bouton"])
         return p
+
+    def _nom_ia(self):
+        from ingenieur.fournisseurs import nom_court
+        return nom_court(self._cfg)
+
+    def _panneau_ia(self, p):
+        """Choisir son IA et s'y connecter sans quitter la fenêtre : abonnement (Claude Code, Codex) ou clé API."""
+        from ingenieur import fournisseurs as F
+        cfg = self._cfg
+        f = F.fournisseur_choisi(cfg)
+        mode, infos = F.mode_choisi(cfg, f), F.FOURNISSEURS[f]
+        p["titre"] = f"Ton IA : {self._nom_ia()}"
+        p["menus"] = [["ia", "Quelle IA ?", f, [[x, F.FOURNISSEURS[x]["nom"]] for x in F.ORDRE]]]
+        if infos["abonnement"]:
+            p["menus"].append(["mode_ia", "Comment ?", mode, [
+                ["abonnement", f"Mon abonnement (via {infos['abonnement']})"], ["api", "Une clé API (payée à l'usage)"]]])
+        choix = F.modeles_choix(cfg, f, mode)
+        if choix:
+            actuel = cfg.get("cerveau", F.cle_reglage_modele(f, mode), fallback="")
+            if f != "openai" or mode != "abonnement":
+                actuel = actuel or F.modele(cfg, f)
+            p["menus"].append(["modele_ia", "Modèle", actuel, [list(c) for c in choix]])
+        if mode == "api":
+            cle_api = F.cle(cfg, f)
+            p["champs"] = [["cle_ia", "Ta clé API",
+                            f"Clé enregistrée (…{cle_api[-4:]}). Colle une autre clé pour la changer."
+                            if cle_api else "Colle ta clé ici", "Enregistrer"]]
+            p["boutons"] = [["page_cle", "Créer une clé gratuite" if f == "gemini" else "Créer une clé"],
+                            ["verifier", "Vérifier"]]
+        else:
+            installe = self._module_abonnement()[1]()
+            p["boutons"] = [["connecter", "Se connecter" if installe else f"Installer {infos['abonnement']}"],
+                            ["verifier", "Vérifier"]]
+        p["boutons"].append(["classique", "Réglages avancés"])
+        p["aide_titre"], p["aide"] = "Comment faire ?", F.aide(f, mode)
+
+    def _changer_ia(self, action, valeur):
+        from ingenieur import fournisseurs as F
+        f = F.fournisseur_choisi(self._cfg)
+        if action == "ia":
+            if valeur not in F.FOURNISSEURS:
+                return "IA inconnue."
+            self._modifier("cerveau", "fournisseur", valeur)
+        elif action == "mode_ia":
+            if valeur not in ("abonnement", "api") or not F.FOURNISSEURS[f]["abonnement"]:
+                return "Choix impossible pour cette IA."
+            self._modifier("cerveau", "mode" if f == "claude" else f"mode_{f}", valeur)
+        elif action == "modele_ia":
+            mode = F.mode_choisi(self._cfg, f)
+            if valeur not in [m for m, _ in F.modeles_choix(self._cfg, f, mode)]:
+                return "Modèle inconnu."
+            self._modifier("cerveau", F.cle_reglage_modele(f, mode), valeur)
+        elif action == "cle_ia":
+            cle_api = re.sub(r"\s+", "", str(valeur or ""))
+            if not 10 <= len(cle_api) <= 300 or not cle_api.isascii():
+                return "Cette clé ne ressemble pas à une clé API : copie-la en entier."
+            self._modifier("cerveau", F.cle_reglage_cle(f), cle_api)
+        elif action == "page_cle":
+            page = F.FOURNISSEURS[f].get("page_cle")
+            if page:
+                webbrowser.open(page)
+            return None
+        self._connexion_jusqua = 0.0
+        self._verifier_claude()
+        return None
 
     def agir(self, cle, action, valeur=None):
         """Un bouton ou un menu d'un panneau. Renvoie un message d'erreur, ou None."""
@@ -391,6 +452,8 @@ class Pont:
             radio = self._radio
             if radio and nom == "effet_radio" and radio.voix is not None:
                 radio.voix.effet_radio = float(v)
+        elif action in ("ia", "mode_ia", "modele_ia", "cle_ia", "page_cle"):
+            return self._changer_ia(action, valeur)
         elif action == "classique":
             self._ouvrir_classique()
         elif action == "voir_donnees":
@@ -516,7 +579,7 @@ class Pont:
                 continue
             titre, action, bouton = {
                 "claude": ("Il manque la connexion.", "connecter", "Se connecter") if self._abonnement()
-                else ("Il manque ta clé.", "classique", "Entrer ma clé"),
+                else ("Il manque ta clé.", "ouvrir", "Entrer ma clé"),
                 "jeu": ("Il manque le jeu.", "lancer_jeu", "Lancer le jeu"),
                 "micro": ("Il manque l'écoute.", "telecharger", "Télécharger") if self._micros and not self._modele_present()
                 else ("Il manque ton micro.", "verifier", "Chercher à nouveau"),
