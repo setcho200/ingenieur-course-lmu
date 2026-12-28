@@ -88,6 +88,7 @@ def suivre_arret(v, ligne, et):
         if (ligne.get("vitesse_kmh") or 0) < VITESSE_ARRETEE_KMH:
             a["arrete_s"] += max(0.0, et - a["dernier_et"])
         a["dernier_et"] = et
+        a["garage"] = a.get("garage", False) or bool(ligne.get("au_garage"))
         a["carbu_apres"] = ligne.get("carburant_pct")
         a["ve_apres"] = ligne.get("energie_virtuelle_pct")
         usure = ligne.get("usure_pneus_pct")
@@ -115,6 +116,7 @@ def suivre_arret(v, ligne, et):
         v.arrets_mesures.append({
             "tour": a["tour"], "duree_voie_s": round(et - a["entree_et"], 1),
             "duree_arret_s": round(a["arrete_s"], 1), "pneus": pneus,
+            "garage": a.get("garage", False),       # essais : retour au garage, pas un arrêt de course
             "reparation": a.get("degats_apres", 0) < a.get("degats_avant", 0),
             "essence_ajoutee_pct": ajout, "plein_ajoute_pct": plein,
             "compose": a.get("compose_apres") if a.get("compose_apres") != a.get("compose_avant") else None,

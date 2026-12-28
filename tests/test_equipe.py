@@ -228,22 +228,48 @@ class TestSecrets(AvecEquipe):
 
 
 class TestReprise(unittest.TestCase):
+    def memoire(self, chemin, sessions):
+        from telemetrie.memoire_longue import SCHEMA
+        base = sqlite3.connect(chemin)
+        base.executescript(SCHEMA)
+        for cle in sessions:
+            i = base.execute("insert into sessions (cle, circuit) values (?, 'indianapolis')", (cle,)).lastrowid
+            base.executemany("insert into tours (session_id, num) values (?, ?)", [(i, 1), (i, 2)])
+            base.execute("insert into rivaux (circuit, session_cle) values ('indianapolis', ?)", (cle,))
+        base.commit()
+        base.close()
+
+    def tours(self, d, quoi="select s.cle, t.num from tours t join sessions s on s.id = t.session_id order by 1, 2"):
+        base = sqlite3.connect(d / "memoire.sqlite")
+        try:
+            return base.execute(quoi).fetchall()
+        finally:
+            base.close()
+
+    def test_les_nouveaux_essais_hors_ligne_s_ajoutent_une_seule_fois(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a", Path(d) / "b"
+            a.mkdir()
+            b.mkdir()
+            self.memoire(a / "memoire.sqlite", ["s1", "s2"])
+            self.memoire(b / "memoire.sqlite", ["ici", "s1"])      # les numéros internes ne sont pas les mêmes
+            self.assertEqual(reprise.reprendre(a, b), 1)
+            attendu = [(c, n) for c in ("ici", "s1", "s2") for n in (1, 2)]
+            self.assertEqual(self.tours(b), attendu)
+            self.assertEqual(self.tours(b, "select count(*) from rivaux"), [(3,)])
+            self.assertEqual(reprise.reprendre(a, b), 0)
+            self.assertEqual(self.tours(b), attendu)
+
     def test_copie_ce_qui_manque_sans_toucher_a_l_edition_hors_ligne(self):
         with tempfile.TemporaryDirectory() as d:
             a, b = Path(d) / "IngenieurCourseIA", Path(d) / "equipe"
             (a / "courses").mkdir(parents=True)
             (a / "courses" / "x.json").write_text("{}")
             (a / "config.ini").write_text("hors ligne")
-            base = sqlite3.connect(a / "memoire.sqlite")
-            base.execute("create table t(x)")
-            base.execute("insert into t values (7)")
-            base.commit()
-            base.close()
+            self.memoire(a / "memoire.sqlite", ["s1"])
             avant = {f: f.stat().st_mtime_ns for f in a.rglob("*")}
             self.assertEqual(reprise.reprendre(a, b), 3)
-            copie = sqlite3.connect(b / "memoire.sqlite")
-            self.assertEqual(copie.execute("select x from t").fetchall(), [(7,)])
-            copie.close()
+            self.assertEqual(self.tours(b), [("s1", 1), ("s1", 2)])
             (b / "config.ini").write_text("équipe", encoding="utf-8")
             self.assertEqual(reprise.reprendre(a, b), 0)
             self.assertEqual((b / "config.ini").read_text(encoding="utf-8"), "équipe")

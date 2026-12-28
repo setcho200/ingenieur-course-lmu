@@ -7,6 +7,8 @@ Pont.etat() et affiche ce qu'elle reçoit ; ses boutons appellent Pont.agir(), P
   faire, et la page ne montre que la première.
 - En course, le pilote n'a que la voix : aucun écran n'est fait pour lui. Ce qu'elle dit s'affiche en haut d'En direct,
   pour l'équipier qui regarde.
+- Dès que le jeu répond, la session est suivie et gardée toute seule (sans micro, sans IA) : il suffit de laisser
+  l'appli ouverte pendant les essais pour que la course en profite (telemetrie/acquis.py).
 - Endurance : trois tableaux de bord (Préparer, En direct, Revoir), chiffres calculés par ingenieur/tableau.py,
   et un assistant par page (ingenieur/assistant.py).
 - L'ancienne fenêtre (app.py --classique) garde tous les réglages avancés.
@@ -101,8 +103,9 @@ class Pont:
         self._micros, self._sorties = [], []
         self._modele_teste = None
         self._ferme = threading.Event()
-        self._suivi_refuse = False      # il a arrêté le suivi lui-même : ne pas le relancer tout seul
         self._suivi_seul = None         # course suivie sans la voix (l'équipe au muret)
+        self._suivi_refuse = False      # il a arrêté l'enregistrement : on ne le relance pas tout seul
+        self._essais = None             # ce que la session en cours a déjà rangé, pour l'accueil
         self._cerveau = None            # IA de l'assistant écrit, ouverte à la première question
         self._cerveau_cfg = None
         self._demande = {}              # {id, page, texte, action, fini, erreur}
@@ -154,6 +157,7 @@ class Pont:
                 "lignes": len(self._journal),
                 "capture": self._capture > time.monotonic(),
                 "suivi": self._suivi() is not None,
+                "essais": self._essais,
                 "demande": dict(self._demande) if self._demande else None,
                 "controle": self._controle.bilan() if self._controle else None,
                 "equipe": self._etat_equipe(),
@@ -307,7 +311,9 @@ class Pont:
 
     # ------------------------------------------------------------------ écrans d'endurance
     def suivre(self):
-        """Suit la course sans la voix : les tableaux marchent, même sans micro ni IA."""
+        """Suit la session sans la voix : les tours sont gardés et les tableaux marchent, même sans micro ni IA."""
+        self._suivi_refuse = False
+
         def ouvrir():
             from ingenieur.sources import ouvrir_suivi
             return ouvrir_suivi(self._cfg["telemetrie"]["source"])
@@ -315,6 +321,7 @@ class Pont:
         def fin(suivi):
             if isinstance(suivi, Exception):
                 self._erreur = f"Impossible de suivre la course : {suivi}"
+                self._suivi_refuse = True      # sinon l'enregistrement automatique réessaierait toutes les 2 secondes
                 return
             with self._verrou:
                 if self._radio is None and self._suivi_seul is None and not self._ferme.is_set():
@@ -868,15 +875,27 @@ class Pont:
                         self._verifier_volant()
                     if not radio and self._cfg["telemetrie"]["source"] == "lmu":
                         self._verifier_jeu()
+                        if self._lampes["jeu"]["ok"] and not self._suivi_refuse:
+                            self.suivre()
+                    self._essais = self._resumer_essais()
                 if n % 60 == 20 and self._en_equipe():
-                    self._tache("essais", self._partager_essais)
-                if n % 10 == 0 and self._en_equipe() and self._cfg["telemetrie"]["source"] == "lmu" \
-                        and self._lampes["jeu"]["ok"] and not self._suivi_refuse:
-                    self.suivre()       # en équipe, la course doit partir aux autres même si on oublie de la suivre
+                    self._tache("partage-essais", self._partager_essais)
                 if n % 8 == 0 and time.monotonic() < self._connexion_jusqua and not self._lampes["claude"]["ok"]:
                     self._verifier_claude(discret=True)
             except Exception:
                 traceback.print_exc()
+
+    def _resumer_essais(self):
+        """{circuit, course, tours, avant} : les tours propres gardés dans cette session, et ce que les
+        sessions passées ont déjà appris sur ce circuit avec cette voiture. None si rien n'est suivi."""
+        suivi = self._suivi()
+        if suivi is None or suivi.memoire is None or not suivi.pret():
+            return None
+        with suivi._verrou:
+            s, connu = suivi.dernier["session"], suivi.acquis
+            return {"circuit": tableau.nom_court(s.get("circuit"), s.get("longueur_circuit_m")),
+                    "course": bool(s.get("est_course")), "tours": sum(bool(t.get("propre")) for t in suivi.tours_joueur),
+                    "avant": connu.get("tours", 0)}
 
     # ------------------------------------------------------------------ vérifications
     def _verifier_tout(self):

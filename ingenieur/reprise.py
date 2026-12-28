@@ -45,7 +45,9 @@ def reprendre(source=None, ici=None):
             traceback.print_exc()
     for nom in BASES:
         try:
-            if (source / nom).exists() and not (ici / nom).exists():
+            if (source / nom).exists() and (ici / nom).exists():
+                n += _completer(source / nom, ici / nom)
+            elif (source / nom).exists():
                 ici.mkdir(parents=True, exist_ok=True)
                 provisoire = ici / (nom + ".tmp")
                 provisoire.unlink(missing_ok=True)
@@ -60,3 +62,46 @@ def reprendre(source=None, ici=None):
         except (OSError, sqlite3.Error):
             traceback.print_exc()
     return n
+
+
+def _completer(source, ici):
+    """Ajoute à la mémoire d'ici les sessions roulées avec l'édition hors ligne depuis la première copie.
+    Renvoie 1 si quelque chose a été ajouté."""
+    base = sqlite3.connect(ici, timeout=5)
+    try:
+        lue = sqlite3.connect(f"{source.as_uri()}?mode=ro", uri=True, timeout=5)
+        try:
+            return int(_ajouter(lue, base))
+        finally:
+            lue.close()
+    finally:
+        base.close()
+
+
+def _ajouter(lue, base):
+    def colonnes(table):
+        ici = [c[1] for c in base.execute(f"PRAGMA table_info({table})")]
+        return [c[1] for c in lue.execute(f"PRAGMA table_info({table})") if c[1] in ici and c[1] != "id"]
+
+    def copier(table, lignes, noms):
+        base.executemany(f"INSERT OR IGNORE INTO {table} ({','.join(noms)}) VALUES ({','.join('?' * len(noms))})", lignes)
+
+    avant = base.total_changes
+    with base:                          # tout ou rien
+        connues = {c for c, in base.execute("SELECT cle FROM sessions")}
+        noms = colonnes("sessions")
+        copier("sessions", lue.execute(f"SELECT {','.join(noms)} FROM sessions").fetchall(), noms)
+        ou = dict(base.execute("SELECT cle, id FROM sessions"))
+        ids = {i: ou[c] for i, c in lue.execute("SELECT id, cle FROM sessions") if c in ou}
+        for table in ("tours", "arrets"):
+            noms = colonnes(table)
+            k = noms.index("session_id")
+            lignes = [(*x[:k], ids[x[k]], *x[k + 1:]) for x in lue.execute(f"SELECT {','.join(noms)} FROM {table}") if x[k] in ids]
+            copier(table, lignes, noms)
+        for table in ("habitudes", "couts_arret", "fichiers"):
+            noms = colonnes(table)
+            copier(table, lue.execute(f"SELECT {','.join(noms)} FROM {table}").fetchall(), noms)
+        noms = colonnes("rivaux")       # sans clé unique : seulement ceux des sessions nouvelles ici
+        k = noms.index("session_cle")
+        copier("rivaux", [x for x in lue.execute(f"SELECT {','.join(noms)} FROM rivaux") if x[k] not in connues and x[k] in ou], noms)
+    return base.total_changes > avant

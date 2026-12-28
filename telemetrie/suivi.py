@@ -29,12 +29,13 @@ from bisect import bisect_left, bisect_right
 from collections import deque
 from pathlib import Path
 
-from . import archive, muret, plan_course, strategie
+from . import acquis, archive, muret, plan_course, strategie
 from .circuits import CarteCircuit, identifiant, rang
 from .coach import Coach
 from .ecarts import classe_a_energie, ecart
 from .force_majeure import Urgence
 from .incidents import SurveillanceIncidents
+from .memoire_longue import HORS_GARAGE
 
 ROUES = ("AVG", "AVD", "ARG", "ARD")
 PAS_CP_M = 50.0             # un point de passage tous les 50 m
@@ -173,6 +174,8 @@ class SuiviCourse:
         self.vitesses_relais = {}        # n° de relais -> {tour, temps, v : 400 vitesses} de son meilleur tour propre
         self._debut_session = None       # habitudes / références de la mémoire longue chargées ?
         self._refs_memoire = None
+        self.acquis = {}                 # ce que les essais ont appris (telemetrie/acquis.py), {} sans mémoire
+        self._compose_acquis = None
 
     def demarrer(self):
         if hasattr(self.source, "avance_rapide"):
@@ -660,8 +663,14 @@ class SuiviCourse:
                     self.coach.charger_habitudes(h)
             self._refs_memoire = self.memoire.references(ctx["cle_circuit"], ctx["voiture"], etat.get("meteo"),
                                                          longueur_m=ctx["longueur_m"])
+            self._charger_acquis(etat)
         except Exception as err:  # la mémoire est un bonus : jamais bloquante
             self.erreur = f"mémoire longue : {err}"
+
+    def _charger_acquis(self, etat):
+        """Ce que les essais disent pour la gomme montée et la piste du moment (relu si l'une ou l'autre change)."""
+        self._compose_acquis = etat.get("pneus", {}).get("AVG", {}).get("compose")
+        self.acquis = acquis.charger(self.memoire, self.contexte_memoire(etat), etat.get("meteo"), self._compose_acquis)
 
     def _memoriser(self, tour):
         """Chaque tour terminé part dans la base locale (et l'arrêt mesuré, les habitudes, la conso des rivaux)."""
@@ -673,9 +682,9 @@ class SuiviCourse:
             tours = [t for t in self.tours_joueur if t.get("temps")]
             if tour.get("sortie_stands") and len(tours) >= 2 and tours[-2].get("entree_stands"):
                 perte, mesuree = self.perte_arret()
-                if mesuree:
+                if mesuree and not self._passage_au_garage(tour["num"] - 1):
                     self.memoire.enregistrer_arret(ctx, {"tour": tour["num"] - 1, "perte_s": round(perte, 1),
-                                                         "pneus": tour.get("age_pneus") == 1})
+                                                         "pneus": tour.get("age_pneus") == 1, "details": HORS_GARAGE})
             if tour["num"] % 3 == 0:
                 with self._verrou_rapide:
                     h = self.coach.habitudes()
@@ -689,8 +698,16 @@ class SuiviCourse:
                                                              session_cle=ctx["session"])
                 self._refs_memoire = self.memoire.references(ctx["cle_circuit"], ctx["voiture"], self.dernier.get("meteo"),
                                                              longueur_m=ctx["longueur_m"])
+                self.memoire.enregistrer_cout_arret(ctx, plan_course.cout_arret(self))
+            if tour["num"] % 3 == 0 or self.dernier.get("pneus", {}).get("AVG", {}).get("compose") != self._compose_acquis:
+                self._charger_acquis(self.dernier)
         except Exception as err:
             self.erreur = f"mémoire longue : {err}"
+
+    def _passage_au_garage(self, tour):
+        """En essais, rentrer au garage n'est pas un arrêt de course : sa durée ne doit rien apprendre."""
+        moi = self.voitures.get(self.dernier["joueur"]["_id"])
+        return any(a.get("garage") and abs(a["tour"] - tour) <= 1 for a in (moi.arrets_mesures if moi else []))
 
     def briefing_avant_course(self):
         """Texte court, calculé en local, à lire avant le départ (référence, conso, arrêts, habitudes)."""
@@ -939,6 +956,7 @@ class SuiviCourse:
                 "strategie_avancee": strategie.analyse(self),
                 "coach": self.analyse_coach(),
                 "memoire": self._refs_memoire,
+                "acquis": self.acquis,
                 "ligne_droite": self.ligne_droite(),
                 "flux": muret.resume_flux(self),
                 "relais": dict(self.relais[-1]) if self.relais else None,
@@ -1217,6 +1235,15 @@ class SuiviCourse:
             return None
         return _moyenne_secteurs([t["secteurs"] for t in list(v.tours)[-3:] if not t["stands"] and t.get("secteurs")])
 
+    def rythme_prevu(self):
+        """Temps d'un tour à venir : mes trois derniers tours propres, complétés par les essais en début de course."""
+        propres = [t["temps"] for t in self._propres(3)]
+        return _arrondi(acquis.completer(propres, self.acquis.get("tour_s"), 0.04)[0], 3)
+
+    def usures_mesurees(self, roue, n=3):
+        return [t["usure_pct"][roue] for t in self.tours_joueur[-6:]
+                if t.get("usure_pct", {}).get(roue) is not None and not t["sortie_stands"]][-n:]
+
     def analyse_carburant(self):
         if "carbu" in self._memo:
             return self._memo["carbu"]
@@ -1229,8 +1256,9 @@ class SuiviCourse:
                       and not t["entree_stands"] and not t["jaune"]]
         conso = [t["conso_l"] for t in valides[-5:]]
         conso_ve = [t["conso_ve_pct"] for t in valides_ve[-5:]]
-        moy = _moyenne(conso[-3:])
-        moy_ve = _moyenne(conso_ve[-3:])
+        moy, essais_l = acquis.completer(conso, self.acquis.get("conso_l"), acquis.ECART_CONSO)
+        moy_ve, essais_ve = acquis.completer(conso_ve, self.acquis.get("conso_ve") if c.get("energie_virtuelle_pct") is not None
+                                             else None, acquis.ECART_CONSO)
         # Pas encore de tour complet : estimation sur le tour en cours
         tc = self.tour_en_cours
         fraction = (j.get("distance_tour_m") or 0) / self.longueur if self.longueur else 0
@@ -1261,6 +1289,7 @@ class SuiviCourse:
             "conso_ve_moy": _arrondi(moy_ve, 2),
             "conso_ve_derniers": [_arrondi(x, 2) for x in conso_ve],
             "estimation_provisoire": estime,
+            "conso_des_essais": essais_l or essais_ve,      # moins de trois tours mesurés : les essais complètent
             "tours_restants_essence": _arrondi(t_carbu),
             "tours_restants_ve": _arrondi(t_ve),
             "tours_restants": _arrondi(reste),
@@ -1279,6 +1308,9 @@ class SuiviCourse:
     def autonomie_precise(self):
         """Autonomie en tours sans arrondi (essence ou énergie, la plus courte), conso moyenne sur 5 tours."""
         cb = self.analyse_carburant()
+        if cb.get("conso_des_essais"):
+            return min(cb[reste] / cb[conso] for reste, conso in (("litres", "conso_moy"), ("ve_pct", "conso_ve_moy"))
+                       if cb.get(reste) is not None and cb.get(conso))
         options = []
         if cb.get("litres") is not None and (cb.get("conso_moy_5") or cb.get("conso_moy")):
             options.append(cb["litres"] / (cb.get("conso_moy_5") or cb["conso_moy"]))
@@ -1295,7 +1327,7 @@ class SuiviCourse:
         cb = self.analyse_carburant()
         rythme = self.analyse_rythme()
         res = {}
-        tour_moyen = rythme["moyenne_3"] or rythme["meilleur"] or j.get("tour_estime_s")
+        tour_moyen = self.rythme_prevu() or rythme["meilleur"] or j.get("tour_estime_s")
         f = cb["fraction_tour"]
         position_tours = j["tours_completes"] + f
         # Tours restants jusqu'au drapeau à damier (à mon rythme)
@@ -1397,7 +1429,8 @@ class SuiviCourse:
         pertes = []
         for i, t in enumerate(tours[:-1]):
             if t["entree_stands"] and tours[i + 1]["sortie_stands"] and not t["jaune"] and not tours[i + 1]["jaune"] \
-                    and not (t.get("aero_degats_pct") or 0) >= 10:      # réparation : pas un arrêt normal
+                    and not (t.get("aero_degats_pct") or 0) >= 10 \
+                    and not self._passage_au_garage(t["num"]):      # ni réparation ni garage : pas un arrêt normal
                 ref = [x["temps"] for x in tours if x.get("propre") and x["relais"] == t["relais"]][-3:]
                 if ref:
                     p = t["temps"] + tours[i + 1]["temps"] - 2 * (sum(ref) / len(ref))
@@ -1406,7 +1439,12 @@ class SuiviCourse:
         if pertes:
             return sum(pertes[-3:]) / len(pertes[-3:]), True
         estime = self.dernier.get("carburant", {}).get("arret_estime_s")
-        return ((estime + 25), False) if estime else (None, False)
+        if self.acquis.get("perte_arret"):      # mes arrêts des essais, ici et avec cette voiture
+            return self.acquis["perte_arret"], False
+        a = self.acquis.get("arret") or {}
+        if not estime and a.get("voie_s"):
+            estime = a["fixe_s"] + a["plein_s"] + a["pneus_s"]
+        return (estime + (a.get("voie_s") or 25), False) if estime else (None, False)
 
     def _cout_arret(self, perte):
         """Si je m'arrête maintenant et perds `perte` secondes : places perdues en classe, et où je ressors."""
@@ -1457,9 +1495,9 @@ class SuiviCourse:
         relais_plein = strat.get("tours_par_relais_plein")
         for r in ROUES:
             x = p[r]
-            usures = [t["usure_pct"].get(r) for t in self.tours_joueur[-6:]
-                      if t.get("usure_pct", {}).get(r) is not None and not t["sortie_stands"]]
-            par_tour = _moyenne(usures[-3:])
+            par_tour, essais = acquis.completer(self.usures_mesurees(r), self.acquis.get("usure", {}).get(r),
+                                                acquis.ECART_USURE)
+            res["usure_des_essais"] = res.get("usure_des_essais", False) or essais
             if par_tour is None and self.usure_debut_pneus and tours_pneus > 0:
                 par_tour = (self.usure_debut_pneus[r] - x["usure_restante_pct"]) / tours_pneus
             g, c_, d = x["temp_surface_c"]

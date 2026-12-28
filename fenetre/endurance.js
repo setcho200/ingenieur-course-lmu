@@ -59,8 +59,9 @@ function nouveauPlan(F) {
 
 // ================================================================ Préparer
 const essai = (k) => E.prep?.essais.find((e) => e.id === E.ess[k]);
+const utiles = () => { const L = E.prep?.essais || [], r = L.find((e) => !e.simulation) || L[0]; return L.filter((e) => e.voiture === r.voiture && !!e.simulation === !!r.simulation); }; // la voiture du dernier essai, jamais mêlée à une autre ni à la fausse course
 function mesures() { // ce que les essais disent, ou null
-  const L = E.prep?.essais || [], pts = [];
+  const L = utiles(), pts = [];
   L.forEach((e) => { const ax = moy(e.l.map((x) => x[0])), ay = moy(e.l.map((x) => x[2])); e.l.forEach((x) => pts.push([x[0] - ax, x[2] - ay])); });
   const den = pts.reduce((s, p) => s + p[0] ** 2, 0), conso = L.filter((e) => e.conso), eu = L.filter((e) => e.usure);
   return { tour: L.length ? moy(L.map((e) => e.moyen)) : null, conso: conso.length ? moy(conso.map((e) => e.conso)) : null,
@@ -72,7 +73,7 @@ function hypotheses(P) { // [valeur, d'où elle vient]
 }
 const PLEINS = ['Pneus neufs à chaque arrêt', 'Un train pour deux pleins', 'Un train pour trois pleins'];
 function calcul(P) {
-  const H = hypotheses(P), [lap, conso, deg] = [H.tour[0], H.conso[0], H.usure[0]], essence = E.prep.essais[0]?.energie === false, plein = essence ? E.prep.essais[0].plein || 100 : 100;
+  const H = hypotheses(P), [lap, conso, deg] = [H.tour[0], H.conso[0], H.usure[0]], U = utiles()[0], essence = U?.energie === false, plein = essence ? U.plein || 100 : 100;
   const c = E.prep.cout, aut = Math.max(1, Math.floor(plein / conso)), unite = essence ? ' L' : ' %';
   const immobile = (L) => c.fixe_s + Math.min(1, L * conso / plein) * c.plein_s; let NT = Math.max(1, Math.floor(P.T * 3600 / lap)), F = [];
   for (let q = 0; q < 6; q++) {
@@ -110,7 +111,7 @@ function pagePreparer() {
     ].map(([n, ...r]) => `<tr><td class="l" style="color:var(--doux)">${n}</td>${r.join('')}</tr>`), 'd6') : vide('Touche deux essais dans le tableau.'), A && B ? lg(KE[0], 'A') + lg(KE[1], 'B') : '', true)
     + (A?.v && B?.v ? pn(16, 'direct', 'Vitesse sur un tour', 'meilleur tour de chaque essai, écart cumulé en bas', gf('p-vitesse', 290, 'Vitesse des deux essais le long du tour'), lg(KE[0], 'A') + lg(KE[1], 'B') + lg('#ffb45e', 'Écart'), true) + pn(8, 'piste', 'Plan du circuit', 'couleur de l\'essai le plus rapide', E.prep.trace ? gf('p-plan', 270, 'Plan du circuit, coloré selon l\'essai le plus rapide') : vide('Le tracé s\'enregistre au premier tour complet.'), '', true) : '')
     + (A ? pn(8, 'courbe', 'Tour par tour', '', gf('p-essais', 200, 'Temps au tour des essais choisis'), lg(KE[0], 'A') + (B ? lg(KE[1], 'B') : '')) : '')
-    : pn(24, 'compare', 'Essais', '', vide('Aucun essai enregistré sur ce circuit.<br>Roule au moins trois tours propres avec l\'appli allumée : ils apparaîtront ici, et les hypothèses se régleront toutes seules.'), '', true);
+    : pn(24, 'compare', 'Essais', '', vide('Aucun essai enregistré sur ce circuit.<br>Laisse l\'appli ouverte pendant tes essais et roule au moins trois tours propres : ils apparaîtront ici, et les hypothèses se régleront toutes seules.'), '', true);
   return kp([[`Départ ${hh(P.h0, 0)}`, esc(P.nom), '', 'ti'], ['Jour', `<input type="date" data-f="quand" value="${esc(P.jour || '')}" aria-label="Jour de la course">`], ['Durée', P.T + ' h'], ['Tours prévus', K.NT], ['Arrêts', K.F.length - 1], ['Autonomie', K.aut, 'tours'], ['Énergie par tour', fr(K.conso, 2) + K.unite], ['Tour moyen visé', tps(H.tour[0])], ['Au stand', mmss(K.R[P.strat].st)], ['Écart de volant', duree(Math.max(...h) - Math.min(...h))]])
     + `<div class="gr">${pn(5, 'eclair', 'Hypothèses', 'tout se recalcule', `<div class="hy">${reglage('Tour moyen', 'tour', 0.2, tps(H.tour[0]))}${reglage('Énergie par tour', 'conso', 0.05, fr(H.conso[0], 2) + K.unite)}${reglage('Usure par tour', 'usure', 0.002, fr(H.usure[0], 3) + ' s')}${reglage('Volant maximum', 'max', 0.5, duree(H.max[0]))}</div><div class="kvs"><div>Arrêt type, plein seul<b>${Math.round(K.type)} s</b></div><div>Changer les pneus<b>+${Math.round(K.c.pneus_s)} s</b></div><div>Durée des arrêts<b>${K.c.arrets_mesures ? 'mesurée' : 'estimée'}</b></div></div>`)}
     ${pn(12, 'pneu', 'Stratégies de pneus', 'temps perdu sur toute la course, piste sèche', dt(['<Stratégie', 'Trains', 'Au stand', 'À l\'usure', 'Total', 'Gomme mini', 'Écart'], K.R.map((x, i) => { const use = x.g != null && x.g <= 30; return `<tr tabindex="0" data-a="strat" data-v="${i}" class="${i === P.strat ? 'on' : ''}"><td class="l"><b>${PLEINS[i]}</b><br><span class="sou">${x.maxi} tours au plus par train</span></td>${td(x.tr)}${td(mmss(x.st))}${td(mmss(x.use))}<td><b>${mmss(x.tot)}</b></td>${td(x.g == null ? null : Math.round(x.g) + ' %', use ? 'al' : '')}${use ? td('trop usés', 'al') : td(x.tot - K.mini < 0.5 ? 'meilleure' : '+' + mmss(x.tot - K.mini), x.tot - K.mini < 0.5 ? 'bst' : 'ro')}</tr>`; }), 'd6') + '<p class="nt">Touche une ligne pour l\'appliquer au planning. Gomme mini : ce qui reste au pire moment, d\'après tes essais. Sous 30 %, la stratégie est écartée (seuil choisi par l\'appli, à confirmer en piste).</p>', '', true)}
