@@ -134,7 +134,7 @@ jobs:
           retention-days: 30
 
       - name: Publier la version
-        # push sur la branche de cette édition (edition.py), ou lancement par l'atelier des voix (nouvelles voix = nouvelle version)
+        # push sur la branche de cette édition (edition.py)
         if: github.event_name != 'pull_request' && github.ref_name == env.EDITION_BRANCHE
         uses: softprops/action-gh-release@v2
         with:
