@@ -9,6 +9,8 @@ import os
 import sys
 from pathlib import Path
 
+import edition
+
 DEFAUTS = {
     # appareil : vide = n'importe quel volant ou boîtier (détection automatique) ; marque : pour l'aide aux pilotes
     "volant": {"manette": "", "bouton": "-1", "appareil": "", "marque": ""},
@@ -56,8 +58,8 @@ DEFAUTS = {
 def dossier():
     if sys.platform == "win32":
         base = Path(os.environ.get("APPDATA", Path.home()))
-        return base / "IngenieurCourseIA"
-    return Path.home() / ".config" / "ingenieur-course-ia"
+        return base / edition.CODE
+    return Path.home() / ".config" / edition.CODE
 
 
 FICHIER = dossier() / "config.ini"

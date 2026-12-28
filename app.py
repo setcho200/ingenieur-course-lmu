@@ -19,6 +19,7 @@ import webbrowser
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
 
+import edition  # noqa: E402
 from ingenieur import config  # noqa: E402
 
 # Une application fenêtrée n'a pas de console : on écrit les messages dans un fichier journal.
@@ -239,7 +240,7 @@ class Application(ctk.CTk):
         ctk.set_appearance_mode("dark")
         ctk.set_widget_scaling(float(self.cfg.get("interface", "taille", fallback="1.0")))
         super().__init__()
-        self.title(f"Ingénieur de course IA  (V{VERSION})")
+        self.title(f"{edition.NOM}  (V{VERSION})")
         self.geometry("1320x860")
         self.minsize(1100, 700)
         self.file_ui = queue.Queue()

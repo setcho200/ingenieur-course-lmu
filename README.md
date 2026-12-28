@@ -307,6 +307,8 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 Chaque modification de `main` refabrique et teste l'installeur, puis le publie dans
 [Releases](https://github.com/setcho200/ingenieur-course-lmu/releases) avec l'étiquette `v<VERSION>`
 (une dizaine de minutes). Pour changer de numéro, modifie le fichier `VERSION`.
+La branche `equipe` fait pareil pour l'édition en équipe, à part (`equipe-v<VERSION>`) : elle s'installe à côté, avec ses
+propres réglages. `edition.py` dit quelle édition une branche fabrique ; ne jamais fusionner `equipe` dans `main`.
 
 La feuille de route est dans [ROADMAP.md](ROADMAP.md).
 
