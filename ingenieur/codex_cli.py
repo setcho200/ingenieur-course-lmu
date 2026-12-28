@@ -6,7 +6,11 @@ qu'OpenAI prévoit pour les scripts du propriétaire du compte, et lui pose la q
 Elle ne lit jamais les identifiants (le fichier auth.json de Codex n'est jamais ouvert).
 
 Codex est un agent de programmation : on le lance dans un dossier vide, en lecture seule, sans
-historique, et on lui demande de répondre directement sans rien exécuter.
+historique. Ses longues consignes de programmeur (≈ 6 000 jetons) et ses outils sont remplacés par les
+nôtres (model_instructions_file, fonctions désactivées) : la question part presque aussi légère qu'avec
+Claude, donc plus vite et sans user le quota de l'abonnement. Si la version de Codex installée ne connaît
+pas ces options, on repasse aux options de base (consignes collées devant la question).
+Modèle par défaut : GPT-6 Luna, le plus rapide ; si l'abonnement le refuse, Codex choisit le sien.
 Codex ne renvoie le texte qu'à la fin de la réponse (pas mot à mot) : un peu plus lent que Claude Code.
 """
 
@@ -22,6 +26,15 @@ from ingenieur import config
 
 SANS_FENETRE = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 DELAI_S = 90
+MODELE_RAPIDE = "gpt-6-luna"
+BASE = ["exec", "--json", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only"]
+# Tout ce qui ne sert pas à répondre en texte : outils, recherche web, sous-agents, mémoire, config perso.
+ALLEGER = ["--effort", "low", "--reasoning-summary", "none", "--web-search", "disabled", "--no-subagents",
+           "--no-read-memories", "--ignore-user-config", "--ignore-rules",
+           "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "view_image",
+           "--disable", "image_generation", "--disable", "goals", "--disable", "apps", "--disable", "shell_snapshot",
+           "-c", "include_environment_context=false", "-c", "include_permissions_instructions=false",
+           "-c", "include_apps_instructions=false", "-c", "skills.include_instructions=false"]
 CONSIGNE_CODEX = ("IMPORTANT : tu n'es pas ici pour programmer. N'exécute aucune commande, ne lis et ne modifie "
                   "aucun fichier. Réponds directement, en texte, en suivant les consignes ci-dessous.\n\n")
 
@@ -118,19 +131,20 @@ def traduire(message):
     return f"Codex : {message.strip()[:200]}"
 
 
-def demander(texte, modele="", delai=DELAI_S):
-    """Une question à Codex. Renvoie (réponse, usage)."""
-    arguments = ["exec", "--json", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only",
-                 "-c", 'model_reasoning_effort="low"']
-    if modele:
-        arguments += ["-m", modele]
-    arguments.append("-")  # la question arrive sur l'entrée standard
-    try:
-        r = _lancer(arguments, entree=texte, delai=delai)
-    except subprocess.TimeoutExpired as err:
-        raise ErreurCodex("Codex ne répond pas (délai dépassé). Vérifie Internet.") from err
-    except OSError as err:
-        raise ErreurCodex(f"Codex ne se lance pas : {err}") from err
+def _options_inconnues(texte):
+    t = texte.lower()
+    return any(x in t for x in ("unknown feature", "unexpected argument", "unrecognized", "found argument",
+                                "invalid value", "unknown option", "error loading config"))
+
+
+def _modele_refuse(texte):
+    t = texte.lower()
+    return "model" in t and any(x in t for x in ("not supported", "not found", "does not exist", "not available",
+                                                 "unknown model", "no access"))
+
+
+def _lire_sortie(r):
+    """(réponses, usage, erreur) d'après les lignes JSON de « codex exec --json »."""
     reponses, usage, erreur = [], {}, ""
     for ligne in r.stdout.splitlines():
         try:
@@ -146,15 +160,58 @@ def demander(texte, modele="", delai=DELAI_S):
         elif genre in ("turn.failed", "error"):
             e = ev.get("error") or ev
             erreur = e.get("message", str(e)) if isinstance(e, dict) else str(e)
-    if not reponses:
-        raise ErreurCodex(traduire(erreur or r.stderr or "pas de réponse"))
-    return reponses[-1].strip(), usage
+    return reponses, usage, erreur
+
+
+def _arguments(modele, consignes, leger):
+    a = list(BASE)
+    if leger:
+        a += ALLEGER
+        if consignes:
+            from ingenieur.claude_code import fichier_consignes
+            chemin = str(fichier_consignes(dossier_travail(), consignes)).replace("\\", "/")
+            a += ["-c", f"model_instructions_file={chemin}"]  # sans guillemets : lu tel quel par Codex
+    else:
+        a += ["-c", "model_reasoning_effort=low"]
+    if modele:
+        a += ["-m", modele]
+    return a + ["-"]  # la question arrive sur l'entrée standard
+
+
+_leger = {"ok": True}  # passe à False si la version de Codex installée refuse les options d'allègement
+
+
+def demander(texte, modele="", delai=DELAI_S, consignes=""):
+    """Une question à Codex. consignes : remplacent celles de programmeur de Codex. Renvoie (réponse, usage)."""
+    essais = [(modele, _leger["ok"])]
+    for _ in range(3):
+        m, leger = essais[-1]
+        question = texte if (leger or not consignes) else (
+            CONSIGNE_CODEX + "<consignes>\n" + consignes + "\n</consignes>\n\n" + texte)
+        try:
+            r = _lancer(_arguments(m, consignes, leger), entree=question, delai=delai)
+        except subprocess.TimeoutExpired as err:
+            raise ErreurCodex("Codex ne répond pas (délai dépassé). Vérifie Internet.") from err
+        except OSError as err:
+            raise ErreurCodex(f"Codex ne se lance pas : {err}") from err
+        reponses, usage, erreur = _lire_sortie(r)
+        if reponses:
+            return reponses[-1].strip(), usage
+        detail = erreur or r.stderr or "pas de réponse"
+        if leger and _options_inconnues(detail):
+            _leger["ok"] = False
+            essais.append((m, False))
+        elif m and _modele_refuse(detail):
+            essais.append(("", leger))  # le modèle de Codex par défaut pour cet abonnement
+        else:
+            break
+    raise ErreurCodex(traduire(detail))
 
 
 def tester_reponse(modele=""):
     """(couleur, texte) après une toute petite vraie question."""
     try:
-        reponse, _ = demander("Réponds seulement : OK", modele, delai=60)
+        reponse, _ = demander("Réponds seulement : OK", modele or MODELE_RAPIDE, delai=60)
     except ErreurCodex as err:
         return "rouge", str(err)
     return "vert", f"Connecté avec ton abonnement ChatGPT, et Codex répond ({reponse[:20]})."
@@ -171,9 +228,11 @@ def verifier_complet(modele=""):
 class IngenieurCodex:
     """S'utilise comme cerveau.IngenieurCourse, avec ton abonnement ChatGPT via Codex."""
 
+    abonnement = True
+
     def __init__(self, modele="", consignes=None, prenom="", cfg=None):
         from ingenieur.cerveau import CONSIGNES
-        self.modele = modele
+        self.modele = modele or MODELE_RAPIDE
         self.consignes = consignes or CONSIGNES
         self.prenom = prenom
         self.cfg = cfg
@@ -181,16 +240,19 @@ class IngenieurCodex:
         self.cout_total = 0.0
         self.dernier_usage = {}
         self.premier_mot_s = None
+        self.dernier_cout = 0.0  # compris dans l'abonnement
 
     def oublier(self):
         self.echanges.clear()
+
+    def fermer(self):
+        pass  # un Codex par question : rien ne reste ouvert
 
     def repondre(self, question, telemetrie, afficher=print, au_fil=None):
         from ingenieur.cerveau import construire_message
         message = construire_message(question, telemetrie, self.echanges, self.prenom, self.cfg)
         debut = time.monotonic()
-        reponse, usage = demander(CONSIGNE_CODEX + "<consignes>\n" + self.consignes + "\n</consignes>\n\n" + message,
-                                  self.modele)
+        reponse, usage = demander(message, self.modele, consignes=self.consignes)
         self.premier_mot_s = time.monotonic() - debut
         self.dernier_usage = {"input_tokens": usage.get("input_tokens") or 0,
                               "output_tokens": usage.get("output_tokens") or 0}

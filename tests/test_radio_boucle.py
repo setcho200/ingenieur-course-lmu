@@ -85,6 +85,7 @@ class TestBoucle(unittest.TestCase):
             cfg = config.configparser.ConfigParser(interpolation=None)
             cfg.read_dict(config.DEFAUTS)
             radio = moteur.Radio(cfg, None, lambda t, g: journal.append((g, t)))
+            radio.carnet = self.carnet = mock.Mock()
             appuis = {"n": 0}
 
             def appuye():
@@ -135,6 +136,16 @@ class TestBoucle(unittest.TestCase):
         self.assertEqual(pilote[0]["consigne"]["volume"], "moins")
         self.assertGreaterEqual(pilote[0]["situation"]["tour"], 1)
         self.assertTrue(r["appli"]["ia"])
+
+    def test_le_carnet_garde_question_reponse_et_ia(self):
+        """Pour la revue d'après course : ce que l'IA a reçu, sa réponse brute, ce qui a été dit, et quelle IA."""
+        with mock.patch.object(Cerveau, "texte", "Oui, tu peux y aller. " + "Et puis la voiture devant est une très belle auto rouge pilotée par un très bon pilote. "):
+            self.jouer(["Ça va les pneus ?"])
+        x, = [a.kwargs for a in self.carnet.noter.call_args_list if a.args == ("echange",)]
+        self.assertEqual((x["question"], x["dit"].strip(), x["erreur"]), ("Ça va les pneus ?", "Oui, tu peux y aller.", None))
+        self.assertIn("belle auto rouge", x["brut"])
+        self.assertEqual(x["tableau"], Cerveau.recus[0][1])
+        self.assertEqual(x["ia"]["fournisseur"], "claude")
 
     def test_stop_abandonne_ce_qui_attendait(self):
         """Une analyse lancée avant « stop » s'écrit dans le journal mais ne se dit plus."""

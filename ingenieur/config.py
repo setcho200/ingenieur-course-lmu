@@ -16,12 +16,11 @@ DEFAUTS = {
     "volant": {"manette": "", "bouton": "-1", "appareil": "", "marque": ""},
     "micro": {"appareil": ""},
     "ecoute": {"modele": "small", "materiel": "cpu"},
-    # choix_ingenieur / choix_strategie : la voix de chaque agent, choisie dans le menu unique des réglages
-    # ("" = par défaut, "kitten:<nom>", "en_ligne:<voix>", "windows").
+    # choix : la voix des deux agents ("" = Julien, "secours" = Rémy en ligne), voir ingenieur/voix.py
     # effet_strategie vide = 60 % de l'effet de l'ingénieur.
-    "voix": {"choix_ingenieur": "", "choix_strategie": "", "effet_radio": "35", "son_radio": "f1", "volume": "100",
+    "voix": {"choix": "", "effet_radio": "35", "son_radio": "f1", "volume": "100",
              "vitesse": "+20%", "vitesse_choisie": "non", "sortie": "", "effet_strategie": ""},
-    # Agents IA : deux (ingénieur + stratège, chacun sa voix) ou ingenieur_seul
+    # Agents IA : deux (ingénieur + stratège, même voix) ou ingenieur_seul
     "agents": {"mode": "deux"},
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)
     "cerveau": {"mode": "abonnement", "modele": "claude-haiku-5-5", "effort": "low", "cle_api": ""},
@@ -101,15 +100,10 @@ def charger():
 
 
 def migrer_voix(lu, config):
-    """Un seul choix de voix par agent. Les voix Kyutai (remplacées par Kitten) et les moteurs plus anciens
-    donnent la voix par défaut ; Rémy, Vivienne et Windows sont gardés."""
+    """Une seule voix pour tous : les choix des versions d'avant donnent Julien."""
     if not lu.has_section("voix"):
         return
-    windows = lu.get("voix", "moteur", fallback="") == "windows"
-    for cle in ("choix_ingenieur", "choix_strategie"):
-        code = lu.get("voix", cle, fallback="windows" if windows else "").strip()
-        config.set("voix", cle, "" if code.startswith(("appli:", "kyutai:")) else code)
-    for vieille in ("moteur", "voix_edge", "voix_piper", "voix_super", "voix_strategie", "voix_super_strategie",
+    for vieille in ("choix_ingenieur", "choix_strategie", "moteur", "voix_edge", "voix_piper", "voix_super", "voix_strategie", "voix_super_strategie",
                     "voix_piper_strategie", "voix_kyutai", "voix_kyutai_strategie", "voix_voxtral",
                     "voix_voxtral_strategie", "voix_kyutai_urgente", "jeton_hf", "expressivite"):
         config.remove_option("voix", vieille)

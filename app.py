@@ -141,8 +141,9 @@ Pourquoi passer par Codex ?
 OpenAI permet d'utiliser Codex, connecté à ton compte ChatGPT, dans tes propres scripts (commande « codex exec »). L'application lui pose simplement les questions de course : elle ne voit jamais ton mot de passe ni tes identifiants.
 
 Bon à savoir
-- Les questions comptent dans les limites d'utilisation de ton abonnement ChatGPT.
-- Codex donne sa réponse d'un bloc : compte quelques secondes de plus qu'avec Claude Code.
+- Il faut ChatGPT Plus ou plus : Codex n'est pas compris dans les offres Free et Go.
+- Les questions comptent dans les limites d'utilisation de ton abonnement ChatGPT. L'appli remplace les longues consignes de programmeur de Codex par celles de l'ingénieur : chaque question consomme peu.
+- Codex donne sa réponse d'un bloc : compte une ou deux secondes de plus qu'avec Claude Code.
 - Pas d'abonnement ChatGPT ? Choisis « Clé API » (facturée à l'usage par OpenAI)."""
 
 
@@ -495,7 +496,7 @@ class Application(ctk.CTk):
             return dict(MODELES_CLAUDE)
         choix = {}
         if f == "openai" and self.mode() == "abonnement":
-            choix["Par défaut de Codex (conseillé)"] = ""
+            choix["GPT-6 Luna, le plus rapide (conseillé)"] = ""
         choix.update({libelle: m for m, (libelle, *_prix) in FOURNISSEURS[f].get("modeles", {}).items()})
         for m in self.cfg.get("cerveau", f"liste_{f}", fallback="").split(","):
             if m.strip() and m.strip() not in choix.values():
@@ -969,16 +970,9 @@ class Application(ctk.CTk):
             maj_veille()
 
         # ---------------------------------------------------------- voix (un seul endroit)
-        s = self.section(page, "Voix", "Choisis la voix de chaque agent dans la liste, c'est tout. Julien, "
-                                       "Camille... sont réalistes, gratuites et parlent sur ton PC, sans Internet. Rémy et "
-                                       "Vivienne sont en ligne (besoin d'Internet). Windows : robotique, mais marche "
-                                       "partout.")
-        self.menus_voix = {}
-        for agent, titre in (("ingenieur", "Voix de l'ingénieur"), ("strategie", "Voix du stratège")):
-            z = self.reglage(s, titre)
-            self.menus_voix[agent] = self.menu_voix(z, agent)
-            ctk.CTkButton(z, text="Écouter", command=lambda a=agent: self.tester_voix(a), height=30, width=80,
-                          **SECONDAIRE).pack(side="left")
+        s = self.section(page, "Voix", "Julien parle sur ton PC, sans Internet. S'il ne répond pas, Rémy prend le relais "
+                                       "(avec Internet), puis la voix Windows.")
+        self.menu_voix(self.reglage(s, "Sa voix"))
         z = self.reglage(s, "Volume")
         self.choix_volume = ctk.CTkOptionMenu(z, values=VOLUMES, width=90, height=30,
                                               command=lambda x: self.modifier("voix", "volume", x.split()[0]))
@@ -1041,47 +1035,34 @@ class Application(ctk.CTk):
         from ingenieur.voix import sorties_audio
         self.tache("sorties", sorties_audio, fin)
 
-    def menu_voix(self, zone, agent):
-        """Le menu unique des voix d'un agent (sur le PC, en ligne, Windows)."""
-        from ingenieur.voix import catalogue, cle_choix, libelle
-        choix = catalogue()
+    def menu_voix(self, zone):
+        """La voix des deux agents : Julien ou la voix de secours."""
+        from ingenieur.voix import MENU, libelle
 
         def changer(lib):
-            self.modifier("voix", cle_choix(agent), choix[lib])
+            self.modifier("voix", "choix", MENU[lib])
             self.verifier_voix()
 
-        m = ctk.CTkOptionMenu(zone, values=list(choix), command=changer, width=260, height=30, dynamic_resizing=False)
-        m.set(libelle(self.cfg.get("voix", cle_choix(agent), fallback="")))
+        m = ctk.CTkOptionMenu(zone, values=list(MENU), command=changer, width=260, height=30, dynamic_resizing=False)
+        m.set(libelle(self.cfg.get("voix", "choix")))
         m.pack(side="left", padx=(0, 6))
-        return m
-
-    def voix_choisies(self):
-        """(moteur, voix) de chaque agent, d'après les réglages."""
-        from ingenieur.voix import cle_choix, resoudre
-        return {a: resoudre(self.cfg.get("voix", cle_choix(a), fallback="")) for a in ("ingenieur", "strategie")}
+        ctk.CTkButton(zone, text="Écouter", command=self.tester_voix, height=30, width=80, **SECONDAIRE).pack(side="left")
 
     def verifier_voix(self):
-        from ingenieur.voix import cle_choix, libelle
-        choisies = self.voix_choisies()
-        nom = libelle(self.cfg.get("voix", cle_choix("ingenieur"), fallback=""))
-        if all(m == "windows" for m, _ in choisies.values()):
-            self.carte_voix.afficher("orange", "Voix Windows : elle marche partout mais elle est robotique.")
-        else:
-            self.carte_voix.afficher("vert", f"Voix prête : {nom}. Clique sur « Tester ».")
+        from ingenieur.voix import libelle
+        self.carte_voix.afficher("vert", f"Voix prête : {libelle(self.cfg.get('voix', 'choix'))}. Clique sur « Tester ».")
 
-    def tester_voix(self, agent="ingenieur"):
+    def tester_voix(self):
         if self.radio:
             return
         self.bouton_test_voix.configure(state="disabled")
         self.carte_voix.afficher("gris", "Test en cours...")
         v = dict(self.cfg["voix"])
-        phrase = ("Radio check. Les pneus sont en température, on rentre dans deux tours. Tu m'entends bien ?"
-                  if agent == "ingenieur" else
-                  "Ici la stratégie. On vise un arrêt au tour 14, carburant et pneus. Je surveille la pluie.")
+        phrase = "Radio check. Les pneus sont en température, on rentre dans deux tours. Tu m'entends bien ?"
 
         def test():
             from ingenieur.voix import Voix
-            voix = Voix.depuis_config(v, agent)
+            voix = Voix.depuis_config(v)
             voix.bip(aigu=True)
             voix.dire(phrase)
             voix.bip(aigu=False)
@@ -1503,25 +1484,21 @@ def verifier_installation(chemin_rapport):
     def voix_en_ligne():
         import asyncio
 
-        from ingenieur.voix import VOIX_EN_LIGNE, synthese_edge
-        return ", ".join(f"{nom.split('-')[2][:6]} {asyncio.run(synthese_edge('Radio check', nom, '+20%')).getbuffer().nbytes} octets"
-                         for nom in VOIX_EN_LIGNE.values())
+        from ingenieur.voix import REMY, synthese_edge
+        return f"Rémy {asyncio.run(synthese_edge('Radio check', REMY, '+20%')).getbuffer().nbytes} octets"
 
-    etape("voix en ligne (Rémy, Vivienne)", voix_en_ligne)
+    etape("voix de secours (Rémy)", voix_en_ligne)
 
     def voix_kitten():
         import time as t
         from ingenieur import kitten
-        from ingenieur.voix import catalogue, synthese_kitten
+        from ingenieur.voix import synthese_kitten
         assert kitten.commande_espeak()[1:], "eSpeak NG n'est pas livré avec l'appli"
-        resultats = []
-        for nom in kitten.VOIX.values():
-            debut = t.monotonic()
-            x, sr = synthese_kitten("Radio check. Les pneus sont en température, on fait l'undercut dans 2 tours.", nom)
-            resultats.append(f"{nom} {len(x) / sr:.1f} s de voix en {t.monotonic() - debut:.1f} s")
-        return ", ".join(resultats) + f" ; menu de {len(catalogue())} choix"
+        debut = t.monotonic()
+        x, sr = synthese_kitten("Radio check. Les pneus sont en température, on fait l'undercut dans 2 tours.")
+        return f"{len(x) / sr:.1f} s de voix en {t.monotonic() - debut:.1f} s"
 
-    etape("voix Kitten", voix_kitten)
+    etape("voix Julien", voix_kitten)
 
     def voix_windows():
         from ingenieur.voix import lire_wav, synthese_windows
@@ -1536,15 +1513,12 @@ def verifier_installation(chemin_rapport):
         import numpy as np
         import pygame
 
-        from ingenieur.voix import synthese_edge
+        from ingenieur.voix import REMY, synthese_edge
         os.environ["SDL_AUDIODRIVER"] = "dummy"  # pas de carte son sur le serveur de test
         pygame.mixer.init(44100, -16, 2)
-        resume = []
-        for nom in ("fr-FR-RemyMultilingualNeural", "fr-FR-VivienneMultilingualNeural"):
-            mp3 = asyncio.run(synthese_edge("Radio check", nom, "+10%"))
-            x = pygame.sndarray.array(pygame.mixer.Sound(file=mp3)).astype(np.float32).mean(axis=1) / 32768
-            resume.append(f"{nom.split('-')[2][:6]} {len(x) / 44100:.1f} s")
-        return ", ".join(resume)
+        mp3 = asyncio.run(synthese_edge("Radio check", REMY, "+10%"))
+        x = pygame.sndarray.array(pygame.mixer.Sound(file=mp3)).astype(np.float32).mean(axis=1) / 32768
+        return f"{len(x) / 44100:.1f} s"
 
     etape("chaîne du son (voix en ligne décodée)", chaine_son)
     etape("voie abonnement", lambda: __import__("ingenieur.claude_code", fromlist=["x"]).etat_connexion()[1])
@@ -1576,8 +1550,7 @@ def verifier_fenetre(chemin_rapport):
     temporaire = Path(tempfile.mkdtemp())
     config.FICHIER, config.dossier = temporaire / "config.ini", lambda: temporaire
     for section, cle, valeur in (("cerveau", "mode", "api"), ("cerveau", "cle_api", "essai"),
-                                 ("ecoute", "modele", "tiny"), ("voix", "choix_ingenieur", "windows"),
-                                 ("voix", "choix_strategie", "windows")):
+                                 ("ecoute", "modele", "tiny"), ("voix", "choix", "windows")):
         config.modifier(section, cle, valeur)
     lignes, ok = [], []
 

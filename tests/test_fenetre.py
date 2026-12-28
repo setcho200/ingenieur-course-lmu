@@ -78,6 +78,31 @@ class TestFenetre(unittest.TestCase):
         self.assertTrue(self.pont.agir("reglages", "reglage", ["cerveau", "cle_api", "x"]))
         self.assertTrue(self.pont.agir("reglages", "reglage", ["annonces", "niveau", "n'importe quoi"]))
 
+    def test_choisir_son_ia_et_coller_sa_cle(self):
+        with mock.patch.object(fenetre.Pont, "_verifier_claude"):
+            self.assertIsNone(self.pont.agir("claude", "ia", "gemini"))
+            p = self.pont.panneau("claude")
+            self.assertEqual(p["titre"], "Ton IA : Gemini")
+            self.assertEqual([m[0] for m in p["menus"]], ["ia", "modele_ia"])  # Gemini : clé seulement
+            self.assertIn("GRATUITE", p["aide"])
+            self.assertTrue(self.pont.agir("claude", "mode_ia", "abonnement"))
+            self.assertTrue(self.pont.agir("claude", "cle_ia", "abc"))
+            self.assertIsNone(self.pont.agir("claude", "cle_ia", " AIzaSyTEST1234567890wxyz \n"))
+            self.assertEqual(config.charger()["cerveau"]["cle_gemini"], "AIzaSyTEST1234567890wxyz")
+            p = self.pont.panneau("claude")
+            self.assertNotIn("AIzaSyTEST", json.dumps(p))  # la clé n'est jamais renvoyée à la page
+            self.assertIn("wxyz", p["champs"][0][2])
+            self.assertEqual(self.pont.etat()["lampes"][0]["nom"], "Gemini")
+            self.assertIsNone(self.pont.agir("claude", "ia", "openai"))
+            p = self.pont.panneau("claude")
+            self.assertEqual(p["menus"][1][2], "abonnement")
+            self.assertNotIn("champs", p)
+            self.assertIsNone(self.pont.agir("claude", "modele_ia", "gpt-6.2-sol"))
+            self.assertEqual(config.charger()["cerveau"]["modele_codex"], "gpt-6.2-sol")
+            self.assertTrue(self.pont.agir("claude", "modele_ia", "n'importe quoi"))
+            self.assertIsNone(self.pont.agir("claude", "mode_ia", "api"))
+            self.assertIn("champs", self.pont.panneau("claude"))
+
     def test_reglage_fin_de_la_fenetre_classique_conserve(self):
         self.pont._modifier("voix", "effet_radio", "45")
         menu = next(m for m in self.pont.panneau("reglages")["menus"] if m[0] == "voix.effet_radio")
@@ -116,12 +141,47 @@ class TestFenetre(unittest.TestCase):
         fiche = config.dossier() / "recolte" / "piste" / "x.json"
         fiche.parent.mkdir(parents=True)
         fiche.write_text("{}", encoding="utf-8")
-        self.assertIsNone(self.pont.agir("reglages", "effacer_donnees"))
+        self.assertIsNone(self.pont.agir("donnees", "effacer_donnees"))
         self.assertTrue(fiche.exists())
-        self.assertIn(["effacer_donnees", "Confirmer : tout effacer"], self.pont.panneau("reglages")["boutons"])
-        self.assertIsNone(self.pont.agir("reglages", "effacer_donnees"))
+        self.assertIn(["effacer_donnees", "Confirmer : tout effacer"], self.pont.panneau("donnees")["boutons"])
+        self.assertIsNone(self.pont.agir("donnees", "effacer_donnees"))
         self.assertFalse(fiche.exists())
-        self.assertIn(["effacer_donnees", "Effacer ces données"], self.pont.panneau("reglages")["boutons"])
+        self.assertIn(["effacer_donnees", "Effacer ces données"], self.pont.panneau("donnees")["boutons"])
+
+    def exporter(self, suivi=None):
+        with tempfile.TemporaryDirectory() as sortie, mock.patch.object(self.pont, "_suivi", lambda: suivi), \
+                mock.patch("ingenieur.rapport.dossier_sortie", lambda: Path(sortie)), \
+                mock.patch.object(self.pont, "_ouvrir_fichier") as ouvert:
+            self.assertIsNone(self.pont.agir("donnees", "exporter"))
+            fin = time.monotonic() + 10
+            while self.pont.etat()["export"] == "encours" and time.monotonic() < fin:
+                time.sleep(0.01)
+            return ouvert, [f.name for f in Path(sortie).rglob("*.zip")]
+
+    def test_telecharger_pendant_et_apres_la_course(self):
+        en_piste = mock.Mock(drapeau_a_damier=False, **{"pret.return_value": True})
+        ouvert, fichiers = self.exporter(en_piste)
+        self.assertEqual((self.pont.etat()["export"], fichiers), ("pret", ["1-a-envoyer.zip"]))
+        ouvert.assert_not_called()                      # rien ne passe devant le jeu
+        self.assertIn("Refais-le après la course", self.pont.panneau("donnees")["texte"])
+        ouvert, _ = self.exporter()
+        ouvert.assert_called_once()
+        self.assertIn(["ouvrir_export", "Ouvrir le dossier"], self.pont.panneau("donnees")["boutons"])
+
+    def test_telechargement_rate_se_dit(self):
+        with mock.patch("ingenieur.dossier.preparer", side_effect=OSError("disque plein")), mock.patch("traceback.print_exc"):
+            self.exporter()
+        self.assertEqual(self.pont.etat()["export"], "rate")
+        self.assertIn("disque plein", self.pont.panneau("donnees")["texte"])
+
+    def test_ne_plus_garder_ferme_le_carnet(self):
+        self.pont._ouvrir_carnet()
+        self.assertIsNotNone(self.pont._carnet)
+        self.pont.agir("donnees", "garder", "non")
+        self.assertIsNone(self.pont._carnet)
+        self.pont.agir("donnees", "garder", "oui")
+        self.assertIsNotNone(self.pont._carnet)
+        self.pont._carnet.fermer()
 
     def test_page_complete(self):
         page = fenetre.dossier_page()
