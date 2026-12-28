@@ -68,8 +68,11 @@ def resume_revoir(r):
     return json.dumps(c, ensure_ascii=False)
 
 
-def contexte(page, suivi=None, question="", session=None, texte=""):
-    """Les chiffres de la page, en texte. Préparer se calcule dans la page : c'est elle qui envoie son résumé."""
+def contexte(page, suivi=None, question="", session=None, texte="", relais=None):
+    """Les chiffres de la page, en texte. Préparer se calcule dans la page : c'est elle qui envoie son résumé.
+    relais : le texte de la course préparé par le PC d'un équipier, quand c'est lui qui conduit."""
+    if page == "direct" and relais:
+        return PAGES[page] + "\n" + relais + ("\n\nCE QUE LA PAGE AFFICHE EN PLUS :\n" + texte[:20000] if texte else "")
     if page == "direct" and suivi is not None and suivi.pret():
         from ingenieur.contexte import construire_contexte
         corps = construire_contexte(suivi, question, agent="strategie")

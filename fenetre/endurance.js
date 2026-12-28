@@ -163,7 +163,7 @@ function pageDirect() {
   const D = E.direct;
   if (!D) {
     const t = etat?.suivi ? 'J\'écoute le jeu. Les chiffres arrivent dès que la voiture est en piste.' : 'Je ne suis pas la course pour l\'instant.<br><br><button class="go" data-a="suivre">Suivre la course</button><br><br>Sans micro ni voix : parfait pour l\'équipe au muret.<br>Avec la voix, touche « Prendre la piste » sur l\'accueil.';
-    return `<div class="gr">${pn(24, 'direct', 'En direct', '', vide(t), '', true)}</div>`;
+    return `<div class="gr">${pn(24, 'direct', 'En direct', '', vide(eq()?.salle && !etat.suivi ? 'Personne de l\'équipe n\'est en piste.<br>La course apparaît ici dès que l\'un de vous roule.<br><br><button class="bt" data-a="suivre">Suivre la course depuis ce PC</button>' : t), '', true)}</div>`;
   }
   const C = D.carburant, U = C.energie ? ' %' : ' L', a0 = D.plan.arrets?.[0], n = a0?.dans_tours, T = (D.course && D.duree_h) || Math.max(D.ecoule_h, ...D.blocs.map((b) => b.b || 0)), t = E.tb, fini = (b) => b.b ?? T;
   const pn_ = D.pneus, prochain = releveur(D), options = optionsArret(D), sel = options?.find((o) => o.choisi).x, gain = a0?.pneus_ecart_s, relaisPlus = !D.equipe ? (D.course ? `prévus d'après ${C.energie ? 'l\'énergie' : 'l\'essence'} et les pneus` : '') : D.equipe.inconnu ? `${esc(D.pilote)} n'est pas dans ton planning` : D.duree_h && Math.abs(D.equipe.T - D.duree_h) > 0.1 ? `attention : planning de ${duree(D.equipe.T)}, course de ${duree(D.duree_h)}` : 'pilotes d\'après ton planning';

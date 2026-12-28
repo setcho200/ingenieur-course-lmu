@@ -84,6 +84,7 @@ class Radio(threading.Thread):
         self.radio_ecrite = None        # journal de la session, relu après coup (ingenieur/apprentissage.py)
         self.rappels = queue.Queue()    # grosses analyses finies en arrière-plan : (agent, texte, question)
         self.dernier_debrief = ""
+        self.fabrique = None            # édition en équipe : fabrique(agent, creer) -> cerveau (ingenieur/equipe.py)
         self.silences = 0               # nombre de « stop » : une analyse lancée avant n'est plus dite, seulement écrite
         self.version = ""               # version de l'appli
         self.appli = {}                 # version et IA de cette radio, notées avec chaque phrase (ingenieur/recolte.py)
@@ -126,6 +127,14 @@ class Radio(threading.Thread):
     def arreter(self):
         self.arret.set()
 
+    def creer_cerveau(self, agent=None):
+        creer = lambda: creer_ingenieur(self.cfg, agent)
+        return self.fabrique(agent, creer) if self.fabrique else creer()
+
+    def ia_ailleurs(self):
+        """En équipe, l'IA peut être sur le PC d'un autre : rien ne part alors à la mienne."""
+        return any(getattr(c, "a_distance", False) for c in self.cerveaux.values())
+
     # ------------------------------------------------------------------ boucle
     def run(self):
         try:
@@ -149,10 +158,9 @@ class Radio(threading.Thread):
         self.journal("Démarrage de la radio...", "info")
         deux = mode_agents(c) == "deux"
         if deux:
-            self.cerveaux = {agents.INGENIEUR: creer_ingenieur(c, agents.INGENIEUR),
-                             agents.STRATEGIE: creer_ingenieur(c, agents.STRATEGIE)}
+            self.cerveaux = {a: self.creer_cerveau(a) for a in (agents.INGENIEUR, agents.STRATEGIE)}
         else:
-            self.cerveaux = {agents.INGENIEUR: creer_ingenieur(c)}
+            self.cerveaux = {agents.INGENIEUR: self.creer_cerveau()}
         self.ingenieur = self.cerveaux[agents.INGENIEUR]
         for cerveau in self.cerveaux.values():
             if hasattr(cerveau, "prechauffer"):
@@ -176,7 +184,7 @@ class Radio(threading.Thread):
         suivi = self.suivi = self.suivi or ouvrir_suivi(c["telemetrie"]["source"])
         # --- analyse continue par Claude (veille) : réglage [veille] niveau
         niveau_veille = c.get("veille", "niveau", fallback="arret")
-        if niveau_veille != "arret":
+        if niveau_veille != "arret" and not self.ia_ailleurs():
             from ingenieur.veille import Veille, creer_ingenieur_veille, estimation
             self.veille = Veille(suivi, creer_ingenieur_veille(c), niveau_veille, self.journal)
             self.veille.start()
@@ -190,7 +198,7 @@ class Radio(threading.Thread):
             self.veille.pilote = self.memoire
         self.relire_radio()  # une session fermée avant d'avoir été relue
         self.bilan = debrief.Bilan()  # pertes virage par virage, pour le débrief
-        mode = "ton abonnement" if getattr(self.ingenieur, "abonnement", False) else "ta clé API"
+        mode = "l'IA de l'équipe" if self.ia_ailleurs() else "ton abonnement" if getattr(self.ingenieur, "abonnement", False) else "ta clé API"
         if deux:
             self.journal(f"Radio prête : stratège et ingénieur en ligne (réponses avec {mode}). "
                          "Garde le bouton appuyé pour parler ; dis « stratège » ou « ingé » pour choisir.", "info")
@@ -305,6 +313,9 @@ class Radio(threading.Thread):
                 self.journal(f"Télémétrie : {message}", "info")
                 agent = self.choisir_agent(question)
                 tableau = preparation.hors_piste(question, self.memoire, agent if deux else None, self.dernier_debrief)
+                if getattr(self.cerveaux[agent], "a_distance", False):
+                    deja_appuye = self.analyser_au_calme(question, tableau, agent, deux)
+                    continue
                 self.etat("reflexion")
                 self.jetons = estimer_jetons(tableau) + estimer_jetons(getattr(self.cerveaux[agent], "consignes", ""))
                 deja_appuye = self._repondre(question, tableau, self.voix_de(agent), self.cerveaux[agent],
@@ -336,7 +347,7 @@ class Radio(threading.Thread):
                 voix_agent.dire("Je n'arrive pas à lire la télémétrie.")
                 continue
 
-            if besoin.grosse_analyse(q):
+            if besoin.grosse_analyse(q) or getattr(cerveau, "a_distance", False):
                 deja_appuye = self.analyser_au_calme(question, tableau, agent, deux)
                 continue
             self.etat("reflexion")
@@ -421,6 +432,8 @@ class Radio(threading.Thread):
             return
         if finie:
             self.radio_ecrite.suivant()
+        if self.ia_ailleurs():
+            return                      # l'IA de l'équipe est sur un autre PC : relu une autre fois
 
         def travail():
             for fichier in apprentissage.a_relire(self.radio_ecrite.dossier, sauf=self.radio_ecrite.fichier):
@@ -436,7 +449,8 @@ class Radio(threading.Thread):
     def analyser_au_calme(self, question, tableau, agent, deux):
         """Grosse analyse : l'agent le dit, travaille en arrière-plan (la radio reste libre), puis rappelle le pilote."""
         voix = self.voix_de(agent)
-        attente = "Je regarde, je reviens vers toi."
+        loin = getattr(self.cerveaux[agent], "a_distance", False)
+        attente = self.cerveaux[agent].attente if loin else "Je regarde, je reviens vers toi."
         self.journal(attente, "strategie" if agent == agents.STRATEGIE else "inge")
         echanges, silences = list(self.cerveaux[agent].echanges), self.silences
 
@@ -444,7 +458,7 @@ class Radio(threading.Thread):
             cerveau = None
             try:
                 # Un cerveau à part : celui de la radio doit pouvoir répondre à une autre question pendant ce temps.
-                cerveau = creer_ingenieur(self.cfg, agent if deux else None)
+                cerveau = self.creer_cerveau(agent if deux else None)
                 cerveau.echanges = echanges
                 texte = cerveau.repondre(question, tableau, au_fil=lambda morceau: None)
                 texte = self.apprendre_de(texte)
@@ -453,7 +467,7 @@ class Radio(threading.Thread):
                     return
                 self.rappels.put((agent, texte, question))
             except Exception as err:
-                self.rappels.put((agent, "Analyse impossible. " + message_erreur(err), question))
+                self.rappels.put((agent, ("" if loin else "Analyse impossible. ") + message_erreur(err), question))
             finally:
                 if cerveau is not None and hasattr(cerveau, "fermer"):
                     cerveau.fermer()

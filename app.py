@@ -1647,7 +1647,8 @@ def main():
         sys.exit(0 if verifier_fenetre(chemin) else 1)
     if "--classique" not in sys.argv:
         try:
-            from ingenieur import fenetre
+            from ingenieur import fenetre, reprise
+            reprise.reprendre()
             fenetre.lancer(VERSION)
             return
         except Exception:  # Windows sans WebView2, page absente... : l'ancienne fenêtre marche partout

@@ -23,6 +23,7 @@ PERTE_TOUR = 0.008       # tour plus lent que ses voisins de 0,8 % : temps perdu
 PERTE_ARRET_S = 2.0
 VOISINS = 4              # tours propres de chaque côté pour estimer le rythme normal d'un tour
 PNEUS_NEUFS_PCT = 97
+MEME_COURSE_S = 600      # deux PC de la même course donnent la même heure de départ, à l'horloge près
 
 
 def _moy(v):
@@ -331,6 +332,48 @@ def direct(suivi, equipe=None):
             "journal": [[_r((x.get("et") or 0) / 3600, 4), _pluriel(x.get("texte"))] for x in list(suivi.evenements)[-12:]][::-1],
             "dire": _a_dire(plan if course else None, j, derriere, devant, gomme),
         }
+
+
+def raccorder(d, avant):
+    """Au changement de pilote, le PC du nouveau n'a pas toujours vu les relais d'avant. On les reprend du dernier tableau
+    reçu de l'équipe (avant), seulement si c'est la même course, et seulement les tours qui manquent : les valeurs du
+    moment viennent toujours d'un seul PC, celui qui conduit."""
+    if not avant or not d.get("course") or any(d.get(k) != avant.get(k) for k in ("circuit", "voiture", "course")) \
+            or abs((d.get("depart") or 0) - (avant.get("depart") or 1e12)) > MEME_COURSE_S or avant["tour"] > d["tour"]:
+        return d
+    premier = min([t["n"] for t in d["tours"]] + [b["de"] for b in d["blocs"]])
+    relais = [r for r in avant["relais"] if r["de"] < premier]
+    vus = [b for b in avant["blocs"] if b["etat"] != "prévu" and b["de"] < premier]
+    if not vus:
+        return d
+    d = {**d, "pil": list(d["pil"])}
+    for n in avant["pil"]:
+        if n not in d["pil"] and any(avant["pil"][x["d"]] == n for x in (*vus, *relais)):
+            d["pil"].append(n)
+    ou = {i: d["pil"].index(n) for i, n in enumerate(avant["pil"]) if n in d["pil"]}
+    saut = max(b["num"] for b in vus) - min([b["num"] for b in d["blocs"] if b.get("num")] or [1]) + 1
+    saut = max(0, saut)
+    vus = [{**b, "d": ou[b["d"]], "etat": "fini", "z": min(b.get("z") or premier - 1, premier - 1)} for b in vus]
+    blocs = [{**b, **({"num": b["num"] + saut} if b.get("num") else {})} for b in d["blocs"]]
+    fin = vus[-1].get("b") or 0
+    blocs[0]["a"] = max(blocs[0]["a"] or 0, fin)
+    vus[-1]["b"] = blocs[0]["a"] = min(blocs[0]["a"], blocs[0].get("b") or blocs[0]["a"])
+    d["blocs"] = vus + blocs
+    d["relais"] = [{**r, "d": ou[r["d"]], "a": min(r["a"], premier - 1)} for r in relais] \
+        + [{**r, "num": r["num"] + saut} for r in d["relais"]]
+    d["tours"] = ([{**t, "d": ou[t["d"]]} for t in avant["tours"] if t["n"] < premier and t["d"] in ou]
+                  + [{**t, "rel": (t["rel"] or 1) + saut} for t in d["tours"]])[-TOURS_GRAPHE:]
+    m, a = d["meilleurs"], avant["meilleurs"]
+    pil = list(m["pil"]) + [None] * (len(d["pil"]) - len(m["pil"]))
+    for i, x in enumerate(a["pil"]):
+        if i in ou:
+            pil[ou[i]] = _mieux(pil[ou[i]], x)
+    d["meilleurs"] = {"tous": _mieux(m["tous"], a["tous"]), "pil": pil}
+    return d
+
+
+def _mieux(a, b):
+    return {"s": [min(x) for x in zip(a["s"], b["s"])], "t": min(a["t"], b["t"])} if a and b else a or b
 
 
 def ecart_classe(moi, lui, course):

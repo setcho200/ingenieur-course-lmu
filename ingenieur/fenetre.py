@@ -100,6 +100,7 @@ class Pont:
         self._micros, self._sorties = [], []
         self._modele_teste = None
         self._ferme = threading.Event()
+        self._suivi_refuse = False      # il a arrêté le suivi lui-même : ne pas le relancer tout seul
         self._suivi_seul = None         # course suivie sans la voix (l'équipe au muret)
         self._cerveau = None            # IA de l'assistant écrit, ouverte à la première question
         self._cerveau_cfg = None
@@ -113,12 +114,26 @@ class Pont:
             from ingenieur.manettes import surveillance
             manettes = surveillance()
         self._manettes = manettes
+        self._plans_donnes = {}         # les plannings de l'équipe tels que la page les a reçus
+        self._essais_partages = {}
+        self._question_radio = ""
+        self._voix_quand = 0.0
+        self._contexte_partage = (-1e9, "")
+        self._ia_verrou = threading.Lock()
+        self._cerveaux_radio = {}       # PC central : l'IA qui répond aux questions de radio des équipiers
+        url, cle = (os.environ.get("INGENIEUR_" + x) or getattr(edition, x, "") for x in ("SERVICE_URL", "SERVICE_CLE"))
+        self._ligne = None              # l'équipe en ligne (ingenieur/equipe.py) ; None = service pas encore réglé
+        if url and cle:
+            from ingenieur.equipe import Equipe
+            self._ligne = Equipe(config.dossier() / "equipe.json", url, cle, self._conduire, self._question_acceptee)
 
     def _demarrer(self):
         """Vérifications de départ, puis petit contrôle régulier (jeu lancé, volant branché, chiffres)."""
         self._verifier_tout()
         self._recolter()
         threading.Thread(target=self._boucle, daemon=True, name="fenetre").start()
+        if self._ligne:
+            self._ligne.demarrer()
 
     # ------------------------------------------------------------------ appelé par la page
     def etat(self):
@@ -136,6 +151,7 @@ class Pont:
                 "suivi": self._suivi() is not None,
                 "demande": dict(self._demande) if self._demande else None,
                 "controle": self._controle.bilan() if self._controle else None,
+                "equipe": self._etat_equipe(),
             }
 
     def journal(self):
@@ -207,6 +223,9 @@ class Pont:
             radio.au_fil_ecran = self._au_fil
             radio.suivi, self._suivi_seul = self._suivi_seul, None  # la voix reprend la course déjà suivie
             radio.version = self._version
+            if self._ligne:
+                from ingenieur.equipe import CerveauEquipe
+                radio.fabrique = lambda agent, creer: CerveauEquipe(self._ligne, agent, creer)
             self._radio = radio
         radio.start()
 
@@ -237,20 +256,141 @@ class Pont:
                     return
             suivi.arreter()
 
+        self._suivi_refuse = False
         if self._suivi() is None and self._radio is None:
             self._tache("suivi", ouvrir, fin)
 
     def ne_plus_suivre(self):
+        self._suivi_refuse = True
         with self._verrou:
             suivi, self._suivi_seul = self._suivi_seul, None
         if suivi:
             suivi.arreter()
 
     def direct(self):
+        """La course vue de mon PC si je conduis ; sinon celle que l'équipe m'envoie. Jamais un mélange des deux."""
+        moi, l = self._mon_direct(), self._ligne
+        if l is None or not l.active():
+            return moi
+        conduit = self._je_conduis()
+        recu = l.recu()
+        if recu and (l.choix or not conduit and (recu["source"]["direct"] or moi is None)):
+            return recu
+        return moi and {**moi, "source": {"moi": True, "conduit": conduit, "direct": True}}
+
+    def _je_conduis(self):
+        suivi = self._suivi()
+        if suivi is None or not suivi.pret():
+            return False
+        e = suivi.dernier
+        return e["joueur"].get("au_volant", True) and (e.get("fige_depuis_s") or 0) < 10
+
+    def _mon_direct(self):
         suivi = self._suivi()
         if suivi is None or not suivi.pret():
             return None
-        return tableau.direct(suivi, self._equipe(suivi))
+        d = tableau.direct(suivi, self._equipe(suivi))
+        if d and self._ligne and self._ligne.active():
+            d["depart"] = time.time() - (d["ecoule_h"] or 0) * 3600
+            d = tableau.raccorder(d, self._ligne.precedent())
+        return d
+
+    # ------------------------------------------------------------------ l'équipe en ligne
+    def _etat_equipe(self):
+        return {"pret": True, **self._ligne.etat()} if self._ligne else {"pret": False}
+
+    def _conduire(self):
+        """Ce que mon PC envoie à l'équipe, seulement si c'est moi qui conduis : mon tableau, la radio, le texte pour l'IA."""
+        if not self._je_conduis():
+            return None
+        d, suivi = self._mon_direct(), self._suivi()
+        if d is None or suivi is None:
+            return None
+        t = time.monotonic()
+        if t - self._contexte_partage[0] > 15:
+            from ingenieur.contexte import construire_contexte
+            self._contexte_partage = (t, construire_contexte(suivi, "", agent="strategie"))
+        d["contexte"] = self._contexte_partage[1]
+        with self._verrou:
+            if self._radio and self._reponse and self._reponse_finie:
+                d["voix"] = {"qui": self._qui, "question": self._question, "dit": self._reponse[:1000],
+                             "age": round(t - self._voix_quand)}
+        return d
+
+    def equipe(self, action, valeur=None):
+        """Un bouton de la page Équipe. Renvoie un message d'erreur, ou None."""
+        from ingenieur.service import ErreurService
+        l = self._ligne
+        if l is None:
+            return "Le service de l'équipe n'est pas encore réglé."
+        actions = {
+            "connecter": lambda: l.connecter(webbrowser.open), "deconnecter": l.deconnecter,
+            "supprimer_compte": l.supprimer_compte, "creer": lambda: l.creer(valeur),
+            "rejoindre": lambda: l.rejoindre(valeur), "ouvrir": lambda: l.ouvrir(valeur), "quitter": l.quitter,
+            "central": lambda: l.devenir_central(valeur), "regarder": lambda: l.regarder(valeur),
+            "accepter": lambda: l.traiter(valeur, True), "refuser": lambda: l.traiter(valeur, False),
+            "partager_plan": lambda: self._partager_plan(valeur), "compris": lambda: setattr(l, "erreur", "")}
+        if action not in actions:
+            return "Action inconnue."
+        try:
+            actions[action]()
+        except ErreurService as err:
+            return str(err)
+        except Exception as err:
+            traceback.print_exc()
+            return f"Ça n'a pas marché : {err}"
+
+    def _en_equipe(self):
+        return self._ligne if self._ligne and self._ligne.active() else None
+
+    def plans_locaux(self):
+        """Les plannings restés sur ce PC, pour les partager avec l'équipe."""
+        return [{"id": p["id"], "nom": p.get("nom")} for p in self._lire("plannings.json", [])
+                if isinstance(p, dict) and re.fullmatch(r"p\d+", str(p.get("id")))]
+
+    def _partager_plan(self, numero):
+        plan = next((p for p in self._lire("plannings.json", []) if isinstance(p, dict) and p.get("id") == numero), None)
+        if plan and self._ligne:
+            self._ligne.ecrire(f"plan:{numero}", plan)
+            self._ligne.version += 1
+
+    def _partager_essais(self):
+        """Mes essais (relais d'au moins trois tours propres) servent à la préparation de toute l'équipe."""
+        l = self._en_equipe()
+        if l is None or not l.charge:
+            return
+        archives = [(n, c) for n, c in self._archives.toutes() if not c.get("simulation")]
+        for circuit in {tableau.cle_session(c) for _, c in archives if c.get("circuit")}:
+            mes = [{**e, "id": f"{l.moi[:8]}/{e['id']}"} for e in tableau.essais(archives, circuit)[:12]]
+            cle = f"essais:{l.moi[:8]}-{re.sub(r'[^A-Za-z0-9_-]', '_', circuit)[:30]}"
+            if mes and self._essais_partages.get((l.salle_id, cle)) != mes:
+                l.ecrire(cle, {"circuit": circuit, "essais": mes})
+                self._essais_partages[l.salle_id, cle] = mes
+
+    def _question_acceptee(self, q):
+        """PC central : je viens d'accepter la question d'un équipier, je la pose à mon IA et je renvoie la réponse."""
+        from ingenieur.cerveau import message_erreur
+        m = re.match(r"\[radio:(\w+)\]\n", q.get("donnees") or "")
+
+        def travail():
+            with self._ia_verrou:
+                if m:
+                    from ingenieur.moteur import creer_ingenieur, mode_agents
+                    agent = m[1] if mode_agents(self._cfg) == "deux" and m[1] in ("strategie", "ingenieur") else None
+                    reglages = json.dumps(dict(self._cfg["cerveau"]))
+                    if self._cerveaux_radio.get(agent, (None,))[0] != reglages:
+                        self._cerveaux_radio[agent] = (reglages, creer_ingenieur(self._cfg, agent))
+                    ia = self._cerveaux_radio[agent][1]
+                else:
+                    ia = self._ia()
+                return ia.repondre(q["texte"], (q.get("donnees") or "")[m.end() if m else 0:], afficher=lambda *a, **k: None,
+                                   au_fil=lambda x: None)
+
+        def fin(r):
+            texte = f"L'IA n'a pas répondu. {message_erreur(r)}" if isinstance(r, Exception) else r or "Pas de réponse."
+            self._ligne.repondre(q["id"], texte)
+
+        self._tache(f"question-{q['id']}", travail, fin)
 
     def sessions(self):
         return tableau.liste_sessions(self._archives.toutes())
@@ -275,47 +415,83 @@ class Pont:
     def preparer(self, circuit, voiture=None):
         if circuit not in [c for c, _, _ in self.circuits()]:
             return None
-        return tableau.preparer(self._archives.toutes(), circuit, voiture or None)
+        p = tableau.preparer(self._archives.toutes(), circuit, voiture or None)
+        l = self._en_equipe()
+        if l:
+            for cle in l.cles("essais"):
+                d = l.lire(cle)
+                if not cle.startswith(f"essais:{l.moi[:8]}-") and d.get("circuit") == circuit:
+                    # Plusieurs PC peuvent avoir enregistré le même relais : il ne compte qu'une fois.
+                    vus = {(e.get("pilote"), e.get("moyen"), len(e["l"])) for e in p["essais"]}
+                    p["essais"] += [e for e in d["essais"] if (not voiture or e.get("voiture") == voiture)
+                                    and (e.get("pilote"), e.get("moyen"), len(e["l"])) not in vus]
+            p["essais"] = sorted(p["essais"], key=lambda e: e.get("date") or "", reverse=True)[:30]
+        return p
 
     def plans(self):
         """Les plannings enregistrés, dans l'ordre où ils ont été créés."""
+        l = self._en_equipe()
+        if l:
+            p = sorted((l.lire(c) for c in l.cles("plan")), key=lambda x: str(x.get("id")))
+            self._plans_donnes = {x["id"]: x for x in p}
+            return json.loads(json.dumps(p))
+        p = self._lire("plannings.json", [])
+        return p if isinstance(p, list) else []
+
+    @staticmethod
+    def _lire(nom, defaut):
         try:
-            p = json.loads((config.dossier() / "plannings.json").read_text(encoding="utf-8"))
-            return p if isinstance(p, list) else []
+            return json.loads((config.dossier() / nom).read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return []
+            return defaut
+
+    def _ecrire_equipe(self, cle, contenu):
+        """Une modification d'un document de l'équipe. Renvoie un message d'erreur, ou None."""
+        from ingenieur.service import ErreurService
+        try:
+            self._ligne.ecrire(cle, contenu)
+        except ErreurService as err:
+            self._ligne.erreur = str(err)
+            return str(err)
 
     def enregistrer_plans(self, plans):
         if not isinstance(plans, list):
             return "Plannings illisibles."
+        if self._en_equipe():
+            # Seulement ce que la page a changé : un planning ajouté entre-temps par un équipier ne doit pas disparaître.
+            avant, nouveaux = self._plans_donnes, {p["id"]: p for p in plans if re.fullmatch(r"p\d+", str(p.get("id")))}
+            erreurs = [self._ecrire_equipe(f"plan:{n}", nouveaux.get(n)) for n in {**avant, **nouveaux}
+                       if avant.get(n) != nouveaux.get(n)]
+            self._plans_donnes = json.loads(json.dumps(nouveaux))
+            return next((e for e in erreurs if e), None)
         self._ranger("plannings.json", plans)
 
     def dispositions(self):
         """Les tuiles de chaque dashboard, telles que l'utilisateur les a placées : {dashboard: {tuile: {x, y, w, h, off}}}."""
-        try:
-            d = json.loads((config.dossier() / "tuiles.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
+        l = self._en_equipe()
+        d = {c.partition(":")[2]: l.lire(c) for c in l.cles("tuiles")} if l else self._lire("tuiles.json", {})
         connus = {*assistant.PAGES, *(x["id"] for x in self.dashboards())}
         d = {p: t for p, t in d.items() if p in connus and disposition_valide(t)} if isinstance(d, dict) else {}
         return {**{x["id"]: {} for x in self.dashboards()}, **d}
 
     def dashboards(self):
-        try:
-            d = json.loads((config.dossier() / "dashboards.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return []
+        l = self._en_equipe()
+        d = l.lire("dashboards", []) if l else self._lire("dashboards.json", [])
         return d if dashboards_valides(d) else []
 
     def enregistrer_dashboards(self, liste):
         if not dashboards_valides(liste):
             return "Dashboards illisibles."
+        if self._en_equipe():
+            return self._ecrire_equipe("dashboards", liste)
         self._ranger("dashboards.json", liste)
 
     def enregistrer_disposition(self, page, tuiles):
         """tuiles = None : la page reprend sa disposition d'origine."""
         if not (page in assistant.PAGES or re.fullmatch(r"d\d+", str(page))) or not (tuiles is None or disposition_valide(tuiles)):
             return "Disposition illisible."
+        if self._en_equipe():
+            return self._ecrire_equipe(f"tuiles:{page}", tuiles or None)
         d = {**self.dispositions(), page: tuiles}
         self._ranger("tuiles.json", {p: t for p, t in d.items() if t})
 
@@ -344,8 +520,16 @@ class Pont:
                 self._demande["texte"] = brut[0].split("PLAN:")[0].strip()
 
         def repondre():
-            donnees = assistant.contexte(page, self._suivi(), question, self._session_vue, texte)
-            return self._ia().repondre(question, donnees, afficher=lambda *a, **k: None, au_fil=au_fil)
+            l = self._en_equipe()
+            relais = l.contexte() if l and page == "direct" and not self._je_conduis() else None
+            donnees = assistant.contexte(page, self._suivi(), question, self._session_vue, texte, relais)
+            if l and l.ia_ailleurs():       # l'IA est sur le PC d'un équipier : c'est lui qui décide de l'envoi
+                numero_question = l.poser(question, donnees)
+                with self._verrou:
+                    self._demande["texte"] = f"Envoyée à {l.nom_de(l.central())}, qui décide de la poser à son IA."
+                return l.attendre(numero_question)
+            with self._ia_verrou:
+                return self._ia().repondre(question, donnees, afficher=lambda *a, **k: None, au_fil=au_fil)
 
         def fin(r):
             rate = isinstance(r, Exception)
@@ -353,6 +537,8 @@ class Pont:
             with self._verrou:
                 self._demande.update(texte=t or "Je n'ai pas de réponse.", action=action if page == "preparer" else None,
                                      erreur=rate, fini=True)
+            if self._ligne and not rate and t and not self._ligne.ia_ailleurs():
+                self._ligne.publier(question, t)
 
         brut = [""]
         self._tache("assistant", repondre, fin)
@@ -540,6 +726,11 @@ class Pont:
                         self._verifier_volant()
                     if not radio and self._cfg["telemetrie"]["source"] == "lmu":
                         self._verifier_jeu()
+                if n % 60 == 20 and self._en_equipe():
+                    self._tache("essais", self._partager_essais)
+                if n % 10 == 0 and self._en_equipe() and self._cfg["telemetrie"]["source"] == "lmu" \
+                        and self._lampes["jeu"]["ok"] and not self._suivi_refuse:
+                    self.suivre()       # en équipe, la course doit partir aux autres même si on oublie de la suivre
                 if n % 8 == 0 and time.monotonic() < self._connexion_jusqua and not self._lampes["claude"]["ok"]:
                     self._verifier_claude(discret=True)
             except Exception:
@@ -808,6 +999,16 @@ class Pont:
 
     def _ecrire(self, texte, genre="info"):
         propre = sans_details(texte)
+        if genre == "pilote":
+            self._question_radio = propre
+        elif genre in ("inge", "strategie"):
+            self._voix_quand = time.monotonic()
+            if self._ligne and self._question_radio and not propre.startswith("Je regarde, je reviens"):
+                from ingenieur.memoire_pilote import sans_retenir
+                self._ligne.publier(self._question_radio, sans_retenir(propre))
+                self._question_radio = ""
+        elif genre in GENRES_REPONSE:
+            self._voix_quand = time.monotonic()
         with self._verrou:
             self._journal.append([time.strftime("%H:%M:%S"), genre, propre])
             del self._journal[:-300]
@@ -843,6 +1044,11 @@ class Pont:
                 if hasattr(cerveau, "fermer"):
                     cerveau.fermer()  # ne pas laisser Claude Code tourner après la fermeture
         self.ne_plus_suivre()
+        if self._ligne:
+            self._ligne.fermer()
+        for _, ia in self._cerveaux_radio.values():
+            if hasattr(ia, "fermer"):
+                ia.fermer()
         if hasattr(self._cerveau, "fermer"):
             self._cerveau.fermer()
 

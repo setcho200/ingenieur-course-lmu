@@ -96,6 +96,12 @@ select{min-height:30px;border:1px solid var(--trait);border-radius:4px;padding:2
 #parler{touch-action:none;background:var(--acte);color:#0a1a18;border-color:var(--acte)}#voix #parler:hover{background:#dcff94}#voix #parler.on{background:#fff}
 .avis{flex:none;margin:8px 8px 0;padding:7px 14px;border:1px dashed #a9772f;border-radius:7px;color:var(--alerte)}
 
+/* équipe */
+#attente{flex:none;display:flex;align-items:center;gap:8px;margin:8px 8px 0;border:1px solid #a9772f;border-left:4px solid var(--alerte);border-radius:7px;background:#1d1509;padding:7px 14px}
+#attente>div{flex:1}#attente small{display:block;color:var(--alerte);font-size:12px;font-weight:700}#attente p{font-size:16px;font-weight:600;user-select:text}#attente .bt{min-height:36px;padding:2px 14px;font-size:13px}#attente-oui{background:var(--acte);border-color:var(--acte);color:#0a1a18}#attente #attente-oui:hover{background:#dcff94}
+#source{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:8px 8px 0;padding:0 6px;color:var(--doux)}#source p::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#6fe3a6;margin-right:8px}#source.vieux{color:var(--alerte)}#source.vieux p::before{background:var(--alerte)}#source-c:empty{display:none}
+.code{font-size:30px;font-weight:800;letter-spacing:.08em;color:var(--acte);user-select:text}.nt.grand{font-size:14px;margin-top:0}.compte{padding:0 16px 12px;margin-top:4px}.pn #eq-nom,.pn #eq-code{min-height:34px;border:1px solid var(--trait);border-radius:4px;padding:2px 10px;flex:1;max-width:320px;user-select:text}.lig2 .bt{min-height:34px}
+
 /* dashboard modifié : une grille de 24 colonnes et de crans de 20 px, chaque tuile défile si elle est trop petite */
 .gr.perso{grid-auto-rows:12px;grid-auto-flow:row}
 .perso .pn{overflow:auto;scrollbar-width:thin;scrollbar-color:#2c6356 transparent}.perso .pn>*{flex-shrink:0}.perso .pn>header{position:sticky;top:0;z-index:5}

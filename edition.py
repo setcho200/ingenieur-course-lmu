@@ -8,12 +8,17 @@ jamais à l'autre. Ce fichier est le SEUL qui dit laquelle on fabrique ; la bran
 ci-dessous. Il est aussi lu par la fabrication Windows (.github/workflows/exe-windows.yml).
 """
 
-CODE = "IngenieurCourseIA"          # exe, dossier d'installation et dossier des réglages (%APPDATA%)
-NOM = "Ingénieur de course IA"      # menu Démarrer, Bureau, titre de la fenêtre
-IDENTIFIANT = "6E2C4B1A-6A55-4C1E-9B7E-2B9F3E1D7A42"    # pour Windows : le même = une mise à jour, un autre = une autre appli
-BRANCHE = "main"                    # la seule branche qui publie cette édition
-ETIQUETTE = "v"                     # versions publiées : v0.10.0
-PRINCIPALE = True                   # affichée comme « dernière version » sur la page de téléchargement
+CODE = "IngenieurCourseIA-Equipe"   # exe, dossier d'installation et dossier des réglages (%APPDATA%)
+NOM = "Ingénieur de course IA (équipe)"      # menu Démarrer, Bureau, titre de la fenêtre
+IDENTIFIANT = "B0F4C8D2-3E71-4A9B-8C56-71D2A9E4F03B"    # pour Windows : le même = une mise à jour, un autre = une autre appli
+BRANCHE = "equipe"                    # la seule branche qui publie cette édition
+ETIQUETTE = "equipe-v"                     # versions publiées : v0.10.0
+PRINCIPALE = False                   # affichée comme « dernière version » sur la page de téléchargement
+
+# Le service en ligne de l'équipe (Supabase). Ces deux valeurs sont faites pour être publiques : les règles d'accès de
+# service/supabase.sql protègent les données. Ne JAMAIS mettre ici une clé « secret » ou « service_role ».
+SERVICE_URL = ""                    # https://xxxx.supabase.co ; vide = la page Équipe dit que le service n'est pas prêt
+SERVICE_CLE = ""                    # clé « publishable » (ou « anon »)
 
 
 if __name__ == "__main__":          # python edition.py >> $GITHUB_ENV

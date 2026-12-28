@@ -244,6 +244,10 @@ class SourceLMU:
         etat["dossier_resultats"] = texte(d.paths.stewardResults) or None
         if joueur is not None:
             etat["joueur"] = self._joueur(joueur, telem, etat["classement"], etat["session"]["est_course"])
+            # Est-ce MOI qui conduis, ou un coéquipier sur son PC ? mControl : 0 = ici, 1 = l'IA du jeu ici, 2 = à distance.
+            # Le nom sert de deuxième avis. Pas encore vérifié en jeu avec un vrai changement de pilote.
+            moi = texte(info.mPlayerName)
+            etat["joueur"]["au_volant"] = joueur.mControl in (0, 1) or bool(moi) and moi == texte(joueur.mDriverName)
         if telem is not None:
             etat["carburant"] = self._carburant(telem, joueur)
             etat["pneus"] = self._pneus(telem)

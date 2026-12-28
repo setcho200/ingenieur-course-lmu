@@ -7,14 +7,14 @@ let etat = null, page = 'accueil', ouvert = null, derniereReponse = '', depuis =
 const texte = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const cacher = (el, oui) => { if (el.hidden !== oui) el.hidden = oui; };
 const abreger = (t) => (t.length <= 260 ? t : t.slice(0, 255).replace(/\s+\S*$/, '') + '…'); // le reste se lit dans « Tout ce qui s'est dit »
-const RAIL = [['accueil', 'Accueil', 'maison'], ['courses', 'Courses', 'plan']];
-const VUES = { courses: pageCourses, creer: pageCreer, preparer: pagePreparer, direct: pageDirect, revoir: pageRevoir };
+const RAIL = [['accueil', 'Accueil', 'maison'], ['courses', 'Courses', 'plan'], ['equipe', 'Équipe', 'pilote']];
+const VUES = { courses: pageCourses, creer: pageCreer, preparer: pagePreparer, direct: pageDirect, revoir: pageRevoir, equipe: pageEquipe };
 
 // ---------------------------------------------------------------- navigation
 async function aller(p) {
   if (enModif()) ACT.fini();
   page = p; E.sel = null; E.choix = false; E.avant = null; souris = null;
-  $('rail').innerHTML = RAIL.map(([k, n, i]) => `<button data-go="${k}" ${k === (p === 'accueil' ? p : 'courses') ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `<button class="fin" data-ouvrir="reglages">${ic('reglages')}Réglages</button>`;
+  $('rail').innerHTML = RAIL.map(([k, n, i]) => `<button data-go="${k}" ${k === (p === 'accueil' || p === 'equipe' ? p : 'courses') ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `<button class="fin" data-ouvrir="reglages">${ic('reglages')}Réglages</button>`;
   cacher($('accueil'), p !== 'accueil'); cacher($('page'), !VUES[p]);
   const assiste = !!SUGGESTIONS[p]; cacher(document.querySelector('aside'), !assiste); $('app').className = assiste ? 'assiste' : '';
   E.assorti = null; $('dashs').dataset.cle = ''; onglets(); if (VUES[p]) rendre(); if (assiste) discussion(); $('page').scrollTop = 0;
@@ -40,7 +40,7 @@ const enSaisie = () => $('page').contains(document.activeElement) && /^(INPUT|SE
 async function chargerPreparation() {
   const P = plan(); if (!P) return;
   await chargerEssais(P);
-  if (etat?.suivi) E.direct = await pont().direct();
+  if (courseConnue()) E.direct = await pont().direct();
 }
 async function chargerEssais(P) {
   if (E.prep?.circuit !== P.circuit || E.prep.fraiche !== P.id) { E.prep = null; const p = await pont().preparer(P.circuit, null); if (!p) return; p.fraiche = P.id; E.prep = p; E.ess = [p.essais[0]?.id ?? null, p.essais[1]?.id ?? null]; }
@@ -56,7 +56,7 @@ async function chargerSessions() {
   const s = E.sessions.find((x) => x.id === E.revId); await assortir(s && (planDe(s) || plansDe(s.circuit).at(-1)));
 }
 async function chargerDirect() {
-  const D = E.direct = etat?.suivi ? await pont().direct() : null, relais = D && D.circuit + D.blocs.filter((b) => b.etat !== 'prévu').length;
+  const D = E.direct = courseConnue() ? await pont().direct() : null, relais = D && D.circuit + D.blocs.filter((b) => b.etat !== 'prévu').length;
   if (relais !== E.tb.relais) Object.assign(E.tb, { relais, msg: 0, niveau: null, releve: null, neufs: null, pluie: null, cible: null }); // l'arrêt est fait : les choix repartent du plan
   await assortir(D && plansDe(D.circuit).at(-1));
 }
@@ -71,7 +71,7 @@ const cloner = (x) => JSON.parse(JSON.stringify(x));
 function modifier(f) { const P = plan(), avant = cloner(P); if (f(P) === false) return; E.avant = avant; E.choix = false; sauver(); rendre(); }
 const regler = (k, min, max) => (v) => { const P = plan(), d = +v; P.hyp[k] = +borne(hypotheses(P)[k][0] + d, min, max).toFixed(4); sauver(); rendre(); };
 const ACT = {
-  ...ACT_TUILES, ...ACT_COURSES,
+  ...ACT_TUILES, ...ACT_COURSES, ...ACT_EQUIPE,
   retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
   ajouter() { const n = $('nv').value.trim(); if (n && !E.fiche.pil.includes(n)) E.fiche.pil.push(n); rendre(); $('nv')?.focus(); },
   creer() { E.plans.push(nouveauPlan(E.fiche)); E.i = E.plans.length - 1; sauver(); aller('preparer'); },
@@ -107,9 +107,12 @@ document.addEventListener('click', (ev) => {
 $('page').addEventListener('keydown', (ev) => {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[data-a]')) { ev.preventDefault(); ev.target.click(); }
   if (ev.key === 'Enter' && ev.target.id === 'nv') ACT.ajouter();
+  if (ev.key === 'Enter' && ev.target.id === 'eq-nom') ACT.eq('creer');
+  if (ev.key === 'Enter' && ev.target.id === 'eq-code') ACT.eq('rejoindre');
 });
 $('page').addEventListener('change', async (ev) => {
   const f = ev.target.dataset.f, v = ev.target.value; if (!f) return;
+  if (f === 'eq-salle') { ev.target.blur(); agirEquipe('ouvrir', v); return; }
   if (f === 'quand') { plan().jour = v; sauver(); return; }
   E.fiche[f] = v; if (ev.target.tagName === 'SELECT') rendre();
 });
@@ -192,7 +195,12 @@ function avantDeRouler(roule) {
 // ce que l'ingénieur vient de lui dire ; radio éteinte, une phrase qu'un équipier peut lui dire lui-même.
 const ilYa = (ms) => { const s = Math.floor(ms / 10000) * 10; return s < 10 ? 'à l\'instant' : s < 60 ? `il y a ${s} s` : `il y a ${Math.floor(s / 60)} min`; };
 function bandeau(roule) {
-  const dit = etat.erreur || etat.reponse, D = E.direct, phrases = (!roule && D?.dire) || [];
+  const D = E.direct, V = !roule && !etat.erreur && !D?.source?.moi && D?.voix; // la radio de l'équipier qui conduit
+  if (V) {
+    cacher($('voix'), page !== 'direct'); texte($('qui'), V.qui || 'Ingénieur'); texte($('quand'), ilYa((V.age + (eq()?.source?.age || 0)) * 1000)); texte($('question'), V.question ? `« ${V.question} »` : ''); texte($('dit'), abreger(V.dit));
+    for (const b of ['suivante', 'parler', 'ouvrir-journal', 'arreter']) cacher($(b), true); derniereReponse = ''; return;
+  }
+  const dit = etat.erreur || etat.reponse, phrases = (!roule && D?.dire) || [];
   if (dit !== derniereReponse) { derniereReponse = dit; depuis = Date.now(); }
   cacher($('voix'), page !== 'direct' || !(roule || etat.erreur || phrases.length)); if ($('voix').hidden) return;
   const voix = roule || !!etat.erreur, occupe = ETATS[etat.radio], parle = voix && dit && !occupe;
@@ -277,7 +285,7 @@ let prochainDirect = 0;
 async function boucle() {
   try {
     if (!document.hidden) {
-      await lire();
+      await lire(); await suivreEquipe();
       const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste) rendre(); }
     }
   } catch (err) { console.error(err); }

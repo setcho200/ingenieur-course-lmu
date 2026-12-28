@@ -23,6 +23,12 @@
       <div id="relief-accueil" class="relief"></div>
     </main>
     <nav id="dashs" aria-label="Dashboards de la course" hidden></nav>
+    <section id="attente" aria-label="Question d'un équipier" hidden>
+      <div><small id="attente-qui"></small><p id="attente-q"></p></div>
+      <button id="attente-oui" class="bt" data-a="oui">Poser à mon IA</button>
+      <button id="attente-non" class="bt" data-a="non">Ne pas transmettre</button>
+    </section>
+    <div id="source" hidden><p id="source-t"></p><div id="source-c" class="sg"></div></div>
     <section id="voix" aria-label="La radio" hidden>
       <div><b id="qui"></b><small id="quand"></small></div>
       <div><small id="question"></small><p id="dit" aria-live="polite"></p></div>
@@ -65,6 +71,7 @@
 <script src="endurance.js"></script>
 <script src="courses.js"></script>
 <script src="tuiles.js"></script>
+<script src="equipe.js"></script>
 <script src="page.js"></script>
 </body>
 </html>

@@ -31,7 +31,7 @@ function pageCourses() {
   return `<div class="moments" role="tablist">${O.map(([k, n, c]) => `<button role="tab" data-a="onglet" data-v="${k}" aria-selected="${k === ici}">${n}<small>${c}</small></button>`).join('')}</div><div class="gr">${vues[ici]()}</div>`;
 }
 async function chargerCourses() {
-  E.sessions = await pont().sessions(); E.direct = etat?.suivi ? await pont().direct() : null;
+  E.sessions = await pont().sessions(); E.direct = courseConnue() ? await pont().direct() : null;
   E.onglet ??= E.direct ? 'cours' : 'venir';
 }
 const ACT_COURSES = {
