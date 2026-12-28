@@ -19,7 +19,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 - [Ce qu'il sait faire](#ce-quil-sait-faire)
 - [Ce qu'il te faut](#ce-quil-te-faut)
 - [Installation en 3 minutes](#installation-en-3-minutes)
-- [Premier lancement : fais passer les pastilles au vert](#premier-lancement--fais-passer-les-pastilles-au-vert)
+- [Premier lancement : tout régler sur l'Accueil](#premier-lancement--tout-régler-sur-laccueil)
 - [En course](#en-course)
 - [Combien ça coûte ?](#combien-ça-coûte-)
 - [Questions fréquentes et dépannage](#questions-fréquentes-et-dépannage)
@@ -80,8 +80,8 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
   c'est utile. Tu choisis l'intensité (et donc la consommation) dans les réglages.
 
 **🖥️ Une application simple**
-- Trois onglets : **Préparer la session** (tout est vérifié à l'ouverture, une pastille par étape),
-  **Mes réglages** (personnalité, voix, radio...) et **Télémétrie** (ce que voit l'ingénieur, en direct).
+- Un **Accueil** qui vérifie tout (IA, jeu, micro, voix, volant) et te montre la prochaine chose à régler.
+- Des **Courses** à préparer, à suivre en direct et à revoir : relais, arrêts, énergie, pneus, météo, classement.
 - Une **fausse course** intégrée pour tout essayer sans lancer le jeu.
 
 ---
@@ -133,12 +133,11 @@ Les nouveautés de chaque version sont sur la page **[Toutes les versions](https
 - **Tous les réglages** (bouton « Réglages », puis « Tous les réglages ») : ouvre la fenêtre classique décrite
   ci-dessous. Elle s'ouvre aussi toute seule si Windows ne peut pas afficher la nouvelle.
 
-## Premier lancement : fais passer les pastilles au vert
+## Premier lancement : tout régler sur l'Accueil
 
-L'onglet **Préparer la session** vérifie tout à chaque ouverture
-(🟢 prêt, 🟠 presque, 🔴 problème, ⚪ pas encore vérifié). Un bouton à côté de chaque étape t'aide à la régler.
+L'Accueil montre cinq cases. Touche une case pour la régler, puis passe à la suivante.
 
-1. **Cerveau : choisis ton IA** dans le menu déroulant, puis connecte-la.
+1. **Ton IA** (la première case) : choisis-la, puis connecte-la.
 
    | IA | Avec ton abonnement | Avec une clé API |
    |---|---|---|
@@ -150,23 +149,23 @@ L'onglet **Préparer la session** vérifie tout à chaque ouverture
    | **DeepSeek** | ❌ | ✅ très bon marché |
 
    - **Abonnement** : **Installer** (une fenêtre bleue installe le programme officiel), puis **Se connecter**
-     dans ton navigateur. La pastille passe au vert toute seule.
-   - Dans la fenêtre principale, touche la première lampe : tu y choisis l'IA, l'abonnement ou la clé, le modèle,
-     et tu colles ta clé. Les **Réglages avancés** (ancienne fenêtre) gardent tout le reste.
-   - **Clé API** : **Créer une clé** ouvre la bonne page chez le fournisseur, puis **Entrer ma clé**.
-     **Actualiser la liste** affiche tous les modèles auxquels ta clé donne accès.
-   - **Question test** vérifie que l'IA répond vraiment. Toutes les IA ont les mêmes fonctions : questions,
-     annonces, analyse continue, savoir LMU.
-2. **Télémétrie LMU** : dans le jeu, Réglages > Gameplay > **Enable Plugins** = ON, puis quitte et
-   relance complètement le jeu. Pour essayer sans le jeu, choisis **Fausse course (test)**.
-3. **Reconnaissance vocale** : clique sur **Télécharger** une seule fois (environ 480 Mo).
-4. **Micro** : choisis ton micro, clique sur **Tester** et parle. L'application affiche ce qu'elle a compris.
-5. **Voix** : choisis ton casque comme sortie, puis **Tester**. La voix est livrée avec l'appli : rien à
-   télécharger.
-6. **Bouton du volant** : clique sur **Lier un bouton** puis appuie sur le bouton du volant qui ouvrira la radio.
+     dans ton navigateur. La case passe au vert toute seule.
+   - **Clé API** : **Créer une clé** ouvre la bonne page chez le fournisseur ; colle la clé, puis **Enregistrer**.
+     Pour Gemini, elle est gratuite.
+   - Toutes les IA ont les mêmes fonctions. « Comment faire ? », dans la case, donne le pas à pas de chacune.
+2. **Le jeu** : dans LMU, Réglages > Gameplay > **Enable Plugins** = ON, puis quitte et relance complètement le jeu.
+   Pour essayer sans le jeu, choisis **Une fausse course, pour essayer**.
+3. **Ton micro** : clique sur **Télécharger l'écoute** une seule fois (environ 480 Mo), choisis ton micro, puis **Tester**
+   et parle : l'appli affiche ce qu'elle a compris.
+4. **Sa voix** : choisis ton casque, puis **Écouter**. La voix est livrée avec l'appli, rien à télécharger.
+5. **Ton volant** : **Choisir le bouton**, puis appuie sur le bouton qui ouvrira la radio. Sans volant : la barre d'espace.
 
-Quand le résumé en haut dit **Tout est prêt**, clique sur **▶ LANCER LA RADIO**.
-Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglages).
+Quand tout est prêt, clique sur **Prendre la piste**.
+
+**Avant une course importante**, roule quelques tours d'essais avec l'appli ouverte et pose deux ou trois questions.
+
+**Après la course**, « Mes données » (en bas à gauche) puis « Télécharger les données » prépare un dossier dans tes
+Téléchargements. Rien n'est envoyé : c'est toi qui choisis à qui le donner.
 
 ---
 
