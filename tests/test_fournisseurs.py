@@ -28,7 +28,7 @@ class TestCompatible(unittest.TestCase):
             return httpx.Response(200, content=flux_sse(["Six tours", " et demi."],
                                                         {"prompt_tokens": 1000, "completion_tokens": 10}))
 
-        ing = IngenieurCompatible("openai", "gpt-5.6-luna", "cle-test", transport=httpx.MockTransport(serveur))
+        ing = IngenieurCompatible("openai", "gpt-6-luna", "cle-test", transport=httpx.MockTransport(serveur))
         morceaux = []
         r = ing.repondre("combien de tours ?", "SESSION : course", au_fil=morceaux.append)
         self.assertEqual(r, "Six tours et demi.")
@@ -58,6 +58,43 @@ class TestCompatible(unittest.TestCase):
         with self.assertRaises(ErreurIA) as e:
             ing.repondre("q", "t", au_fil=lambda x: None)
         self.assertIn("Clé API Gemini refusée", str(e.exception))
+
+
+class TestGeminiGratuit(unittest.TestCase):
+    def test_limite_gratuite_passe_au_modele_suivant(self):
+        modeles = []
+
+        def serveur(requete):
+            corps = json.loads(requete.content)
+            modeles.append(corps["model"])
+            self.assertEqual(corps["max_tokens"], 2000)  # la réflexion ne doit pas couper la réponse
+            if corps["model"] == "gemini-3.8-flash":
+                return httpx.Response(429, json={"error": {"message": "Resource has been exhausted (quota)"}})
+            return httpx.Response(200, content=flux_sse(["Box ce tour."]))
+
+        ing = IngenieurCompatible("gemini", "gemini-3.8-flash", "AIza-test", transport=httpx.MockTransport(serveur))
+        self.assertEqual(ing.repondre("q", "t", au_fil=lambda x: None), "Box ce tour.")
+        self.assertEqual(modeles, ["gemini-3.8-flash", "gemini-3.6-flash"])
+        ing.repondre("q", "t", au_fil=lambda x: None)
+        self.assertEqual(modeles[-1], "gemini-3.6-flash")  # pas de nouvel essai inutile sur le modèle épuisé
+        ing._limite_a -= fournisseurs.REESSAI_LIMITE_S + 1
+        ing.repondre("q", "t", au_fil=lambda x: None)
+        self.assertEqual(modeles[-2], "gemini-3.8-flash")  # dix minutes après, on revient au modèle choisi
+
+    def test_toutes_les_limites_atteintes(self):
+        ing = IngenieurCompatible("gemini", "gemini-3.8-flash", "AIza-test", transport=httpx.MockTransport(
+            lambda r: httpx.Response(429, json={"error": {"message": "quota"}})))
+        with self.assertRaises(ErreurIA) as e:
+            ing.repondre("q", "t", au_fil=lambda x: None)
+        self.assertIn("Limite gratuite de Gemini", str(e.exception))
+
+    def test_autre_ia_sans_changement_de_modele(self):
+        appels = []
+        ing = IngenieurCompatible("mistral", "mistral-small-latest", "k", transport=httpx.MockTransport(
+            lambda r: appels.append(1) or httpx.Response(429, json={"error": {"message": "rate"}})))
+        with self.assertRaises(ErreurIA):
+            ing.repondre("q", "t", au_fil=lambda x: None)
+        self.assertEqual(len(appels), 1)
 
 
 class TestReglages(unittest.TestCase):
