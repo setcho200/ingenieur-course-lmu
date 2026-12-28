@@ -38,9 +38,8 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
   pas de bavardage.
 - Comprend le **franglais du sim racing** : « lift and coast », « box box », « push », « undercut »,
   « stint », « safety car »...
-- **Voix gratuites et réalistes**, une par agent, choisies dans un seul menu : voix sur ton PC
-  (Julien, Camille..., sans Internet), voix naturelles en ligne (Rémy, Vivienne), ou voix Windows. Si une voix plante ou
-  déraille, une voix de secours prend le relais tout de suite : l'ingénieur ne reste jamais muet.
+- **Une voix gratuite et réaliste** : Julien, sur ton PC, sans Internet. S'il plante ou déraille, Rémy (en ligne) prend
+  le relais tout de suite, puis la voix Windows : l'ingénieur ne reste jamais muet.
 
 **📊 Il connaît ta course**
 - Télémétrie lue **10 fois par seconde** : temps et secteurs (les tiens et ceux des rivaux),
@@ -160,9 +159,8 @@ L'onglet **Préparer la session** vérifie tout à chaque ouverture
    relance complètement le jeu. Pour essayer sans le jeu, choisis **Fausse course (test)**.
 3. **Reconnaissance vocale** : clique sur **Télécharger** une seule fois (environ 480 Mo).
 4. **Micro** : choisis ton micro, clique sur **Tester** et parle. L'application affiche ce qu'elle a compris.
-5. **Voix** : choisis ton casque comme sortie, puis **Tester**. Dans **Mes réglages > Voix**, choisis la voix
-   de l'ingénieur et celle du stratège dans la liste. Les voix du PC sont livrées avec
-   l'appli : rien à télécharger.
+5. **Voix** : choisis ton casque comme sortie, puis **Tester**. La voix est livrée avec l'appli : rien à
+   télécharger.
 6. **Bouton du volant** : clique sur **Lier un bouton** puis appuie sur le bouton du volant qui ouvrira la radio.
 
 Quand le résumé en haut dit **Tout est prêt**, clique sur **▶ LANCER LA RADIO**.
@@ -176,7 +174,7 @@ Tu peux aussi demander qu'elle se lance toute seule à l'ouverture (Mes réglage
   arrive dans le casque, phrase par phrase. Si ton bouton est difficile à garder enfoncé, choisis
   « Appuyer pour parler, rappuyer pour envoyer » dans Mes réglages.
 - Appuyer pendant qu'il parle **lui coupe la parole**.
-- **Deux agents à la radio** (Julien par défaut pour les deux, tu peux donner une autre voix à chacun) :
+- **Deux agents à la radio**, avec la même voix :
   le **stratège** (carburant, arrêts, météo, rivaux) et l'**ingénieur**
   (pilotage, pneus, freins, voiture, réglages). Chaque question va automatiquement au bon ; pour
   choisir, commence par « Stratège, … » ou « Ingé, … », ou lie un 2e bouton au stratège.

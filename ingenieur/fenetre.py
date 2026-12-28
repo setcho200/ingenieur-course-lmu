@@ -171,13 +171,11 @@ class Pont:
             if not self._modele_present():
                 p["boutons"].insert(0, ["telecharger", "Télécharger l'écoute"])
         elif cle == "voix":
-            from ingenieur.voix import catalogue, cle_choix
-            choix = [[code, nom] for nom, code in catalogue().items()]
-            p["menus"] = [["voix_ingenieur", "L'ingénieur", self._cfg.get("voix", cle_choix("ingenieur")), choix],
-                          ["voix_strategie", "Le stratège", self._cfg.get("voix", cle_choix("strategie")), choix],
+            from ingenieur.voix import MENU
+            p["menus"] = [["voix", "Sa voix", self._cfg.get("voix", "choix"), [[code, nom] for nom, code in MENU.items()]],
                           ["sortie", "Où l'entendre", self._trouver(self._cfg["voix"]["sortie"], self._sorties),
                            [["", PAR_DEFAUT]] + [[n, n] for n in self._sorties]]]
-            p["boutons"] = [["ecouter", "Écouter l'ingénieur"], ["ecouter_strategie", "Écouter le stratège"]]
+            p["boutons"] = [["ecouter", "Écouter"]]
         elif cle == "volant":
             p["boutons"] = [["choisir_bouton", "Choisir le bouton"]]
             if self._cfg.getint("volant", "bouton") >= 0:
@@ -427,15 +425,14 @@ class Pont:
             self._telecharger()
         elif action == "tester_micro":
             self._tester_micro()
-        elif action in ("voix_ingenieur", "voix_strategie"):
-            from ingenieur.voix import cle_choix
-            self._modifier("voix", cle_choix(action.split("_")[1]), valeur)
+        elif action == "voix":
+            self._modifier("voix", "choix", valeur)
             self._verifier_voix()
         elif action == "sortie":
             self._modifier("voix", "sortie", valeur)
             self._verifier_voix()
-        elif action in ("ecouter", "ecouter_strategie"):
-            self._ecouter("strategie" if action.endswith("strategie") else "ingenieur")
+        elif action == "ecouter":
+            self._ecouter()
         elif action == "choisir_bouton":
             self._capturer()
         elif action == "effacer_bouton":
@@ -727,23 +724,22 @@ class Pont:
         self._tache("test_micro", test, fin)
 
     def _verifier_voix(self):
-        from ingenieur.voix import cle_choix, libelle
+        from ingenieur.voix import libelle
         voulu = self._cfg["voix"]["sortie"]
         if voulu and self._sorties and not self._trouver(voulu, self._sorties):
             self._lampe("voix", False, f"« {voulu} » n'est pas branché. Branche-le ou choisis une autre sortie.")
             return
-        self._lampe("voix", True, f"{libelle(self._cfg.get('voix', cle_choix('ingenieur')))}.")
+        self._lampe("voix", True, f"{libelle(self._cfg.get('voix', 'choix'))}.")
 
-    def _ecouter(self, agent):
+    def _ecouter(self):
         if self._radio:
             return
         v = dict(self._cfg["voix"])
-        phrase = ("Radio check. Les pneus sont chauds, on rentre dans deux tours. Tu m'entends bien ?"
-                  if agent == "ingenieur" else "Ici la stratégie. On reste sur le plan, je surveille la pluie.")
+        phrase = "Radio check. Les pneus sont chauds, on rentre dans deux tours. Tu m'entends bien ?"
 
         def test():
             from ingenieur.voix import Voix
-            voix = Voix.depuis_config(v, agent)
+            voix = Voix.depuis_config(v)
             voix.dire(phrase)
             return voix.moteur, voix.dernier_moteur
 

@@ -54,12 +54,11 @@ class TestPhonetique(unittest.TestCase):
 
 @unittest.skipUnless(K.disponible(), "modèle Kitten absent (outils/preparer_kitten.py)")
 class TestVraieVoix(unittest.TestCase):
-    def test_toutes_les_voix_parlent(self):
+    def test_julien_parle(self):
         from ingenieur import voix as V
         modele = K.Kitten()
         texte = "Radio check. On fait l'undercut dans deux tours."
-        for nom in K.VOIX.values():
-            self.assertEqual(V.son_incoherent(modele.dire(texte, nom), K.FREQUENCE, texte), "", nom)
+        self.assertEqual(V.son_incoherent(modele.dire(texte, V.JULIEN), K.FREQUENCE, texte), "")
 
 
 if __name__ == "__main__":
