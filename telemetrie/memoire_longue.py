@@ -50,6 +50,7 @@ from .circuits import identifiant, nom_circuit, trouver_circuit
 SEUIL_HUMIDE_PCT = 5.0        # humidité de piste (%) à partir de laquelle la piste est « humide »
 TRANCHE_TEMP_C = 5            # tranches de température de piste : 20-25, 25-30...
 EFFET_CARBURANT_DEFAUT = 0.03  # HYPOTHÈSE : secondes perdues par litre d'essence à bord (valeur usuelle)
+HORS_GARAGE = "arrêt aux stands, pas au garage"   # noté sur les arrêts mesurés en direct
 MIN_TOURS = 3                 # tours propres minimum pour qu'une référence soit jugée fiable
 DELAI_ECRITURE_S = 2.0        # écritures groupées : on valide sur le disque au plus toutes les 2 s
 RAYON_DOUBLON_NOTE_M = 30     # une note identique à moins de 30 m n'est pas ajoutée deux fois
@@ -98,6 +99,9 @@ CREATE INDEX IF NOT EXISTS rivaux_cle ON rivaux(circuit, modele);
 CREATE TABLE IF NOT EXISTS notes (
     id INTEGER PRIMARY KEY, circuit TEXT, distance_m REAL, texte TEXT, source TEXT, cree_le REAL);
 CREATE INDEX IF NOT EXISTS notes_cle ON notes(circuit, distance_m);
+CREATE TABLE IF NOT EXISTS couts_arret (
+    session_cle TEXT PRIMARY KEY, circuit TEXT, classe TEXT, voie_s REAL, fixe_s REAL, plein_s REAL, pneus_s REAL,
+    arrets INTEGER, date REAL);
 CREATE TABLE IF NOT EXISTS fichiers (
     empreinte TEXT PRIMARY KEY, chemin TEXT, session_cle TEXT, importe_le REAL);
 """
@@ -506,6 +510,35 @@ class MemoireLongue:
                  arret.get("details"), contexte.get("date") or time.time()))
             self._ecrit()
 
+    def enregistrer_cout_arret(self, contexte, cout):
+        """Le détail mesuré d'un arrêt (plan_course.cout_arret) pour cette session : la dernière mesure remplace l'autre."""
+        if not cout.get("arrets_mesures"):
+            return
+        with self._verrou:
+            self._cx.execute(
+                "INSERT OR REPLACE INTO couts_arret VALUES (?,?,?,?,?,?,?,?,?)",
+                (contexte.get("session"), cle_circuit(contexte.get("circuit"), contexte.get("longueur_m")),
+                 contexte.get("classe"), cout["voie_s"] if cout.get("voie_mesuree") else None, cout["fixe_s"],
+                 cout["plein_s"], cout["pneus_s"], cout["arrets_mesures"], contexte.get("date") or time.time()))
+            self._ecrit()
+
+    def cout_arret(self, circuit, classe, longueur_m=None, sauf_session=None):
+        """Ce que les sessions passées disent d'un arrêt : {voie_s (ce circuit), fixe_s, plein_s, pneus_s (cette
+        classe, tous circuits), arrets}, ou {} si rien n'a été mesuré. Les plus récentes d'abord, cinq au plus."""
+        with self._verrou:
+            lignes = [dict(l) for l in self._q("SELECT * FROM couts_arret WHERE classe IS ? ORDER BY date DESC", (classe,))
+                      if l["session_cle"] != sauf_session]
+        c = cle_circuit(circuit, longueur_m)
+        voies = [(l["voie_s"], l["arrets"]) for l in lignes if l["circuit"] == c and l["voie_s"] is not None][:5]
+        recentes = lignes[:5]
+        if not recentes:
+            return {}
+        poids = [min(10, l["arrets"]) for l in recentes]
+        res = {k: _r(sum(l[k] * p for l, p in zip(recentes, poids)) / sum(poids), 1) for k in ("fixe_s", "plein_s", "pneus_s")}
+        res["voie_s"] = _r(sum(v * min(10, n) for v, n in voies) / sum(min(10, n) for _, n in voies), 1) if voies else None
+        res["arrets"] = sum(l["arrets"] for l in recentes)
+        return res
+
     def enregistrer_habitudes(self, circuit, voiture, h, session=None):
         """Enregistre le bilan du coach (Coach.habitudes()) pour cette session.
 
@@ -744,12 +777,16 @@ class MemoireLongue:
         return bilan
 
     # ------------------------------------------------------------------ ce que lisent les agents
-    def references(self, circuit, voiture=None, conditions=None, longueur_m=None):
+    def references(self, circuit, voiture=None, conditions=None, longueur_m=None, sauf_session=None, compose=None,
+                   sans_qualif=False):
         """Références apprises pour le stratège et l'ingénieur.
 
         conditions : clé « sec_25 », dict {humidite_piste_pct, temp_piste_c} ou None (toutes).
         Si les conditions exactes manquent de tours, on élargit : tranches de température voisines
         (± 5 °C), puis même état de piste (sec / humide) à toute température. Jamais sec et humide mêlés.
+        sauf_session : identifiant (contexte["session"]) d'une session à ne pas compter, celle en cours.
+        compose : ne garder que cette gomme, si elle a assez de tours ; sinon toutes ("compose" vaut alors None).
+        sans_qualif : oublier les qualifications (réservoir vide, tour à fond : rien d'un relais de course).
         Renvoie {circuit, voiture, conditions, conditions_utilisees ("exactes", "voisines",
                  "meme_etat_piste", "toutes"), fiable, sessions, tours_propres, meilleur_tour_s,
                  meilleur_tour_date, tour_moyen_propre_s, conso_l_tour, conso_ve_tour,
@@ -761,25 +798,37 @@ class MemoireLongue:
         c = cle_circuit(circuit)
         cond = _conditions_depuis(conditions, self.seuil_humide_pct)
         with self._verrou:
-            sql = ("SELECT t.*, s.capacite_l AS capacite, s.longueur_m AS longueur FROM tours t"
+            sql = ("SELECT t.*, s.capacite_l AS capacite, s.longueur_m AS longueur, s.cle AS cle_session,"
+                   " s.type_session AS type_session FROM tours t"
                    " JOIN sessions s ON s.id=t.session_id WHERE t.circuit=?")
             p = [c]
             if voiture:
                 sql += " AND t.voiture=?"
                 p.append(cle_voiture(voiture))
             toutes = [dict(l) for l in self._q(sql + " ORDER BY t.session_id, t.num", p)]
-            sql_a, pa = "SELECT perte_s FROM arrets WHERE circuit=? AND perte_s IS NOT NULL", [c]
+            # En essais, un retour au garage ressemble à un arrêt : seuls comptent les arrêts vérifiés (HORS_GARAGE)
+            sql_a, pa = ("SELECT a.perte_s FROM arrets a JOIN sessions s ON s.id=a.session_id WHERE a.circuit=?"
+                         " AND a.perte_s IS NOT NULL AND (s.type_session LIKE 'course%' OR a.details=?)"), [c, HORS_GARAGE]
             if voiture:
-                sql_a += " AND voiture=?"
+                sql_a += " AND a.voiture=?"
                 pa.append(cle_voiture(voiture))
             pertes = [l["perte_s"] for l in self._q(sql_a, pa)]
             rivaux = self._q("SELECT modele, modele_nom, l_tour, ve_tour FROM rivaux WHERE circuit=?", (c,))
         if longueur_m:
             toutes = [t for t in toutes if not t["longueur"] or abs(t["longueur"] - longueur_m) <= 0.01 * longueur_m]
+        if sauf_session:
+            toutes = [t for t in toutes if t["cle_session"] != f"direct|{sauf_session}"]
+        if sans_qualif:
+            toutes = [t for t in toutes if not (t["type_session"] or "").startswith("qualif")]
+        gomme = None
+        if compose:
+            memes = [t for t in toutes if (t["compose"] or "").lower() == compose.lower()]
+            if sum(1 for t in memes if t["propre"] and t["temps_s"]) >= MIN_TOURS:
+                toutes, gomme = memes, compose
         lignes, niveau = _filtrer_conditions(toutes, cond)
 
         res = {"circuit": c, "voiture": cle_voiture(voiture) if voiture else None, "conditions": cond,
-               "conditions_utilisees": niveau}
+               "conditions_utilisees": niveau, "compose": gomme}
         propres = [t for t in lignes if t["propre"] and t["temps_s"]]
         if propres:
             meilleur = min(propres, key=lambda t: t["temps_s"])
@@ -790,6 +839,7 @@ class MemoireLongue:
         res["meilleur_tour_s"] = _r(meilleur["temps_s"], 3) if propres else None
         res["meilleur_tour_date"] = time.strftime("%Y-%m-%d", time.localtime(meilleur["date"])) if propres else None
         res["tour_moyen_propre_s"] = _r(statistics.fmean(t["temps_s"] for t in propres), 3) if propres else None
+        res["tour_median_propre_s"] = _r(_mediane([t["temps_s"] for t in propres]), 3)
         sans_stands = [t for t in lignes if not t["stands"]]
         res["conso_l_tour"] = _r(_mediane([t["conso_l"] for t in sans_stands]), 2)
         res["conso_ve_tour"] = _r(_mediane([t["conso_ve"] for t in sans_stands]), 2)
@@ -802,6 +852,7 @@ class MemoireLongue:
         usures = [[t[f"usure_{r.lower()}"] for r in ROUES if t[f"usure_{r.lower()}"] is not None] for t in sans_stands]
         res["usure_pct_par_tour"] = _r(_mediane([sum(u) / len(u) for u in usures if u]), 2)
         res["usure_max_pct_par_tour"] = _r(_mediane([max(u) for u in usures if u]), 2)
+        res["usure_par_roue"] = {r: _r(_mediane([t[f"usure_{r.lower()}"] for t in sans_stands]), 3) for r in ROUES}
         res["perte_arret_s"] = _r(_mediane(pertes), 1)
         res["arrets_mesures"] = len(pertes)
         # Relais maximum : réservoir plein / conso, 100 % d'énergie / conso d'énergie ; sinon le plus long vu.
