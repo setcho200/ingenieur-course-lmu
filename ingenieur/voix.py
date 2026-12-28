@@ -1,12 +1,10 @@
 """Synthèse vocale GRATUITE : la réponse de l'ingénieur lue à voix haute dans le casque.
 
-Un seul choix par agent (ingénieur, stratège), dans un seul menu des réglages :
-- les voix Kitten (Julien, Camille...) : réalistes, sur ton PC, sans Internet, livrées avec l'appli
-  (ingenieur/kitten.py) ; rien à télécharger ni à régler ;
-- la voix naturelle en ligne (Rémy ou Vivienne, gratuite, besoin d'Internet) ;
-- la voix Windows (homme), robotique mais toujours là.
+Deux choix, les mêmes pour l'ingénieur et le stratège :
+- Julien (Kitten, ingenieur/kitten.py) : réaliste, sur ton PC, sans Internet, livré avec l'appli ;
+- Rémy, la voix de secours en ligne (gratuite, besoin d'Internet).
 
-Si la voix choisie ne répond pas : Kitten, puis la voix en ligne, puis Windows en dernier secours.
+Si la voix choisie ne répond pas, l'autre prend le relais, puis la voix Windows (robotique) : jamais de silence.
 L'effet « radio d'équipe » (ingenieur/radio_fx.py) et ses bruits de micro sont coupés pour l'instant
 (EFFET_RADIO_ACTIF) : le pilote ne le trouvait pas réussi. La voix sort propre.
 
@@ -41,11 +39,6 @@ FREQUENCE_SORTIE = 44100
 EFFET_RADIO_ACTIF = False
 TAMPON_SORTIE = 2048  # ≈ 46 ms : plus de marge quand le PC est chargé (sinon : craquements dans le casque)
 
-# Voix naturelles en ligne (Microsoft Edge, gratuites) : les deux plus naturelles.
-VOIX_EN_LIGNE = {
-    "Rémy (en ligne, homme)": "fr-FR-RemyMultilingualNeural",
-    "Vivienne (en ligne, femme)": "fr-FR-VivienneMultilingualNeural",
-}
 DELAI_EDGE_S = 6
 PAUSE_EDGE_S = 120  # après deux échecs de suite, on laisse la voix en ligne de côté pendant 2 min
 ATTENTE_KITTEN_S = 4  # en radio, Kitten occupée (chargement, autre agent) plus longtemps : voix de secours
@@ -53,12 +46,10 @@ PAUSE_KITTEN_S = 300  # Kitten en panne ou trop lente : mise de côté 5 min
 LENTEUR_KITTEN = 1.5  # calcul plus de 1,5 fois plus long que la phrase = trop lente pour ce PC
 DELAI_WINDOWS_S = 15
 
-# La même voix par défaut pour les deux agents (choix du pilote) ; le menu permet d'en donner une autre au stratège.
-DEFAUT_KITTEN = "julien"
-DEFAUT_EN_LIGNE = "fr-FR-RemyMultilingualNeural"
-
-PAR_DEFAUT = "Par défaut (conseillé)"
-WINDOWS = "Windows (homme, robotique)"
+JULIEN = "julien"
+REMY = "fr-FR-RemyMultilingualNeural"
+SECOURS = "secours"
+MENU = {"Julien (conseillé)": "", "Rémy (secours, avec Internet)": SECOURS}     # libellé -> [voix] choix
 
 FIN_DE_PHRASE = re.compile(r"(?<=[.!?…])\s+")
 _verrou_son = threading.Lock()
@@ -97,38 +88,14 @@ def couper_debut(texte):
     return "", texte
 
 
-# ---------------------------------------------------------------------- le menu unique
-def catalogue():
-    """{libellé: code} du menu des voix, dans l'ordre affiché.
-    Codes : "" (par défaut), "kitten:<nom>", "en_ligne:<voix>", "windows"."""
-    choix = {PAR_DEFAUT: ""}
-    for nom, code in kitten.VOIX.items():
-        choix[f"{nom} ({'femme' if code in kitten.FEMMES else 'homme'})"] = f"kitten:{code}"
-    choix.update({lib: f"en_ligne:{nom}" for lib, nom in VOIX_EN_LIGNE.items()})
-    choix[WINDOWS] = "windows"
-    return choix
+# ---------------------------------------------------------------------- le menu
+def moteur_choisi(choix):
+    """"edge" (Rémy), "windows" (jamais dans le menu : PC de test sans son) ou "kitten" (Julien, dans tous les autres cas)."""
+    return {SECOURS: "edge", "windows": "windows"}.get((choix or "").strip(), "kitten")
 
 
-def resoudre(code):
-    """Code du menu -> (moteur, voix) ; moteur = "kitten", "edge" ou "windows".
-    Un code inconnu (voix Kitten des versions d'avant) donne la voix par défaut."""
-    code = (code or "").strip()
-    if code == "windows":
-        return "windows", ""
-    if code.startswith("en_ligne:"):
-        return "edge", code.split(":", 1)[1] or DEFAUT_EN_LIGNE
-    if code.startswith("kitten:") and code.split(":", 1)[1] in kitten.VOIX.values():
-        return "kitten", code.split(":", 1)[1]
-    return "kitten", DEFAUT_KITTEN
-
-
-def libelle(code):
-    """Libellé du menu pour un code (le choix par défaut si le code est inconnu)."""
-    return next((lib for lib, c in catalogue().items() if c == (code or "")), PAR_DEFAUT)
-
-
-def cle_choix(agent):
-    return "choix_strategie" if agent == "strategie" else "choix_ingenieur"
+def libelle(choix):
+    return next((lib for lib, c in MENU.items() if c == (choix or "")), next(iter(MENU)))
 
 
 # ---------------------------------------------------------------------- Kitten
@@ -150,7 +117,7 @@ def charger_kitten():
     return _kitten["modele"]
 
 
-def synthese_kitten(texte, voix="julien", attente=None):
+def synthese_kitten(texte, voix=JULIEN, attente=None):
     """Phrase -> (échantillons float mono, fréquence) avec Kitten. Les nombres sont d'abord écrits en lettres."""
     texte = en_toutes_lettres(texte)
     # attente : en radio, on n'attend pas le modèle plus de quelques secondes (il se charge, ou parle pour
@@ -167,9 +134,9 @@ def synthese_kitten(texte, voix="julien", attente=None):
     return x, kitten.FREQUENCE
 
 
-def prechauffer_kitten(voix):
+def prechauffer_kitten():
     try:
-        synthese_kitten("Radio check.", voix)
+        synthese_kitten("Radio check.")
     except Exception:
         pass  # la vraie erreur sera signalée à la première phrase (et une autre voix prendra le relais)
 
@@ -327,11 +294,7 @@ def ouvrir_sortie(appareil=None):
 class Voix:
     def __init__(self, choix="", vitesse="+20%", sortie="", effet_radio=0, son_radio="f1",
                  volume=100):
-        self.choix = choix
-        self.moteur, voix = resoudre(choix)
-        # Voix de secours : la voix Kitten par défaut et la voix en ligne par défaut.
-        self.voix_kitten = voix if self.moteur == "kitten" else DEFAUT_KITTEN
-        self.voix_edge = voix if self.moteur == "edge" else DEFAUT_EN_LIGNE
+        self.moteur = moteur_choisi(choix)
         self.vitesse = vitesse
         self.effet_radio = float(effet_radio or 0)
         self.son_radio = son_radio
@@ -353,20 +316,20 @@ class Voix:
         if "kitten" in self.moteurs() and kitten.disponible():
             # Le modèle met quelques secondes à se charger : on le prépare tout de suite, en arrière-plan,
             # pour que la première radio parte sans attendre.
-            threading.Thread(target=prechauffer_kitten, args=(self.voix_kitten,), daemon=True).start()
+            threading.Thread(target=prechauffer_kitten, daemon=True).start()
         self.canal = None
         self._bruits = {}
 
     @classmethod
     def depuis_config(cls, v, agent="ingenieur"):
         """Crée la voix à partir de la section [voix] des réglages.
-        agent : « ingenieur » ou « strategie » (chacun son choix dans le menu, et une radio un peu plus propre)."""
+        agent : « ingenieur » ou « strategie » (la même voix, avec une radio un peu plus propre)."""
         effet, son_radio = "0", "aucun"
         if EFFET_RADIO_ACTIF:
             effet, son_radio = v.get("effet_radio", "0"), v.get("son_radio", "f1")
             if agent == "strategie":
                 effet = v.get("effet_strategie", "") or str(effet_strategie_auto(effet))
-        return cls(v.get(cle_choix(agent), ""), v.get("vitesse", "+20%"), v.get("sortie", ""), effet,
+        return cls(v.get("choix", ""), v.get("vitesse", "+20%"), v.get("sortie", ""), effet,
                    son_radio, v.get("volume", "100"))
 
     def moteurs(self):
@@ -393,7 +356,7 @@ class Voix:
         for moteur in self.moteurs():
             try:
                 if moteur == "edge":
-                    mp3 = asyncio.run(asyncio.wait_for(synthese_edge(texte, self.voix_edge, self.vitesse),
+                    mp3 = asyncio.run(asyncio.wait_for(synthese_edge(texte, REMY, self.vitesse),
                                                        DELAI_EDGE_S))
                     son = self._decoder(mp3)
                     self.echecs_edge = 0
@@ -401,7 +364,7 @@ class Voix:
                     if not kitten.disponible():
                         raise RuntimeError("fichiers de la voix Kitten absents")
                     debut = time.monotonic()
-                    son = synthese_kitten(texte, self.voix_kitten, attente=ATTENTE_KITTEN_S)
+                    son = synthese_kitten(texte, attente=ATTENTE_KITTEN_S)
                     self.echecs_kitten = 0
                     self._noter_vitesse_kitten(time.monotonic() - debut, len(son[0]) / son[1])
                 else:

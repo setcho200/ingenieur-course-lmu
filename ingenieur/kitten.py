@@ -20,9 +20,6 @@ from pathlib import Path
 import numpy as np
 
 FREQUENCE = 24000
-VOIX = {"Julien": "julien", "Louis": "louis", "Antoine": "antoine", "Mathis": "mathis", "Étienne": "etienne",
-        "Camille": "camille", "Chloé": "chloe", "Manon": "manon"}
-FEMMES = {"camille", "chloe", "manon"}
 FICHIERS = ("kitten_tts_2_mini.onnx", "voices_fr.npz", "vocab.json")
 MAX_PHONEMES = 350
 PAUSE_S = 0.15

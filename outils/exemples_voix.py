@@ -63,23 +63,19 @@ def main(sortie):
     import pygame
     pygame.mixer.init(SR, -16, 2)
     sources = {}
-    for nom, code in V.VOIX_EN_LIGNE.items():
-        try:
-            mp3 = asyncio.run(V.synthese_edge(PHRASE, code, "+20%"))
-            x = pygame.sndarray.array(pygame.mixer.Sound(file=mp3)).astype(np.float32).mean(axis=1) / 32768
-            sources[f"en_ligne_{code.split('-')[2].replace('MultilingualNeural', '')}"] = x
-        except Exception as err:
-            print("échec", code, err)
-    # Voix du PC : chaque timbre sur la phrase courante, la phrase vive et la phrase pleine de chiffres.
+    try:
+        x = pygame.sndarray.array(pygame.mixer.Sound(file=asyncio.run(V.synthese_edge(PHRASE, V.REMY, "+20%"))))
+        sources["remy_secours"] = x.astype(np.float32).mean(axis=1) / 32768
+    except Exception as err:
+        print("échec Rémy", err)
     chiffres = {}
-    for code in V.kitten.VOIX.values():
-        try:
-            sources[f"kitten_{code}"] = vers_44k(*V.synthese_kitten(PHRASE, code))
-            sources[f"kitten_{code}_vif"] = vers_44k(*V.synthese_kitten(PHRASE_EMOTION, code))
-            chiffres[code] = V.synthese_kitten(PHRASE_CHIFFRES, code)
-            sources[f"kitten_{code}_chiffres"] = vers_44k(*chiffres[code])
-        except Exception as err:
-            print("échec kitten", code, err)
+    try:
+        sources["julien"] = vers_44k(*V.synthese_kitten(PHRASE))
+        sources["julien_vif"] = vers_44k(*V.synthese_kitten(PHRASE_EMOTION))
+        chiffres["julien"] = V.synthese_kitten(PHRASE_CHIFFRES)
+        sources["julien_chiffres"] = vers_44k(*chiffres["julien"])
+    except Exception as err:
+        print("échec Julien", err)
     reecouter(chiffres)
     try:
         sources["windows"] = vers_44k(*V.lire_wav(V.synthese_windows(PHRASE)))
