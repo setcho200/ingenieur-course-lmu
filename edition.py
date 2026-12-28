@@ -17,8 +17,8 @@ PRINCIPALE = False                   # affichée comme « dernière version » s
 
 # Le service en ligne de l'équipe (Supabase). Ces deux valeurs sont faites pour être publiques : les règles d'accès de
 # service/supabase.sql protègent les données. Ne JAMAIS mettre ici une clé « secret » ou « service_role ».
-SERVICE_URL = "https://vqvzwithsfbuhgkvjrcy.supabase.co"                    # https://xxxx.supabase.co ; vide = la page Équipe dit que le service n'est pas prêt
-SERVICE_CLE = "sb_publishable_z8m8C_vIEP8JKzxMznloaA_84V0yYAA"                    # clé « publishable » (ou « anon »)
+SERVICE_URL = "https://vqvzwithsfbuhgkvjrcy.supabase.co"  # https://xxxx.supabase.co ; vide = la page Équipe dit que le service n'est pas prêt
+SERVICE_CLE = "sb_publishable_z8m8C_vIEP8JKzxMznloaA_84V0yYAA"  # clé « publishable » (ou « anon »)
 
 
 if __name__ == "__main__":          # python edition.py >> $GITHUB_ENV
