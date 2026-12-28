@@ -264,9 +264,13 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
 - Ta voix est transcrite **sur ton PC** : aucun enregistrement n'est envoyé sur Internet.
 - Seuls le texte de ta question et un résumé de la télémétrie partent vers l'IA que tu as choisie.
 - L'historique de tes tours est enregistré dans `%APPDATA%\IngenieurCourseIA\historique` pour les analyses.
+- **Mes données** (en bas à gauche) : « Télécharger les données » prépare dans Téléchargements un dossier avec tout ce
+  que l'appli a lu, calculé et répondu, pour la vérifier. Il marche pendant la course et après. Il contient les noms des
+  pilotes en course et ce que tu as dit à la radio (en texte), mais ni clé, ni jeton, ni ta voix. **Rien n'est envoyé** :
+  c'est toi qui choisis à qui donner le fichier.
 - Pour améliorer l'IA un jour, l'appli range aussi tes sessions et tes réactions à l'ingénieur dans le dossier `recolte`
-  des réglages : sans ton nom ni ta voix, les phrases de la radio à part. **Rien n'est envoyé.** Dans Réglages, tu peux
-  les voir, les effacer ou arrêter. Les effacer ne touche ni à la page Revoir ni aux dernières radios (dossier `radio`).
+  des réglages : sans ton nom ni ta voix, les phrases de la radio à part. **Rien n'est envoyé.** Dans Mes données, tu
+  peux les voir, les effacer ou arrêter. Les effacer supprime aussi les enregistrements complets, mais ne touche ni à la page Revoir ni aux dernières radios (dossier `radio`).
 
 ---
 
@@ -295,6 +299,7 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 | `ingenieur/tableau.py`, `ingenieur/assistant.py` | les chiffres des tableaux, et l'assistant de chaque page |
 | `ingenieur/` | cerveau, savoir LMU, écoute, voix, effet radio, micro, manettes, radio, analyse continue |
 | `ingenieur/recolte.py` | les données rangées sur le PC pour améliorer l'IA plus tard (aucun envoi) |
+| `ingenieur/carnet.py`, `ingenieur/dossier.py`, `ingenieur/revue.py` | tout ce que l'appli calcule et répond, le dossier à télécharger, les prévisions comparées au réel |
 | `telemetrie/` | lecture de la mémoire partagée `LMU_Data`, suivi de course, circuits, rangement par thèmes |
 | `texte.py` / `lancer_texte.bat` | discuter au clavier, sans micro ni voix |
 | `telemetrie_lmu.py` / `lmu_*.bat` | afficher la télémétrie, imiter le jeu, serveur local |
