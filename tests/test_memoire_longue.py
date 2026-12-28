@@ -248,6 +248,20 @@ class TestPerformance(unittest.TestCase):
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_deux_suivis_ne_se_bloquent_pas(self):
+        """Radio lancée pendant que l'enregistrement s'ouvre : deux bases ouvertes, aucune ne doit attendre l'autre."""
+        d = tempfile.mkdtemp()
+        try:
+            a, b = (MemoireLongue(Path(d) / "memoire.sqlite") for _ in range(2))
+            debut = time.perf_counter()
+            for i, t in enumerate(tours_synthetiques()[:6]):
+                a.enregistrer_tour(dict(CTX, session="a"), dict(t, num=i + 1))
+                b.enregistrer_tour(dict(CTX, session="b"), dict(t, num=i + 1))
+            self.assertLess(time.perf_counter() - debut, 2)
+            a.fermer(), b.fermer()
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
     def test_plusieurs_fils(self):
         import threading
         m = MemoireLongue(":memory:")
