@@ -1,5 +1,6 @@
 """Tous les circuits et tracés de LMU 1.5, et ceux que l'appli ne connaît pas encore."""
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -43,6 +44,53 @@ class Circuits(unittest.TestCase):
         noms = [v["nom"] for v in CarteCircuit("Circuit de la Sarthe Mulsanne", 13500).virages]
         self.assertIn("Arnage", noms)
         self.assertNotIn("première chicane des Hunaudières", noms)
+
+    def test_indianapolis_sur_de_vrais_tours(self):
+        """Freinages relevés sur de vrais tours de course (GR Cup 2025), ligne du jeu décalée de 200 m comprise."""
+        for nom in ("Indianapolis Motor Speedway", "Indianapolis Road Course", "INDIANAPOLIS_RC", "Indy Road Course"):
+            for decalage in (-200, 0, 200):
+                c = CarteCircuit(nom, 3925)
+                c.recaler([(a + decalage - 200, a + decalage + 100, a + decalage, 90) for a in (688, 1073, 2115, 2439, 3259)])
+                self.assertEqual([v["numero"] for v in c.virages], [1, 4, 7, 10, 12], (nom, decalage))
+        self.assertEqual(c.situer(700 + 200), "dans le virage 1")
+
+    def test_sebring_et_austin_sur_de_vrais_tours(self):
+        for nom, longueur, freinages, numeros in (
+                ("Sebring International Raceway", 6019, (500, 980, 2050, 2860, 3360, 4390, 5540), [1, 3, 7, 10, 13, 16, 17]),
+                ("Circuit of the Americas", 5513, (370, 1240, 1590, 2280, 3730, 4000, 4760, 5060), [1, 6, 8, 11, 12, 15, 19, 20])):
+            c = CarteCircuit(nom, longueur)
+            c.recaler([(a - 100, a + 100, a, 90) for a in freinages])
+            self.assertEqual([v["numero"] for v in c.virages], numeros, nom)
+
+    def test_toutes_les_variantes_du_jeu(self):
+        """Les 21 circuits et leurs tracés, tels que les listes de LMU 1.5 les nomment (décembre 2026)."""
+        for nom, cle in (
+                ("Algarve International Circuit ELMS", "portimao"), ("Autódromo Internacional do Algarve", "portimao"),
+                ("Imola ELMS", "imola"), ("Circuit de Spa-Francorchamps Endurance", "spa"), ("Silverstone GP (WEC)", "silverstone"),
+                ("Silverstone National", "silverstone_national"), ("Circuit of the Americas National", "cota_national"),
+                ("Lusail International Circuit Short", "lusail_short"), ("Paul Ricard 1a-V2-Short", "paul_ricard_1a_v2_short"),
+                ("Paul Ricard 1a-V2", "paul_ricard_1a_v2"), ("Paul Ricard 1a", "paul_ricard_1a"), ("Paul Ricard 3a", "paul_ricard_3a"),
+                ("Circuit de la Sarthe Mulsanne", "le_mans_sans_chicanes"), ("Sebring School Circuit", "sebring_school"),
+                ("Bahrain Endurance Circuit", "bahrain_endurance"), ("Fuji International Speedway", "fuji"),
+                ("Barcelona-Catalunya ELMS", "barcelone"), ("Watkins Glen Short", "watkins_glen_short")):
+            self.assertEqual(trouver_circuit(nom), cle, nom)
+        self.assertEqual(trouver_circuit("Circuit Paul Ricard", 5842), "paul_ricard")
+        self.assertEqual(trouver_circuit("Circuit Paul Ricard", 5770), "paul_ricard_1a_v2")
+        for cle, c in CIRCUITS.items():
+            if "famille" not in c:
+                positions = [v[0] for v in c["virages"]]
+                self.assertTrue(positions and positions == sorted(positions) and positions[-1] < c["longueur"], cle)
+                self.assertTrue(set(c["celebres"]) <= {v[1] for v in c["virages"]}, cle)
+                self.assertEqual(trouver_circuit(c["nom"], c["longueur"] * 1.04), cle)
+
+    def test_une_carte_apprise_sans_noms_les_recoit(self):
+        with tempfile.TemporaryDirectory() as d:
+            c = CarteCircuit("Indianapolis Road Course", 3925, d)
+            c.virages = [c._fiche(i, a, a - 100, a + 100, f"virage {i + 1}", None, True, 90)
+                         for i, a in enumerate((688, 1073, 2115, 2439, 3259))]
+            c.recale = True
+            c._enregistrer()
+            self.assertEqual([v["numero"] for v in CarteCircuit("Indianapolis Road Course", 3925, d).virages], [1, 4, 7, 10, 12])
 
     def test_les_sessions_de_deux_traces_ne_se_melangent_pas(self):
         for cle in CIRCUITS:
