@@ -50,7 +50,7 @@ DEFAUTS = {
     # (ingenieur/apprentissage.py ; un appel à l'IA par session).
     "memoire": {"actif": "oui", "dossier_resultats": "", "apprentissage": "oui"},
     # recolte : préparer, sur ce PC seulement, les données qui serviront un jour à améliorer l'IA (ingenieur/recolte.py)
-    "donnees": {"recolte": "oui"},
+    "donnees": {"recolte": "oui", "jeton_envoi": ""},
 }
 
 

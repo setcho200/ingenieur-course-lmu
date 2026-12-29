@@ -5,7 +5,7 @@ Un dossier dans Téléchargements, au nom du pilote (à trois, on ne mélange pa
   2-enregistrement-complet-<pilote>.zip  la boîte noire du dernier jour roulé : tout ce que le jeu a envoyé. Lourd, donc préparé
                                 seulement quand la course n'est plus suivie, pour ne pas la faire saccader.
 
-RIEN n'est envoyé : c'est le pilote qui transmet le fichier. Les fichiers sont pris dans une liste fermée : un fichier
+Ici, RIEN n'est envoyé : le pilote transmet le fichier, ou choisit « Nettoyer mes données » (ingenieur/envoi.py). Les fichiers sont pris dans une liste fermée : un fichier
 ajouté ailleurs dans l'appli (jeton, identifiant de connexion) n'y entre jamais tout seul, et les textes passent par
 rapport.masquer (clés, jetons, adresses, nom du compte Windows). Les noms des pilotes en course, eux, y sont.
 """
@@ -25,7 +25,7 @@ from telemetrie.memoire_longue import dossier_resultats_lmu
 
 JOURS = 14                 # ce qui a servi il y a plus longtemps n'aide plus à comprendre cette course
 JOUR_S = 86400
-TEXTES = ("carnet/*.jsonl", "courses/*.json", "radio/*.jsonl", "historique/*", "circuits/*.json",
+TEXTES = ("courses/*.json", "radio/*.jsonl", "historique/*", "circuits/*.json",
           "pilote.json", "plannings.json")
 MORCEAU = 1 << 20
 
@@ -34,7 +34,7 @@ Pilote : {pilote}
 Application : {version}
 IA choisie : {ia}
 
-Rien n'a été envoyé : c'est toi qui choisis à qui donner ce fichier.
+Ce fichier ne part jamais tout seul : c'est toi qui l'envoies.
 Il contient les noms des pilotes en course et tout ce que tu as dit à la radio (en texte, jamais ta voix).
 Il ne contient ni clé, ni mot de passe.
 
@@ -104,12 +104,15 @@ def _dernier_jour(dossier):
     return [f for f in tous if f.stat().st_mtime >= fin - JOUR_S]
 
 
-def preparer(version, dossier=None, sortie=None, en_course=False, controle=None):
-    """Crée le dossier. Renvoie {dossier, leger, leger_mo, complet (ou None), complet_mo}. en_course : sans la boîte noire."""
+def preparer(version, dossier=None, sortie=None, en_course=False, controle=None, carnets=None):
+    """Crée le dossier. Renvoie {dossier, leger, leger_mo, carnets (ceux qui y sont), complet (ou None), complet_mo}.
+    en_course : sans la boîte noire. carnets : ceux à prendre, à la place des plus récents."""
     dossier = Path(dossier or config.dossier())
     cfg = config.charger()
     depuis = time.time() - JOURS * JOUR_S
-    lignes = revue.lire_carnet(_recents(dossier, "carnet/*.jsonl", depuis))
+    if carnets is None:
+        carnets = _recents(dossier, "carnet/*.jsonl", depuis) + _recents(dossier, f"carnet/*{C.ALLEGEE}", depuis)
+    lignes = revue.lire_carnet([f for f in carnets if f.suffix == ".jsonl"])
     pilote = _pilote(lignes, cfg)
     nom = re.sub(r"[^\w-]+", "-", pilote).strip("-")
     cible = Path(sortie or rapport.dossier_sortie()) / "-".join(x for x in ("donnees-course", nom, time.strftime("%Y-%m-%d_%Hh%Mm%S")) if x)
@@ -143,8 +146,15 @@ def preparer(version, dossier=None, sortie=None, en_course=False, controle=None)
         for motif in TEXTES:
             for f in _recents(dossier, motif, depuis if "/" in motif else 0):
                 sans_risque(f.name, lambda f=f: z.writestr(f.relative_to(dossier).as_posix(), _texte(f)))
-        for f in _recents(dossier, f"carnet/*{C.ALLEGEE}", depuis):
-            sans_risque(f.name, lambda f=f: _copier(z, f, f"carnet/{f.name}", zipfile.ZIP_STORED))
+        pris = []
+        for f in carnets:
+            avant = len(erreurs)
+            if f.suffix == ".jsonl":
+                sans_risque(f.name, lambda f=f: z.writestr(f"carnet/{f.name}", _texte(f)))
+            else:
+                sans_risque(f.name, lambda f=f: _copier(z, f, f"carnet/{f.name}", zipfile.ZIP_STORED))
+            if len(erreurs) == avant:
+                pris.append(f)
         for f in _recents(dossier, "memoire*.sqlite", 0):
             texte = memoire_en_texte(f)
             if texte:
@@ -157,7 +167,8 @@ def preparer(version, dossier=None, sortie=None, en_course=False, controle=None)
                    + "".join(f"  {f.name} : {f.stat().st_size / 1e6:.0f} Mo\n" for f in bruts)
                    + ("\nMorceaux illisibles :\n" + "\n".join(rapport.masquer(e) for e in erreurs) + "\n" if erreurs else ""))
     os.replace(provisoire, leger)
-    res = {"dossier": cible, "leger": leger, "leger_mo": leger.stat().st_size / 1e6, "complet": None, "complet_mo": 0}
+    res = {"dossier": cible, "leger": leger, "leger_mo": leger.stat().st_size / 1e6, "carnets": pris,
+           "complet": None, "complet_mo": 0}
 
     if bruts and not en_course:
         complet = cible / f"2-enregistrement-complet{suffixe}.zip"
