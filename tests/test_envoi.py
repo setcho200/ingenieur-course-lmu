@@ -105,6 +105,16 @@ class Envoi(Base):
         self.assertGreater(len(espace.fichiers), 1)
         self.assertIsNone(zipfile.ZipFile(BytesIO(b"".join(b for _, b in sorted(espace.fichiers.items())))).testzip())
 
+    def test_empreinte_d_un_gros_fichier(self):
+        """Vu sur le vrai service : à partir d'une certaine taille, l'empreinte est celle des parts, suivie de leur nombre."""
+        bloc, part = os.urandom(3 << 20) + b"fin", 2 << 20
+        md5 = lambda b: hashlib.md5(b).digest()  # noqa: E731
+        bonne = md5(md5(bloc[:part]) + md5(bloc[part:])).hex() + "-2"
+        self.assertTrue(envoi.meme_empreinte(bloc, bonne))
+        for fausse in (None, "", bonne[:-2], bonne[:-1] + "3", "0" * 32 + "-2"):
+            self.assertFalse(envoi.meme_empreinte(bloc, fausse))
+        self.assertFalse(envoi.meme_empreinte(b"X" + bloc[1:], bonne))
+
     def test_code(self):
         self.assertEqual(envoi.lire_code(" abcdef-012345 "), CODE)
         for faux in (None, "", "ABC", CODE + "/", "../../secret"):

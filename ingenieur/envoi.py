@@ -69,6 +69,24 @@ def nom_en_ligne(nom):
     return re.sub(r"[^A-Za-z0-9._-]+", "-", simple)[:120]
 
 
+def _md5(b):
+    return hashlib.md5(b, usedforsecurity=False)
+
+
+def meme_empreinte(bloc, empreinte):
+    """L'empreinte donnée par le service est-elle celle de ce bloc ? Au-delà de quelques Mo, il range le fichier en n parts
+    et donne « empreinte des empreintes-n », sans dire la taille des parts : on essaie celles qui donnent n parts."""
+    brut, _, n = str(empreinte or "").partition("-")
+    if not n:
+        return brut == _md5(bloc).hexdigest()
+    for mio in range(1, 65):
+        part = mio << 20
+        if str(-(-len(bloc) // part)) == n and brut == _md5(
+                b"".join(_md5(bloc[i:i + part]).digest() for i in range(0, len(bloc), part))).hexdigest():
+            return True
+    return False
+
+
 def envoyer(client, fichier, code):
     """Dépose le fichier et vérifie chaque morceau reçu. Lève ErreurEnvoi au moindre doute."""
     nom = f"{time.strftime('%Y-%m-%d_%Hh%Mm%S')}_{nom_en_ligne(fichier.name)}"
@@ -81,7 +99,7 @@ def envoyer(client, fichier, code):
             _demander(client, f"/storage/v1/object/{ESPACE}/{chemin}", content=bloc,
                       headers={"Content-Type": "application/octet-stream"})
             recu = _demander(client, "/rest/v1/rpc/depot_arrive", json={"p_chemin": chemin}).json() or {}
-            if recu.get("taille") != len(bloc) or recu.get("empreinte") != hashlib.md5(bloc, usedforsecurity=False).hexdigest():
+            if recu.get("taille") != len(bloc) or not meme_empreinte(bloc, recu.get("empreinte")):
                 raise ErreurEnvoi("Le fichier est mal arrivé.")
 
 
