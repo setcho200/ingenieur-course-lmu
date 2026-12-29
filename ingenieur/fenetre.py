@@ -26,7 +26,7 @@ import webbrowser
 from pathlib import Path
 
 import edition
-from ingenieur import assistant, config, diagnostic, dossier, recolte, tableau
+from ingenieur import assistant, config, diagnostic, dossier, envoi, recolte, tableau
 from ingenieur.carnet import Carnet, quelle_ia
 from telemetrie.archive import DOSSIER, Archives
 from telemetrie.autodiagnostic import Autodiagnostic
@@ -114,6 +114,7 @@ class Pont:
         self._diag = diagnostic.DiagnosticLMU()
         self._carnet = None             # tout ce que l'appli calcule et répond (ingenieur/carnet.py)
         self._export = None             # dossier à télécharger : {"etat": encours / pret / rate, "texte", "chemin"}
+        self._menage = False            # « Nettoyer mes données » attend sa confirmation
         self._controle = None           # autodiagnostic de la télémétrie, en cours ou terminé
         self._lampes = {c: {"ok": False, "attente": True, "texte": "Je vérifie..."} for c in ORDRE}
         if manettes is None:
@@ -673,6 +674,19 @@ class Pont:
         elif action == "ouvrir_export":
             if self._export and self._export.get("chemin"):
                 self._ouvrir_fichier(self._export["chemin"])
+        elif action == "nettoyer":
+            if self._en_course():
+                return "Attends la fin de la course : l'envoi pourrait ralentir ta connexion au jeu."
+            self._menage = True
+        elif action == "ne_pas_nettoyer":
+            self._menage = False
+        elif action == "code_envoi":
+            code = envoi.lire_code(valeur)
+            if code is None:
+                return "Ce code n'est pas complet : il a 12 lettres et chiffres."
+            self._modifier("donnees", "jeton_envoi", code)
+        elif action == "nettoyer_confirme":
+            return self._nettoyer()
         elif action == "voir_donnees":
             if not recolte.active(self._cfg) and not (config.dossier() / recolte.DOSSIER / "bilan.txt").exists():
                 return "Rien n'est gardé : tu as choisi « Non »."
@@ -736,7 +750,9 @@ class Pont:
     # ------------------------------------------------------------------ les données de l'utilisateur
     def _panneau_donnees(self):
         x = self._export or {}
-        boutons = [] if x.get("etat") == "encours" else [["exporter", "Télécharger les données"]]
+        if self._menage:
+            return self._panneau_nettoyer()
+        boutons = [] if x.get("etat") == "encours" else [["exporter", "Télécharger les données"], ["nettoyer", "Nettoyer mes données"]]
         if x.get("chemin"):
             boutons.append(["ouvrir_export", "Ouvrir le dossier"])
         boutons += [["voir_donnees", "Voir mes remarques"],
@@ -746,6 +762,56 @@ class Pont:
                     "Il marche pendant la course et après."),
                 "menus": [["garder", GARDER[0], "oui" if recolte.active(self._cfg) else "non", [list(c) for c in GARDER[1]]]],
                 "boutons": boutons}
+
+    def _panneau_nettoyer(self):
+        """Ce qui part, à qui, et ce qui est effacé : dit avant, pas après."""
+        carnets, bruts = envoi.a_nettoyer(config.dossier(), self._carnet and self._carnet.fichier)
+        code = self._cfg.get("donnees", "jeton_envoi", fallback="")
+        p = {"titre": "Nettoyer mes données", "menus": [],
+             "texte": "J'envoie à la personne qui t'a donné ton code : les calculs, la télémétrie allégée, tes sessions, tes questions, celles de ton équipe et "
+                      "les réponses, et les noms des pilotes en course. Jamais ta voix ni tes clés.\n\nUne fois l'envoi vérifié, "
+                      f"j'efface de ce PC les relevés envoyés ({envoi.taille_mo(carnets):.0f} Mo) et les enregistrements complets "
+                      f"({envoi.taille_mo(bruts):.0f} Mo), trop lourds pour être envoyés.\n\nTes courses, tes réglages et ce que l'appli "
+                      "a appris de tes essais restent.",
+             "champs": [["code_envoi", "Ton code d'envoi", f"Code enregistré (…{code[-3:]})" if code else "Colle ton code ici", "Enregistrer"]],
+             "boutons": [["ne_pas_nettoyer", "Annuler"]]}
+        if code:
+            p["boutons"].insert(0, ["nettoyer_confirme", "Envoyer et nettoyer"])
+        return p
+
+    def _en_course(self):
+        suivi = self._suivi()
+        return bool(suivi and suivi.pret() and not suivi.drapeau_a_damier)     # après le drapeau, tout est permis
+
+    def _nettoyer(self):
+        """Envoie le dossier puis libère la place (ingenieur/envoi.py), en arrière-plan."""
+        code = envoi.lire_code(self._cfg.get("donnees", "jeton_envoi", fallback=""))
+        if not self._menage or code is None:
+            return "Il me faut d'abord ton code d'envoi."
+        if self._en_course():
+            return "Attends la fin de la course : l'envoi pourrait ralentir ta connexion au jeu."
+        self._menage = False
+        controle = self._controle.bilan() if self._controle else None
+        self._export = {"etat": "encours", "texte": "J'envoie tes données. Laisse l'appli ouverte."}
+
+        def travail():
+            if self._carnet:            # le carnet du jour part aussi : on le ferme, un nouveau prend la suite
+                self._carnet.fermer()
+                self._carnet = None
+                self._ouvrir_carnet()
+            return envoi.nettoyer(self._version, config.dossier(), code, self._carnet and self._carnet.fichier, controle)
+
+        def fin(r):
+            if isinstance(r, envoi.ErreurEnvoi):
+                self._export = {"etat": "rate", "texte": f"{r} Rien n'a été effacé."}
+            elif isinstance(r, Exception):
+                self._export = {"etat": "rate", "texte": f"L'envoi n'a pas marché : {r}. Rien n'a été effacé."}
+            else:
+                self._export = {"etat": "pret", "texte": f"C'est envoyé et bien arrivé ({max(1, round(r['envoye_mo']))} Mo). "
+                                                         f"{r['libere_mo']:.0f} Mo libérés sur ton PC."}
+
+        self._tache("export", travail, fin)
+        return None
 
     def _ouvrir_carnet(self):
         """Le carnet suit le réglage : ouvert si l'utilisateur garde ses données, fermé sinon."""
@@ -762,8 +828,7 @@ class Pont:
 
     def _exporter(self):
         """Prépare le dossier à télécharger, en arrière-plan. Pendant la course, sans l'enregistrement complet (lourd)."""
-        suivi = self._suivi()
-        en_course = bool(suivi and suivi.pret() and not suivi.drapeau_a_damier)     # après le drapeau, tout est permis
+        en_course = self._en_course()
         controle = self._controle.bilan() if self._controle else None
         self._export = {"etat": "encours", "texte": "Je prépare le dossier, tu peux continuer."}
 

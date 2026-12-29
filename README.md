@@ -7,7 +7,9 @@ quelques mots, à partir de la télémétrie de ta voiture en direct. Et il te p
 il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 
 <p align="center">
-  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Setup.exe"><b>⬇️ Télécharger la dernière version (Windows)</b></a>
+  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Setup.exe"><b>⬇️ Télécharger la version hors ligne (Windows)</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/download/equipe-v0.10.1/IngenieurCourseIA-Equipe-Setup.exe"><b>⬇️ Télécharger la version en équipe</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/setcho200/ingenieur-course-lmu/releases"><b>📦 Toutes les versions et nouveautés</b></a>
 </p>
@@ -16,6 +18,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 
 ## Sommaire
 
+- [Quelle version choisir ?](#quelle-version-choisir-)
 - [Ce qu'il sait faire](#ce-quil-sait-faire)
 - [Ce qu'il te faut](#ce-quil-te-faut)
 - [Installation en 3 minutes](#installation-en-3-minutes)
@@ -25,6 +28,22 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 - [Questions fréquentes et dépannage](#questions-fréquentes-et-dépannage)
 - [Confidentialité](#confidentialité)
 - [Pour les développeurs](#pour-les-développeurs)
+
+---
+
+## Quelle version choisir ?
+
+| | Version hors ligne | Version en équipe |
+|---|---|---|
+| **Pour qui** | Tout le monde, à commencer par une première course | Un équipage qui veut suivre la même course à plusieurs |
+| **Compte** | Aucun | Connexion avec Discord |
+| **Ingénieur à la radio, essais, tableaux** | ✅ | ✅ |
+| **Salle partagée** : planning et course en direct chez tous les équipiers | ❌ | ✅ |
+| **Télécharger et nettoyer mes données** | ✅ | ✅ |
+
+Les deux s'installent côte à côte, chacune avec ses réglages. Au premier lancement, la version en équipe reprend les
+réglages et les essais de la version hors ligne. Elle est plus récente et n'a pas encore été essayée en vraie course : garde
+aussi la version hors ligne sous la main.
 
 ---
 
@@ -82,6 +101,8 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 **🖥️ Une application simple**
 - Un **Accueil** qui vérifie tout (IA, jeu, micro, voix, volant) et te montre la prochaine chose à régler.
 - Des **Courses** à préparer, à suivre en direct et à revoir : relais, arrêts, énergie, pneus, météo, classement.
+- **Mes données** : tout ce que l'appli a lu, calculé et répondu dans un dossier à télécharger, et un bouton pour l'envoyer
+  puis libérer la place sur ton PC.
 - Une **fausse course** intégrée pour tout essayer sans lancer le jeu.
 
 ---
@@ -101,7 +122,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 
 ## Installation en 3 minutes
 
-1. Clique sur **[⬇️ Télécharger](https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Setup.exe)** :
+1. Clique sur **[⬇️ Télécharger la version hors ligne](https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Setup.exe)** :
    le fichier `IngenieurCourseIA-Setup.exe` se télécharge.
 2. Double-clique dessus et suis l'installation (pas besoin de droits administrateur).
    Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**.
@@ -109,6 +130,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 
 **Mettre à jour** : télécharge la nouvelle version et installe-la par-dessus l'ancienne. Tes réglages
 sont conservés. Le numéro de version est affiché dans le titre de la fenêtre.
+Pour la version en équipe, le fichier s'appelle `IngenieurCourseIA-Equipe-Setup.exe` et l'installation est la même.
 Les nouveautés de chaque version sont sur la page **[Toutes les versions](https://github.com/setcho200/ingenieur-course-lmu/releases)**.
 
 ---
@@ -171,7 +193,8 @@ Quand tout est prêt, clique sur **Prendre la piste**.
 **Avant une course importante**, roule quelques tours d'essais avec l'appli ouverte et pose deux ou trois questions.
 
 **Après la course**, « Mes données » (en bas à gauche) puis « Télécharger les données » prépare un dossier dans tes
-Téléchargements. Rien n'est envoyé : c'est toi qui choisis à qui le donner.
+Téléchargements. Rien n'est envoyé : c'est toi qui choisis à qui le donner. Pour l'envoyer en ligne et libérer de la
+place sur ton PC, choisis « Nettoyer mes données » (il faut un code d'envoi).
 
 ---
 
@@ -277,8 +300,11 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
   que l'appli a lu, calculé et répondu, pour la vérifier. Il marche pendant la course et après. Il contient les noms des
   pilotes en course et ce que tu as dit à la radio (en texte), mais ni clé, ni jeton, ni ta voix. **Rien n'est envoyé** :
   c'est toi qui choisis à qui donner le fichier.
+- **Nettoyer mes données** : seulement si tu le confirmes, l'appli envoie ce même dossier dans un espace en ligne privé
+  (Supabase), que seule la personne qui t'a donné ton code peut ouvrir. Une fois l'envoi vérifié, elle efface de ton PC
+  les relevés envoyés et les enregistrements complets, qui eux ne sont pas envoyés. Tes courses et tes essais restent.
 - Pour améliorer l'IA un jour, l'appli range aussi tes sessions et tes réactions à l'ingénieur dans le dossier `recolte`
-  des réglages : sans ton nom ni ta voix, les phrases de la radio à part. **Rien n'est envoyé.** Dans Mes données, tu
+  des réglages : sans ton nom ni ta voix, les phrases de la radio à part. **Ce dossier n'est pas envoyé.** Dans Mes données, tu
   peux les voir, les effacer ou arrêter. Les effacer supprime aussi les enregistrements complets, mais ne touche ni à la page Revoir ni aux dernières radios (dossier `radio`).
 
 ---
@@ -309,6 +335,7 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 | `ingenieur/` | cerveau, savoir LMU, écoute, voix, effet radio, micro, manettes, radio, analyse continue |
 | `ingenieur/recolte.py` | les données rangées sur le PC pour améliorer l'IA plus tard (aucun envoi) |
 | `ingenieur/carnet.py`, `ingenieur/dossier.py`, `ingenieur/revue.py` | tout ce que l'appli calcule et répond, le dossier à télécharger, les prévisions comparées au réel |
+| `ingenieur/envoi.py`, `service/donnees.sql` | « Nettoyer mes données » : l'envoi en ligne, vérifié avant d'effacer |
 | `telemetrie/` | lecture de la mémoire partagée `LMU_Data`, suivi de course, circuits, rangement par thèmes |
 | `texte.py` / `lancer_texte.bat` | discuter au clavier, sans micro ni voix |
 | `telemetrie_lmu.py` / `lmu_*.bat` | afficher la télémétrie, imiter le jeu, serveur local |
