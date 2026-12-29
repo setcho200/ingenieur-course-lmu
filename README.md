@@ -171,7 +171,8 @@ Quand tout est prêt, clique sur **Prendre la piste**.
 **Avant une course importante**, roule quelques tours d'essais avec l'appli ouverte et pose deux ou trois questions.
 
 **Après la course**, « Mes données » (en bas à gauche) puis « Télécharger les données » prépare un dossier dans tes
-Téléchargements. Rien n'est envoyé : c'est toi qui choisis à qui le donner.
+Téléchargements. Rien n'est envoyé : c'est toi qui choisis à qui le donner. Pour l'envoyer en ligne et libérer de la
+place sur ton PC, choisis « Nettoyer mes données » (il faut un code d'envoi).
 
 ---
 
@@ -277,8 +278,11 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
   que l'appli a lu, calculé et répondu, pour la vérifier. Il marche pendant la course et après. Il contient les noms des
   pilotes en course et ce que tu as dit à la radio (en texte), mais ni clé, ni jeton, ni ta voix. **Rien n'est envoyé** :
   c'est toi qui choisis à qui donner le fichier.
+- **Nettoyer mes données** : seulement si tu le confirmes, l'appli envoie ce même dossier dans un espace en ligne privé
+  (Supabase), que seule la personne qui t'a donné ton code peut ouvrir. Une fois l'envoi vérifié, elle efface de ton PC
+  les relevés envoyés et les enregistrements complets, qui eux ne sont pas envoyés. Tes courses et tes essais restent.
 - Pour améliorer l'IA un jour, l'appli range aussi tes sessions et tes réactions à l'ingénieur dans le dossier `recolte`
-  des réglages : sans ton nom ni ta voix, les phrases de la radio à part. **Rien n'est envoyé.** Dans Mes données, tu
+  des réglages : sans ton nom ni ta voix, les phrases de la radio à part. **Ce dossier n'est pas envoyé.** Dans Mes données, tu
   peux les voir, les effacer ou arrêter. Les effacer supprime aussi les enregistrements complets, mais ne touche ni à la page Revoir ni aux dernières radios (dossier `radio`).
 
 ---
@@ -309,6 +313,7 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 | `ingenieur/` | cerveau, savoir LMU, écoute, voix, effet radio, micro, manettes, radio, analyse continue |
 | `ingenieur/recolte.py` | les données rangées sur le PC pour améliorer l'IA plus tard (aucun envoi) |
 | `ingenieur/carnet.py`, `ingenieur/dossier.py`, `ingenieur/revue.py` | tout ce que l'appli calcule et répond, le dossier à télécharger, les prévisions comparées au réel |
+| `ingenieur/envoi.py`, `service/donnees.sql` | « Nettoyer mes données » : l'envoi en ligne, vérifié avant d'effacer |
 | `telemetrie/` | lecture de la mémoire partagée `LMU_Data`, suivi de course, circuits, rangement par thèmes |
 | `texte.py` / `lancer_texte.bat` | discuter au clavier, sans micro ni voix |
 | `telemetrie_lmu.py` / `lmu_*.bat` | afficher la télémétrie, imiter le jeu, serveur local |
