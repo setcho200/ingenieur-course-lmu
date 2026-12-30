@@ -151,7 +151,19 @@ class SurveillanceManettes(threading.Thread):
         sticks = {}
         self.pret.set()
         while True:
-            for ev in pygame.event.get():
+            try:
+                evenements = pygame.event.get()
+            except pygame.error as err:     # « video system not initialized » : l'appli se ferme, ou pygame a été coupé
+                time.sleep(1)
+                try:
+                    pygame.display.init()
+                    pygame.joystick.init()
+                    self.erreur = None
+                except Exception:
+                    self.erreur = str(err)
+                sticks = {}
+                continue
+            for ev in evenements:
                 if ev.type == pygame.JOYDEVICEADDED:
                     j = pygame.joystick.Joystick(ev.device_index)
                     sticks[j.get_instance_id()] = j
