@@ -411,6 +411,11 @@ def _rythme_normal(tours, i):
     return statistics.median(voisins) if len(voisins) >= 3 else None
 
 
+def _arrets(c):
+    """Mes vrais arrêts : en essais, sortir du garage ou y rentrer n'en est pas un."""
+    return [a for a in c.get("arrets") or [] if not a.get("garage")]
+
+
 def _temps_arret(c, a):
     """Temps immobile prévu pour cet arrêt, d'après tous les arrêts mesurés de la classe."""
     cout = c.get("cout_arret")
@@ -422,7 +427,7 @@ def _temps_arret(c, a):
 def pertes(c, pilotes):
     """Les moments où du temps s'est perdu : [{n, s, titre, detail, d}], du plus coûteux au moins coûteux."""
     tours, res = [t for t in c["tours"] if t.get("temps")], []
-    for a in c.get("arrets") or []:
+    for a in _arrets(c):
         prevu = _temps_arret(c, a)
         if prevu is not None and a["duree_arret_s"] - prevu >= PERTE_ARRET_S:
             t = next((t for t in tours if t["num"] >= a["tour"]), tours[-1])
@@ -477,7 +482,7 @@ def revoir(c):
         r["g0"], r["g1"] = avant if avant is not None else par_tour[dans[0]] if dans else None, par_tour[dans[-1]] if dans else None
     perdu = pertes(c, pilotes) if c.get("est_course") else []
     arrets = []
-    for a in c.get("arrets") or []:
+    for a in _arrets(c):
         prevu = _temps_arret(c, a)
         apres = next((t for t in tours if t["num"] > a["tour"] + 1), None)
         arrets.append({"tour": a["tour"], "d": pilotes.index(apres.get("pilote") or "Pilote") if apres else None,

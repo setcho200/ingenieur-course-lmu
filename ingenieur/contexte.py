@@ -321,12 +321,13 @@ def sections(suivi):
         strat.append(f"autonomie réelle {cb['tours_restants']} tours (limitée par {cb['limitant']}) : "
                      f"encore {st.get('tours_complets_restants')} tour(s) complet(s) après celui-ci, "
                      f"dernier tour possible = tour {st.get('dernier_tour_possible')}")
-    if st.get("tours_avant_arrivee") is not None:
+    course = s.get("est_course", True)      # en essais, « l'arrivée » et les arrêts qui restent n'ont pas de sens
+    if course and st.get("tours_avant_arrivee") is not None:
         strat.append(f"arrivée estimée dans {st['tours_avant_arrivee']} tours (tour {st['tour_arrivee']}, "
                      f"{'selon le temps restant, le leader et les arrêts à venir' if st.get('base_fin') == 'temps' else 'nombre de tours'})")
     if st.get("tours_par_relais_plein"):
         strat.append(f"relais complet = {st['tours_par_relais_plein']} tours")
-    if st.get("arrets_necessaires") is not None:
+    if course and st.get("arrets_necessaires") is not None:
         if st["arrets_necessaires"] == 0:
             strat.append(f"PAS D'ARRÊT NÉCESSAIRE jusqu'à l'arrivée (marge {st.get('marge_a_l_arrivee_tours')} tour"
                          + (f", {st['marge_a_l_arrivee_l']} L" if st.get("marge_a_l_arrivee_l") is not None else "") + ")")
@@ -388,12 +389,14 @@ def sections(suivi):
     pn = a.get("pneus", {})
     if pn.get("roues"):
         bloc = [f"PNEUS ({pn.get('compose') or '?'}, {'au moins ' if pn.get('age_connu') is False else ''}{pn['tours_sur_ces_pneus']} tours dessus) : "
-                "usure restante, usure/tour, temp. int/centre/ext, pression, frein"]
+                "usure restante, usure/tour, température du cœur de la gomme (celle à dire), surface int/centre/ext, pression, frein"]
         for nom, x in pn["roues"].items():
             ligne = (f"  {nom} : {x['usure_restante']:.0f} %, {x['usure_par_tour'] if x['usure_par_tour'] is not None else '-'} %/tour, "
-                     f"{'/'.join(f'{y:.0f}' for y in x['temp_int_centre_ext'])} °C"
-                     + (f" (optimum {x['temp_optimale']:.0f})" if x.get("temp_optimale") else "")
-                     + f", {x['pression_kpa']:.0f} kPa, frein {x['temp_frein'] or '-'} °C")
+                     + ("températures et pression inconnues au garage" if x["temp_int_centre_ext"] is None else
+                        (f"cœur {x['temp_interne']:.0f} °C" if x.get("temp_interne") else "cœur inconnu")
+                        + (f" (optimum {x['temp_optimale']:.0f})" if x.get("temp_optimale") else "")
+                        + f", surface {'/'.join(f'{y:.0f}' for y in x['temp_int_centre_ext'])} °C, {x['pression_kpa']:.0f} kPa")
+                     + f", frein {x['temp_frein'] or '-'} °C")
             if x.get("frein_restant_pct") is not None:
                 ligne += f" (usure frein : reste {x['frein_restant_pct']} %)"
             if x.get("usure_fin_relais") is not None:
@@ -808,7 +811,7 @@ def briefing(suivi, agent=None, role=None):
     morceaux = [f"{s['type']}{' (SIMULATION DE TEST)' if e.get('simulation') else ''} à {s['circuit']}, drapeau {drapeau}"
                 + (f", reste {duree_courte(s['temps_restant_s'])}" if s.get("temps_restant_s") else "")]
     morceaux.append(f"P{j['position_classe']} en {j['classe']} (P{j['position']} au général), tour {j['tours_completes'] + 1}"
-                    + (f" sur environ {st['tour_arrivee']}" if st.get("tour_arrivee") else "")
+                    + (f" sur environ {st['tour_arrivee']}" if st.get("tour_arrivee") and s.get("est_course", True) else "")
                     + (", AUX STANDS" if j.get("aux_stands") else ""))
     rythme = f"dernier tour {t(r['dernier'])}"
     if r.get("moyenne_3"):
@@ -819,7 +822,7 @@ def briefing(suivi, agent=None, role=None):
     morceaux.append(rythme)
     if cb.get("tours_restants") is not None:
         txt = (f"autonomie {cb['tours_restants']} tours ({cb['limitant']}), dernier tour possible {st.get('dernier_tour_possible')}")
-        if st.get("arrets_necessaires") is not None:
+        if st.get("arrets_necessaires") is not None and s.get("est_course", True):
             txt += f", {st['arrets_necessaires']} arrêt(s) d'ici l'arrivée"
         morceaux.append(txt)
     elif cb.get("litres") is not None:

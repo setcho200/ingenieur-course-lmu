@@ -72,7 +72,7 @@ def _comparer(x):
     case("Essence", r"Essence$", lu["essence_l"], 0.6)
     case("Température de piste", r"(Piste$|Pluie,)", lu["piste_c"], 0.6)
     if "Pneus" in t:
-        gomme = [nombre(v) for v in re.findall(r"^(\d+ %)", t["Pneus"], re.M)][:4]
+        gomme = [nombre(v) or 0.0 for v in re.findall(r"^(\d+ %|Crevé)", t["Pneus"], re.M)][:4]
         if len(gomme) == 4:
             res += [("Gomme restante", a, b, 0.6) for a, b in zip(gomme, lu["gomme_pct"])]
     rangs = {}
