@@ -9,7 +9,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 <p align="center">
   <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Setup.exe"><b>⬇️ Télécharger la version hors ligne (Windows)</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/download/equipe-v0.10.1/IngenieurCourseIA-Equipe-Setup.exe"><b>⬇️ Télécharger la version en équipe</b></a>
+  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/download/equipe-v0.10.2/IngenieurCourseIA-Equipe-Setup.exe"><b>⬇️ Télécharger la version en équipe</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/setcho200/ingenieur-course-lmu/releases"><b>📦 Toutes les versions et nouveautés</b></a>
 </p>
@@ -101,7 +101,7 @@ aussi la version hors ligne sous la main.
 **🖥️ Une application simple**
 - Un **Accueil** qui vérifie tout (IA, jeu, micro, voix, volant) et te montre la prochaine chose à régler.
 - Des **Courses** à préparer, à suivre en direct et à revoir : relais, arrêts, énergie, pneus, météo, classement.
-- **Mes données** : tout ce que l'appli a lu, calculé et répondu dans un dossier à télécharger, et un bouton pour l'envoyer
+- **Mes données** : tout ce que l'appli a lu, calculé, affiché et répondu dans un dossier à télécharger, et un bouton pour l'envoyer
   puis libérer la place sur ton PC.
 - Une **fausse course** intégrée pour tout essayer sans lancer le jeu.
 
@@ -297,7 +297,7 @@ tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse l
 - Seuls le texte de ta question et un résumé de la télémétrie partent vers l'IA que tu as choisie.
 - L'historique de tes tours est enregistré dans `%APPDATA%\IngenieurCourseIA\historique` pour les analyses.
 - **Mes données** (en bas à gauche) : « Télécharger les données » prépare dans Téléchargements un dossier avec tout ce
-  que l'appli a lu, calculé et répondu, pour la vérifier. Il marche pendant la course et après. Il contient les noms des
+  que l'appli a lu, calculé, affiché et répondu, pour la vérifier. Il marche pendant la course et après. Il contient les noms des
   pilotes en course et ce que tu as dit à la radio (en texte), mais ni clé, ni jeton, ni ta voix. **Rien n'est envoyé** :
   c'est toi qui choisis à qui donner le fichier.
 - **Nettoyer mes données** : seulement si tu le confirmes, l'appli envoie ce même dossier dans un espace en ligne privé

@@ -12,6 +12,7 @@ import io
 import json
 import statistics
 
+from ingenieur import affichage
 from telemetrie.archive import DOSSIER, Archives
 
 SUITE_CONSO = 3        # la conso prévue est comparée à la moyenne des 3 tours suivants
@@ -182,6 +183,8 @@ def rapport(lignes, bilans_):
     coupures = [x for x in lignes if x["genre"] == "lecture" and x.get("etat") != "ok"]
     if coupures:
         l.append(f"- Moments sans lecture du jeu : {len(coupures)}, le dernier à {coupures[-1]['quand']} ({coupures[-1]['etat']})")
+
+    l += [""] + affichage.en_francais(lignes)
 
     l += ["", "## Prévu et réel"]
     for s, comparaisons in bilans_:
