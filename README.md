@@ -206,6 +206,9 @@ Quand tout est prêt, clique sur **Prendre la piste**.
 Téléchargements. Rien n'est envoyé : c'est toi qui choisis à qui le donner. Pour l'envoyer en ligne et libérer de la
 place sur ton PC, choisis « Nettoyer mes données » (il faut un code d'envoi).
 
+**Pour vérifier la télémétrie** : dans LMU, active « Automatically Record Telemetry » (réglages Gameplay). Le jeu enregistre alors
+lui-même tes pneus et la météo, et l'appli les compare à ce qu'elle a lu dans `bilan.md`.
+
 ---
 
 ## En course

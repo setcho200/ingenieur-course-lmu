@@ -62,7 +62,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --windowed --name ${{ env.EDITION_CODE }}
           --icon installeur/suboptimal.ico --collect-all faster_whisper --collect-all ctranslate2
-          --collect-binaries onnxruntime --hidden-import pygame._sdl2.audio
+          --collect-binaries onnxruntime --collect-all duckdb --hidden-import pygame._sdl2.audio
           --collect-submodules telemetrie --collect-submodules ingenieur --add-data "voix_kitten;voix_kitten" --add-data "espeak-ng;espeak-ng"
           --add-data "fenetre;fenetre" --collect-all webview
           app.py
