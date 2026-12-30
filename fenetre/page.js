@@ -198,7 +198,7 @@ function avantDeRouler(roule) {
   cacher($('regler'), roule || !(m && m.bouton));
   if (m && m.bouton) { texte($('regler'), m.bouton); $('regler').onclick = () => (m.action === 'ouvrir' ? ouvrir(m.cle) : agir(m.cle, m.action)); }
   $('rouler').className = m && !roule ? 'sec' : 'go'; texte($('rouler'), roule ? 'Voir la course en direct' : m ? 'Rouler quand même' : 'Prendre la piste');
-  cacher($('suivre'), roule); texte($('suivre'), etat.suivi ? 'Arrêter d\'enregistrer' : 'Enregistrer sans la voix');
+  cacher($('suivre'), roule); texte($('suivre'), etat.suivi ? 'Arrêter de suivre' : 'Suivre sans la voix');
   cacher($('essais'), !etat.suivi); if (etat.suivi) texte($('essais'), phraseEssais(etat.essais));
   const cle = JSON.stringify(etat.lampes); if ($('lampes').dataset.cle === cle) return; $('lampes').dataset.cle = cle;
   const actif = document.activeElement?.dataset?.ouvrir;

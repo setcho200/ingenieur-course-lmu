@@ -20,7 +20,7 @@ main{overflow-y:auto;display:flex;flex-direction:column;scrollbar-color:#2c6356 
 #rail button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:60px;width:100%;font-size:12px;font-weight:600;color:var(--doux);border-left:3px solid transparent}
 #rail button:hover{color:var(--encre)}
 #rail [aria-current]{border-left-color:var(--acte);background:#122420;color:var(--encre)}#rail [aria-current] .ic{stroke:var(--acte)}
-#rail i{margin-top:auto}#rail img{width:44px;height:44px;margin:2px auto 8px}#rail button{line-height:1.15}
+#rail i{margin-top:auto}#rail img{width:44px;height:44px;margin:2px auto 8px}#rail button{line-height:1.15;padding:6px 0;flex-shrink:0;text-wrap:balance}
 
 /* chiffres du haut */
 .kp{flex:none;display:flex;flex-wrap:wrap;gap:6px;padding:8px 8px 0}
@@ -177,7 +177,7 @@ aside h2{font-size:15px}#vu{color:var(--doux);font-size:12px;margin-bottom:8px}
 .ctl p{font-size:16px;font-weight:600}.ctl.ok p{color:#6fe3a6}.ctl.souci p{color:var(--alerte)}.ctl dl{margin-top:8px;font-size:14px;user-select:text}.ctl dl div{display:grid;grid-template-columns:170px 1fr;gap:12px;border-top:1px solid var(--bord);padding:6px 0}
 .ctl dt{font-weight:600}.ctl dd{color:var(--doux);display:grid;grid-template-columns:82px 1fr}.ctl dd b{font-weight:600}.ctl .ok dd b{color:#6fe3a6}.ctl .souci dd,.ctl .souci dd b{color:var(--alerte)}
 #app.seul{grid-template-columns:minmax(0,1fr)}
-.dep{max-width:1180px;width:100%;margin:0 auto}.dep>img,#accueil>img{height:92px;width:242px;object-fit:contain;object-position:left}.large.dep h1{font-size:36px}
+.dep{max-width:1180px;width:100%;margin:0 auto}.dep>img,#accueil>img{width:min(400px,60vw);aspect-ratio:2000/760;border:1px solid var(--bord);border-radius:12px}.large.dep h1{font-size:36px}
 .etp{display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px;align-items:start}.etp ol{list-style:none;padding:0;display:grid;gap:6px}.etp .rang{margin-top:18px}
 .etp li button{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;text-align:left;padding:4px 12px;border:1px solid var(--bord);border-radius:7px;font-weight:600}.etp li b{font-size:20px;color:var(--doux);width:16px}.etp li small{display:block;font-size:12.5px;font-weight:500;color:var(--doux)}.etp li .man{color:var(--alerte)}
 .etp li button:hover{border-color:var(--trait)}.etp [aria-current]{border-color:var(--acte);background:#122a1c}.etp [aria-current] b{color:var(--acte)}
