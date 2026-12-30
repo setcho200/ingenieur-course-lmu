@@ -40,6 +40,9 @@ class Voix:
     moteur = dernier_moteur = "windows"
     sortie_trouvee = True
 
+    def nom_sortie(self):
+        return "Casque"
+
     def __init__(self, dits):
         self.dits = dits
 
@@ -102,7 +105,7 @@ class TestBoucle(unittest.TestCase):
                     appuis["n"] = 2
                     return file.pop(0)
             fausse_voix = types.ModuleType("ingenieur.voix")
-            fausse_voix.Voix = types.SimpleNamespace(depuis_config=lambda v, agent="ingenieur": Voix(dits))
+            fausse_voix.Voix = types.SimpleNamespace(depuis_config=lambda v, agent="ingenieur", ton="": Voix(dits))
             micro = types.SimpleNamespace(demarrer=lambda: None, arreter=lambda: [0] * 16000)
             radio.appuye = appuye
             with mock.patch.object(moteur, "charger_ecoute", lambda *a: Ecoute()), \

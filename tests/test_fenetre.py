@@ -25,6 +25,9 @@ class FauxVolant:
     def annuler_capture(self):
         self.rappel = None
 
+    def est_appuye(self, nom, bouton):
+        return (nom, bouton) == ("MOZA R9", 6)
+
 
 MOZA = {"nom": "MOZA R9", "marque": "Moza", "genre": "volant"}
 
@@ -69,6 +72,7 @@ class TestFenetre(unittest.TestCase):
         self.assertTrue(self.pont.etat()["capture"])
         self.pont._manettes.rappel("MOZA R9", 6)
         self.assertFalse(self.pont.etat()["capture"])
+        self.assertEqual(self.pont.etat()["appui"], {"radio": True, "strategie": False})
         self.assertEqual(self.pont._lampes["volant"], {"ok": True, "attente": False, "texte": "Moza, bouton 7."})
         self.assertEqual(config.charger()["volant"]["bouton"], "6")
 
@@ -103,9 +107,49 @@ class TestFenetre(unittest.TestCase):
             self.assertIsNone(self.pont.agir("claude", "mode_ia", "api"))
             self.assertIn("champs", self.pont.panneau("claude"))
 
-    def test_reglage_fin_de_la_fenetre_classique_conserve(self):
+    def test_une_touche_du_clavier(self):
+        self.pont.touche(70, "F")                       # sans capture en cours, taper au clavier ne règle rien
+        self.assertEqual(self.pont._liaison("radio")[1], -1)
+        self.pont.agir("volant", "choisir_bouton", "radio")
+        self.pont.touche(27, "Échap")
+        self.assertEqual((self.pont.etat()["capture"], self.pont._liaison("radio")[1]), ("", -1))
+        self.pont.agir("volant", "choisir_bouton", "radio")
+        self.pont.touche(70, "F")
+        self.assertEqual(self.pont._liaison("radio"), ("Clavier", 70, "Touche F"))
+        self.assertTrue(self.pont._lampes["volant"]["ok"])
+
+    def test_un_bouton_ne_sert_qu_a_une_chose(self):
+        for quoi in ("radio", "strategie"):
+            self.pont.agir("volant", "choisir_bouton", quoi)
+            self.pont.touche(70, "F")
+        self.assertEqual((self.pont._liaison("radio")[1], self.pont._liaison("strategie")[1]), (-1, 70))
+        self.pont.agir("volant", "effacer_bouton", "strategie")
+        self.assertEqual(self.pont._liaison("strategie")[1], -1)
+
+    def test_tous_les_reglages_sur_une_page(self):
+        cartes = json.loads(json.dumps(self.pont.reglages()))
+        self.assertEqual([c["cle"] for c in cartes], list(fenetre.CARTES))
+        dans_la_page = {m[0] for c in cartes for m in c["menus"]}
+        self.assertLessEqual({f"{r[2]}.{r[3]}" for r in fenetre.REGLAGES}, dans_la_page)
+
+    def test_page_de_depart_une_seule_fois(self):
+        self.assertFalse(self.pont.etat()["regle"])
+        self.pont.agir("appli", "regle", True)
+        self.assertTrue(fenetre.Pont("test", FauxVolant()).etat()["regle"])
+
+    def test_course_simple_sans_planning(self):
+        suivi = mock.MagicMock()
+        with mock.patch.object(self.pont, "_suivi", return_value=suivi), mock.patch.object(self.pont, "_equipe") as equipe, \
+                mock.patch.object(fenetre.tableau, "direct", return_value=None) as direct:
+            self.pont.direct(False)
+            equipe.assert_not_called()
+            self.assertIsNone(direct.call_args.args[1])
+            self.pont.direct()
+            equipe.assert_called_once()
+
+    def test_reglage_fait_a_la_main_conserve(self):
         self.pont._modifier("voix", "effet_radio", "45")
-        menu = next(m for m in self.pont.panneau("reglages")["menus"] if m[0] == "voix.effet_radio")
+        menu = next(m for m in self.pont.panneau("voix")["menus"] if m[0] == "voix.effet_radio")
         self.assertEqual(menu[2], "45")
         self.assertIn("45", [v for v, _ in menu[3]])
 

@@ -9,6 +9,7 @@ const MOMENTS = { preparer: ['À venir', 'Préparation'], direct: ['En cours', '
 const vue = () => TU.vues[page] || page;                     // le dashboard ouvert : « direct », ou « d123 » pour un dashboard créé
 const perso = () => TU.perso.find((d) => d.id === vue());
 const VENU = 'Préparation : ';                               // une tuile de la préparation posée sur le direct ou le bilan
+const pasPret = () => !TU.plein || (page === 'direct' && !E.direct);  // sans chiffres, les tuiles n'ont pas leur vraie taille
 const enModif = () => TU.avant !== null;
 const grille = () => $('page').querySelector('.gr');
 const tuiles = () => [...$('page').querySelectorAll('.gr>.pn[data-k]')];
@@ -62,7 +63,7 @@ function disposer() { // applique la disposition choisie à la page qui vient d'
 }
 function poser(D) { tuiles().forEach((e) => { const t = D[e.dataset.k]; cacher(e, !!t.off); if (!t.off) { e.style.gridColumn = `${t.x + 1} / span ${t.w}`; e.style.gridRow = `${t.y + 1} / span ${t.h}`; } }); }
 function barreModif() {
-  cacher($('modif'), !enModif()); document.querySelector('[data-a=modifier]')?.toggleAttribute('disabled', enModif() || !TU.plein);
+  cacher($('modif'), !enModif()); document.querySelector('[data-a=modifier]')?.toggleAttribute('disabled', enModif() || pasPret()); document.querySelector('[data-a=nouveau-dash]')?.toggleAttribute('disabled', enModif() || pasPret());
   if (!enModif()) return;
   const D = TU.pages[vue()], la = tuiles().map((e) => e.dataset.k), off = la.filter((k) => D[k]?.off);
   const libres = [...off, ...TU.dispo.map(([k]) => k)], ici = libres.filter((k) => !k.startsWith(VENU)), venues = libres.filter((k) => k.startsWith(VENU));
@@ -85,9 +86,10 @@ function finirModif() { // rien n'a changé : la page garde sa disposition d'ori
 function onglets() {
   const z = $('dashs'), L = [[page, MOMENTS[page]?.[1]], ...TU.perso.filter((d) => d.page === page).map((d) => [d.id, d.nom])];
   cacher(z, !MOMENTS[page]); if (z.hidden) return;
-  const cle = JSON.stringify([page, vue(), L, enModif()]); if (z.dataset.cle === cle) return; z.dataset.cle = cle;
+  const attend = page === 'direct' && !E.direct, cle = JSON.stringify([page, vue(), L, enModif(), E.mode, attend]); if (z.dataset.cle === cle) return; z.dataset.cle = cle;
   const f = enModif() ? 'disabled' : '';
-  z.innerHTML = `<button class="bt" data-go="courses">‹ Courses</button><span class="tg ${page === 'direct' ? '' : page === 'revoir' ? 'st' : 'eau'}">${MOMENTS[page][0]}</span>`
+  const retour = { courses: 'Endurance', historique: 'Historique' }[E.mode];
+  z.innerHTML = `${retour ? `<button class="bt" data-go="${E.mode}">‹ ${retour}</button>` : ''}<span class="tg ${attend || page === 'revoir' ? 'st' : page === 'direct' ? '' : 'eau'}">${attend ? 'En attente' : MOMENTS[page][0]}</span>`
     + `<div class="ong">${L.map(([id, n]) => `<button data-a="dashboard" data-v="${id}" ${id === vue() ? 'aria-current="page"' : ''} ${f}>${esc(n)}</button>`).join('')}</div>`
     + `<button class="bt" data-a="nouveau-dash" ${f}>+ Nouveau dashboard</button><button class="bt fin" data-a="modifier" ${f}>Modifier mon dashboard</button>`;
 }
@@ -97,11 +99,11 @@ function jeter(id) { TU.perso = TU.perso.filter((d) => d.id !== id); delete TU.p
 const ACT_TUILES = {
   dashboard(id) { TU.vues[page] = id; $('page').scrollTop = 0; rendre(); },
   'nouveau-dash'() { // vide, ouvert en modification : on y pose les tuiles qu'on veut
-    if (enModif() || !TU.plein) return; const id = 'd' + Date.now(), pris = TU.perso.map((d) => d.nom); let n = 1; while (pris.includes('Mon dashboard' + (n > 1 ? ' ' + n : ''))) n++;
+    if (enModif() || pasPret()) return; const id = 'd' + Date.now(), pris = TU.perso.map((d) => d.nom); let n = 1; while (pris.includes('Mon dashboard' + (n > 1 ? ' ' + n : ''))) n++;
     TU.perso.push({ id, nom: 'Mon dashboard' + (n > 1 ? ' ' + n : ''), page }); TU.vues[page] = id; TU.pages[id] = {}; TU.avant = { d: null, neuf: true }; garderPerso(); $('page').scrollTop = 0; rendre(); $('nom-dash').focus(); $('nom-dash').select();
   },
   'jeter-dash'(v, b) { if (b.dataset.sur !== '1') { b.dataset.sur = '1'; b.textContent = 'Appuie encore pour confirmer'; return; } jeter(vue()); TU.avant = TU.origine = null; b.dataset.sur = ''; b.textContent = 'Supprimer ce dashboard'; rendre(); },
-  modifier() { if (!TU.plein || enModif()) return; TU.avant = { d: TU.pages[vue()] ? cloner(TU.pages[vue()]) : null }; if (!TU.pages[vue()]) mesurerOrigine(); rendre(); $('fini').focus(); },
+  modifier() { if (pasPret() || enModif()) return; TU.avant = { d: TU.pages[vue()] ? cloner(TU.pages[vue()]) : null }; if (!TU.pages[vue()]) mesurerOrigine(); rendre(); $('fini').focus(); },
   fini() { const id = vue(), vide_ = perso() && !Object.keys(TU.pages[id] || {}).length; finirModif(); if (vide_) jeter(id); else garderDisposition(); rendre(); },
   'annuler-modif'() { if (TU.avant.neuf) { TU.avant = null; jeter(vue()); return rendre(); } const d = TU.avant.d; TU.origine = null; finirModif(); if (d) TU.pages[vue()] = d; else delete TU.pages[vue()]; garderDisposition(); rendre(); },
   origine() { delete TU.pages[vue()]; const a = TU.avant; TU.avant = null; rendre(); TU.avant = a; mesurerOrigine(); garderDisposition(); rendre(); },
