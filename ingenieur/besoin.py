@@ -16,13 +16,26 @@ from dataclasses import dataclass
 
 from ingenieur.contexte import _sans_accents, sujets_question
 
-MOTS = {"bagarre": 12, "urgence": 15, "stands": 30}  # mots au plus selon le moment (20 sinon)
-MOTS_NATURE = {"chiffre": 8, "avis": 8, "emotion": 8, "decision": 15, "comparaison": 14, "ou": 16, "pourquoi": 16, "point": 26}  # une info demandée = une info donnée
+# Mots visés. Premier essai en jeu (30 déc. 2026) : à 8 et 15 mots, la voix coupait la partie utile (« Virage 12, c'est là que
+# tu perds » sans dire pourquoi ni quoi faire). Court, mais une réponse complète.
+MOTS = {"bagarre": 14, "urgence": 18, "stands": 32}  # selon le moment
+MOTS_NATURE = {"chiffre": 12, "avis": 14, "emotion": 12, "decision": 24, "comparaison": 24, "ou": 28, "pourquoi": 28, "point": 34,
+               "mesure": 24, "reference": 22, "remarque": 28, "reponse": 24}
+SENS = 1.5      # la voix ne coupe qu'au-delà de ce dépassement : une phrase utile vaut mieux qu'un compte juste
 # Ce que « parle moins » change aussi aux RÉPONSES (ingenieur/memoire_pilote.py)
 MOTS_VOLUME = {"urgences": 0.6, "minimum": 0.4, "moins": 0.6, "plus": 1.6}
 
 # L'ordre compte : la première nature reconnue gagne.
+_REMARQUE = (r"\btu (ne |me |m.|te |t.|le |la |les |n.)*(dis|parles?|reponds?|redis|repetes?|prononces?|racontes?|bases?s?|trompes?|as dit|as repondu)\b",
+             r"\bt.(as|es) (pas )?(besoin|repondu|dit|compris|trompe|a cote|bete|nul)", r"\btu (n.)?(as|es) (pas )?(besoin|compris|a cote|trop|tres|vague)",
+             r"\b(tes|les|ta|la) reponses?\b", r"\bta voix\b", r"il faut(drait)? (plutot )?que tu\b", r"avant de (me )?dire",
+             r"\bverifi(er|es?|ez)\b.{0,30}\b(tours?|chiffres?|mesures?|donnees|telemetrie)\b",
+             r"c.est pas (ce que|les infos|ma question|la question|ca que)", r"\bn.importe quoi\b", r"a cote de la plaque")
+# « tu me dis l'écart ? », « tu peux me dire... », « qu'est-ce que tu dis de... » : une vraie question, pas une remarque sur lui
+_DEMANDE = (r"\btu (peux|pourrais|m.entends|me recois|me dis (quand|si|combien|l|ma|mon|mes|le|la|les)\b)", r"^(dis|donne).moi", r"^qu.est.ce que tu")
 MOTIFS = [
+    ("mesure", (r"(?<!vitesse )(temperature|pression|usure)s?\b(?!.*\b(piste|air|dehors)\b)",)),
+    ("reference", (r"temps (de |a )?(reference|viser|battre|faire)", r"quel (temps|chrono) (est.ce que )?(je|on|il faut)", r"\breference\b")),
     # Demande explicite de précision : là, et là seulement, on détaille.
     ("detail", (r"detaill", r"\bexplique", r"precisement", r"au centieme", r"en detail", r"developpe",
                 r"secteur par secteur")),
@@ -37,7 +50,7 @@ MOTIFS = [
     ("pourquoi", (r"pourquoi", r"comment ca se fait", r"d.ou (ca )?vient", r"la cause")),
     ("decision", (r"je (dois|devrais|peux|rentre|m.arrete|reste|pousse|leve|double|tente|le |la |les |mets|passe|garde|"
                   r"continue|laisse|defend|attaque)", r"est.ce que je", r"on (rentre|double|reste|fait quoi|tente|peut|mets|met)\b",
-                  r"vaut mieux", r"faut.il", r"il faut", r"je fais quoi", r"(ca )?vaut le coup", r"interessant", r"\bou pas\b",
+                  r"vaut mieux", r"faut.il", r"il faut", r"je fais quoi", r"(ca )?vaut le coup", r"interessant", r"\w+ \w+ \w+ .*\bou pas\b",
                   r"c.est le moment", r"conseil", r"qu.est.ce que je fais")),
     ("point", (r"\bpoint\b(?!e)", r"bilan", r"resume", r"situation", r"on en est ou", r"qu.est.ce qui se passe",
                r"quoi de neuf", r"des nouvelles", r"comment ca se passe", r"raconte", r"je suis bon\b",
@@ -51,6 +64,16 @@ MOTIFS = [
                  r"c.est quoi", r"quel pneu", r"\bou (est|sont)\b", r"\best ou\b")),
 ]
 OBJECTIF = {
+    "mesure": "il demande une MESURE : donne-lui la valeur, arrondie, puis si c'est bon ou pas par rapport à l'idéal. Regroupe (« l'avant », "
+              "« l'arrière », « les quatre »), et cite à part la roue qui sort du lot. Pas de conseil de pilotage.",
+    "reference": "il veut un temps au tour à viser. Donne-le, et dis à quoi il correspond : le milieu de sa classe est un objectif réaliste, le "
+                 "meilleur de la classe est le plafond. Situe-le par rapport à son propre meilleur tour s'il en a un.",
+    "remarque": "il te parle de TOI, de ta façon de répondre ou de travailler, pas de sa voiture. S'il te donne une préférence : « Reçu. » et la "
+                "ligne RETENIR. S'il conteste ta dernière réponse ou te demande de vérifier : vérifie dans les mesures et donne la réponse "
+                "corrigée, ou dis franchement ce qui n'est pas encore mesuré. Ne te justifie pas, ne change pas de sujet.",
+    "reponse": "réponds exactement à ce qu'il vient de dire, à rien d'autre. La phrase vient d'une reconnaissance vocale : si un mot est "
+               "déformé mais que le sens est clair avec les échanges précédents, réponds à ce sens. Si tu ne comprends pas ce qu'il veut, "
+               "ne devine pas et ne parle pas de sa course : demande-lui de répéter, en disant ce que tu as cru comprendre.",
     "chiffre": "il veut UNE information précise, souvent un chiffre. Donne-la tout de suite, arrondie comme on le dit à l'oral, et ce que ça change pour lui si "
                "ça change quelque chose. Rien d'autre.",
     "decision": "il veut que tu tranches à sa place. La décision d'abord, la raison en quelques mots simples ; un chiffre "
@@ -86,13 +109,19 @@ class Besoin:
     moment: str = "calme"
     danger: str = ""  # la phrase de lecture la plus grave, pendant une urgence
     volume: str = "normal"  # ce qu'il a demandé : parle moins, parle plus...
+    questions: int = 1  # « on est dans quelle session ? il reste combien de temps ? » : autant de réponses
     sujet: bool = False  # un « point » sur un sujet nommé (« point météo ») et non sur toute sa course
 
     @property
     def mots_max(self):
         if self.nature == "detail":
             return 60  # il a demandé le détail maintenant : ça l'emporte sur « parle moins »
-        return max(4, round(self._mots() * MOTS_VOLUME.get(self.volume, 1)))
+        return max(4, round(self._mots() * MOTS_VOLUME.get(self.volume, 1) * (1 + 0.6 * (min(self.questions, 3) - 1))))
+
+    @property
+    def coupure(self):
+        """Au-delà de ce nombre de mots, la voix s'arrête à la fin de la phrase précédente."""
+        return round(self.mots_max * SENS)
 
     def _mots(self):
         if self.nature == "point" and self.moment in ("bagarre", "urgence"):
@@ -105,7 +134,9 @@ class Besoin:
     def texte(self):
         """Les lignes envoyées à l'IA juste avant la question."""
         objectif = OBJECTIF["point_sujet" if self.nature == "point" and self.sujet else self.nature]
-        t = f"BESOIN DU PILOTE : {objectif} ({self.mots_max} mots au plus : au-delà, la radio coupe. Vise moins.)"
+        t = f"BESOIN DU PILOTE : {objectif} (Une réponse complète, en {self.mots_max} mots environ ; moins si tout est dit.)"
+        if self.questions > 1:
+            t += f"\nIL POSE {self.questions} QUESTIONS : réponds à chacune, dans l'ordre, une phrase courte par question."
         if self.moment in OBJECTIF_MOMENT:
             t += f"\nMOMENT : {OBJECTIF_MOMENT[self.moment]}"
         if self.danger:
@@ -114,14 +145,27 @@ class Besoin:
 
 
 def nature(question):
-    """La nature du besoin. Une question non reconnue (« ça va les pneus ? ») attend un avis, pas un relevé."""
+    """La nature du besoin. Avant, tout ce qui n'était pas reconnu passait pour « doit-il s'inquiéter ? » : une phrase mal
+    entendue ou un reproche recevait « Tout est bon, attaque ! ». Maintenant : « reponse », répondre à ce qui est dit."""
     q = _sans_accents(question or "").replace("’", "'").strip()
+    if any(re.search(m, q) for m in _REMARQUE) and not any(re.search(m, q) for m in _DEMANDE):
+        return "remarque"
     for nom, motifs in MOTIFS:
         if any(re.search(m, q) for m in motifs):
             if nom == "emotion" and _question_dedans(q):
                 continue  # « putain, il me reste combien d'essence ? » : il veut le chiffre
             return nom
-    return "avis"
+    return "avis" if re.search(AVIS, q) else "reponse"
+
+
+# « ça va les pneus ? », « ça tient ? », « t'es content des freins ? » : il veut un verdict
+AVIS = (r"\bca (va|tient|chauffe|passe|craint|le fait)\b|comment (va|vont|se portent?|sont)\b|\b(tiennent|tient|tiendront|tiendra)\b|c.est (bon|grave|normal|ok)\b|"
+        r"inquiet|souci|probleme|en forme|\best ce que (la|le|les|ma|mon|mes)\b|est.ce que (la|le|les|ma|mon|mes)\b|\bil (va|risque|peut)\b|^(et )?(les|la|le|mes|mon|ma) \w+ \?*$")
+
+
+def nombre_questions(question):
+    """Combien de questions dans la phrase, d'après la ponctuation de la reconnaissance vocale."""
+    return max(1, sum(1 for m in re.findall(r"[^?]+\?", question or "") if len(m.split()) >= 3))
 
 
 def _question_dedans(q):
@@ -158,7 +202,10 @@ def comprendre(question, suivi=None, volume="normal"):
         from ingenieur import lecture
         graves = [x for x in lecture.lire(suivi) if x[1] >= 3]
         danger = graves[0][2] if graves else ""
-    return Besoin(nature(question), quand, danger, volume, bool(sujets_question(question)))
+    n = nombre_questions(question)
+    quoi = nature(question)
+    return Besoin("reponse" if n > 1 and quoi not in ("detail", "emotion", "remarque") else quoi, quand, danger, volume, n,
+                  bool(sujets_question(question)))
 
 
 # Une grosse analyse : le vrai ingénieur dit « je regarde » et rappelle (règle du pilote, 10 déc. 2026).
