@@ -655,7 +655,7 @@ class Urgence:
             res.append("DÉCISION : BOX TOUT DE SUITE (" + ", ".join(f"{g} {_roues(q)}" for g, q in self.immediat) + ")")
         if self._avant_choc:
             moy, n, tour = self._avant_choc
-            apres = [t for t in self.suivi.tours_joueur if t["num"] > tour + 1 and t.get("temps") and not t.get("sortie_stands")]
+            apres = [t for t in self.suivi.tours_joueur if t["num"] > tour and t.get("propre") and t.get("temps")]
             m = f"{int(moy // 60)}:{moy % 60:04.1f}"
             res.append(f"avant le choc : {m} de moyenne sur {n} tour{'s' if n > 1 else ''} ; depuis : "
                        + (", ".join(f"{int(t['temps'] // 60)}:{t['temps'] % 60:04.1f}" for t in apres[-3:]) if apres

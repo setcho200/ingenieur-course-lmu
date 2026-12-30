@@ -33,7 +33,7 @@ from . import acquis, archive, muret, plan_course, strategie
 from .circuits import CarteCircuit, identifiant, rang
 from .coach import Coach
 from .ecarts import classe_a_energie, ecart
-from .force_majeure import Urgence
+from .force_majeure import FORCE_CHOC, Urgence
 from .incidents import SurveillanceIncidents
 from .memoire_longue import HORS_GARAGE
 
@@ -486,7 +486,7 @@ class SuiviCourse:
                 "complet": tc is not None and j["tours_completes"] == tc["base"] + 1,
                 "stands_debut": j["aux_stands"], "stands": j["aux_stands"], "jaune": False, "invalide": False,
                 "ravitaillement": False, "trace": [], "points": [], "temps_pneus": {r: [] for r in ROUES},
-                "secteur_jaune": False,
+                "secteur_jaune": False, "choc": False,
             }
         if j["aux_stands"]:
             tc["stands"] = True
@@ -504,6 +504,9 @@ class SuiviCourse:
             tc["secteur_jaune"] = True
         if j.get("tour_invalide"):
             tc["invalide"] = True
+        dg, avant_choc = etat.get("degats") or {}, ((ancien or {}).get("degats") or {}).get("dernier_choc_temps_s")
+        if dg.get("dernier_choc_temps_s") not in (None, avant_choc) and (dg.get("dernier_choc_force") or 0) >= FORCE_CHOC:
+            tc["choc"] = True               # le temps perdu dans le choc n'est ni mon rythme, ni l'effet des dégâts
         if j.get("vitesse_kmh") is not None:
             tc["trace"].append((j["distance_tour_m"], j["vitesse_kmh"]))
             if self.plan_circuit is None and j.get("x_m") is not None:
@@ -561,6 +564,7 @@ class SuiviCourse:
             "entree_stands": tc["stands"] and not tc["stands_debut"],
             "jaune": tc["jaune"],
             "secteur_jaune": tc["secteur_jaune"],
+            "choc": tc["choc"],
             "invalide": tc["invalide"],
             "complet": tc["complet"],
             "position": j["position"],
@@ -596,7 +600,7 @@ class SuiviCourse:
                 tour["temps"] = par_num[tour["num"]]["temps"]
                 tour["secteurs"] = par_num[tour["num"]]["secteurs"]
                 tour["propre"] = (tour["complet"] and not tour["sortie_stands"] and not tour["entree_stands"]
-                                  and not tour["jaune"] and not tour["invalide"])
+                                  and not tour["jaune"] and not tour["invalide"] and not tour["choc"])
                 self._apres_tour(tour)
 
     def _apres_tour(self, tour):
@@ -1503,14 +1507,15 @@ class SuiviCourse:
             g, c_, d = x["temp_surface_c"]
             # côté intérieur/extérieur : pour une roue gauche, le bord gauche est à l'extérieur
             ext, inter = (g, d) if r.endswith("G") else (d, g)
+            eteint = not x["pression_kpa"] and not x["temp_moy_c"] and not x.get("creve")     # au garage : capteurs à 0
             roue = {
                 "usure_restante": x["usure_restante_pct"],
                 "usure_par_tour": _arrondi(par_tour, 2),
-                "temp_int_centre_ext": [inter, c_, ext],
-                "temp_moy": x["temp_moy_c"],
-                "temp_interne": x.get("temp_interne_c"),
+                "temp_int_centre_ext": None if eteint else [inter, c_, ext],
+                "temp_moy": None if eteint else x["temp_moy_c"],
+                "temp_interne": None if eteint else x.get("temp_interne_c"),
                 "temp_optimale": x.get("temp_optimale_c"),
-                "pression_kpa": x["pression_kpa"],
+                "pression_kpa": None if eteint else x["pression_kpa"],
                 "temp_frein": x.get("temp_frein_c"),
                 "creve": x.get("creve"),
             }
@@ -1530,8 +1535,10 @@ class SuiviCourse:
                 roue["indice"] = "bords plus chauds que le centre : pression peut-être basse"
             elif inter - ext > 12:
                 roue["indice"] = "intérieur bien plus chaud : beaucoup de carrossage"
-            if x.get("temp_optimale_c") and x["temp_moy_c"]:
-                ecart = x["temp_moy_c"] - x["temp_optimale_c"]
+            # La surface refroidit de 20 °C dans chaque ligne droite (mesuré à Indianapolis) : on juge le cœur de la gomme
+            coeur = x.get("temp_interne_c") or x["temp_moy_c"]
+            if x.get("temp_optimale_c") and coeur:
+                ecart = coeur - x["temp_optimale_c"]
                 if abs(ecart) >= 8:
                     roue["ecart_optimum"] = round(ecart)
             res["roues"][r] = roue

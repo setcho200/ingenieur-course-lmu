@@ -9,7 +9,9 @@ lire(suivi) -> [(thème, gravité, phrase)] ; gravité 0 = tout va bien, 1 = à 
 """
 
 ROUES = {"AVG": "avant gauche", "AVD": "avant droit", "ARG": "arrière gauche", "ARD": "arrière droit"}
-FREINS_CHAUDS_C = {"acier": 600, "carbone": 800}
+# Comparé au maximum de chaque tour. Acier : 780 à 830 °C à tous les tours à Indianapolis (Huracán LMGT3, 30 déc. 2026), sans
+# usure ni perte de freinage ; le seuil d'avant (600) criait au feu en permanence. Carbone : pas encore mesuré dans LMU.
+FREINS_CHAUDS_C = {"acier": 900, "carbone": 800}
 
 
 def marque(voiture):

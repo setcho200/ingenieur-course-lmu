@@ -52,7 +52,7 @@ class Circuits(unittest.TestCase):
                 c = CarteCircuit(nom, 3925)
                 c.recaler([(a + decalage - 200, a + decalage + 100, a + decalage, 90) for a in (688, 1073, 2115, 2439, 3259)])
                 self.assertEqual([v["numero"] for v in c.virages], [1, 4, 7, 10, 12], (nom, decalage))
-        self.assertEqual(c.situer(700 + 200), "dans le virage 1")
+        self.assertEqual(c.situer(700 + 200), "dans les virages 1 et 2")
 
     def test_sebring_et_austin_sur_de_vrais_tours(self):
         for nom, longueur, freinages, numeros in (

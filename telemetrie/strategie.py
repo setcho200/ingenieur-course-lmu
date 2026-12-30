@@ -100,7 +100,7 @@ def temps_pneus(suivi):
     avec, sans = [], []
     for v in suivi.voitures.values():
         for a in v.arrets_mesures:
-            if a.get("plein_ajoute_pct") is None:
+            if a.get("plein_ajoute_pct") is None or a.get("garage") or a.get("reparation"):
                 continue
             if a["pneus"] is None:
                 continue    # on ne sait pas s'il les a changés
@@ -164,13 +164,18 @@ def sortie_stands(suivi, perte):
     return res
 
 
+def _en_course(suivi):
+    """Hors course, le jeu met tous les écarts à 0 : les comparer donnerait de faux undercuts."""
+    return suivi.dernier.get("session", {}).get("est_course", True)
+
+
 def undercut(suivi, perte, deg):
     """Undercut / overcut face aux voitures juste devant et derrière (ma classe).
 
     Gain de l'undercut si je m'arrête au tour N et lui au tour N+k : pendant k tours mes pneus neufs vont
     plus vite que ses pneus usés (dégradation × différence d'âge), moins la pénalité du tour de sortie.
     On compare ce gain à l'écart actuel."""
-    if not deg.get("s_par_tour") or not perte:
+    if not deg.get("s_par_tour") or not perte or not _en_course(suivi):
         return []
     from .muret import fiche_rival
     e = suivi.dernier
@@ -260,7 +265,7 @@ def projection_arrivee(suivi):
     moi = _moi(e)
     st = suivi.analyse_strategie()
     restant = st.get("tours_avant_arrivee")
-    if not moi or restant is None:
+    if not moi or restant is None or not _en_course(suivi):
         return []
     perte, _ = perte_arret(suivi)
     mes_arrets = st.get("arrets_necessaires") or 0

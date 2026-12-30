@@ -226,9 +226,10 @@ def f_pneus(a, e, q):
            "en fin de relais")
     hors = []
     for k, r in roues.items():
-        ecart_t = (r.get("temp_moy") or 0) - (r.get("temp_optimale") or 0)
+        coeur = r.get("temp_interne") or r.get("temp_moy")
+        ecart_t = coeur - r["temp_optimale"] if coeur and r.get("temp_optimale") else 0
         if abs(ecart_t) >= 4:
-            hors.append(f"{ROUES[k]} {'chaud' if ecart_t > 0 else 'froid'} ({nombre(r['temp_moy'], 0)} degrés pour "
+            hors.append(f"{ROUES[k]} {'chaud' if ecart_t > 0 else 'froid'} ({nombre(coeur, 0)} degrés pour "
                         f"{nombre(r['temp_optimale'], 0)})")
     txt += " ; températures : " + (", ".join(hors) if hors else "toutes dans la bonne fenêtre")
     return txt, None
