@@ -282,6 +282,10 @@ CIRCUITS = {
         "zones": [(400, 700, 650, 1), (700, 900, 775, 2), (900, 1900, 1050, 4), (1900, 2150, 2070, 7), (2150, 2350, 2295, 9),
                   (2350, 2950, 2410, 10), (2950, 3150, 3090, 12), (3150, 3550, 3245, 13)],
         "longueur_zones": 3905,
+        # Le milieu de chacune des 14 courbes sur la trajectoire de 18 tours (30 déc. 2026), pour les numéros du plan. L'ordre et
+        # le sens (D G D D G D G D G D D D G D) sont ceux de la description officielle du tracé, virage par virage.
+        "reperes": [(664, 1), (742, 2), (870, 3), (1064, 4), (1250, 5), (1357, 6), (2089, 7), (2216, 8), (2314, 9), (2431, 10),
+                    (2714, 11), (3085, 12), (3241, 13), (3480, 14)],
         "lignes_droites": [(0, 500, "ligne droite des stands"), (1420, 1950, "ligne droite opposée")],
     },
 }
@@ -475,6 +479,18 @@ class CarteCircuit:
         """[(début, fin, point lent, numéro)] mesurés dans le jeu pour CE tracé, ou []."""
         ok = self.ref and abs(self.longueur - self.ref.get("longueur_zones", 0)) <= 10
         return self.ref["zones"] if ok else []
+
+    def numeros(self):
+        """[(numéro, position en m)] à écrire sur le plan : tous les virages connus, même ceux qui se prennent à fond.
+        « 5-6 » quand deux virages n'ont qu'un repère."""
+        if self.zones_fixes():
+            return [(str(n), d) for d, n in self.ref.get("reperes", ())]
+        res = []
+        for v in self.virages:
+            m = re.match(r"virages (\d+) (?:et|à) (\d+)", v["nom"])
+            if m or v["numero"]:
+                res.append((f"{m[1]}-{m[2]}" if m else str(v["numero"]), v["apex"]))
+        return res
 
     def _depuis_reference(self):
         if not self.ref:

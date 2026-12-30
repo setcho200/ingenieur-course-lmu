@@ -191,3 +191,5 @@ dialog::backdrop{background:rgba(2,6,5,.72)}dialog h2{font-size:22px;outline:non
 .grand #app.assiste{grid-template-columns:78px minmax(0,1fr) 340px}.grand body,.grand .dt{font-size:14px}.grand .lg,.grand .pn header>span,.grand .gf text,.grand .dt th,.grand .r,.grand .axe,.grand .leg{font-size:13px}.grand .pn h2{font-size:15px}.grand .kp b{font-size:27px}.grand .kp .ti b{font-size:27px}.grand .kp .ps b{font-size:40px;line-height:.8}.grand #dit{font-size:21px}
 html:not(.grand) .pn{grid-column:span 12}html:not(.grand) .pn.lar{grid-column:span 24}
 @media(max-width:1100px){#lampes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Numéros de virages sur les plans du circuit : en jaune, sans rond, pour ne pas les confondre avec la place des voitures. */
+.gf text.vir { fill: #ffd75e; font-size: 13px; font-weight: 700; paint-order: stroke; stroke: #0b1c1a; stroke-width: 3px; }

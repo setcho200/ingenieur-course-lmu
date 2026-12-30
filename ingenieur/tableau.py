@@ -12,7 +12,7 @@ import statistics
 
 from telemetrie import plan_course
 from telemetrie.archive import temps_entre
-from telemetrie.circuits import CIRCUITS, identifiant, longueur_circuit, nom_circuit
+from telemetrie.circuits import CIRCUITS, CarteCircuit, identifiant, longueur_circuit, nom_circuit
 from telemetrie.ecarts import classe_a_energie
 from telemetrie.memoire_longue import EFFET_CARBURANT_DEFAUT
 
@@ -332,7 +332,7 @@ def direct(suivi, equipe=None):
                       "monte": meteo.get("compose_monte"),
                       "previsions": [[p["debut"], p.get("risque_pluie_pct"), p.get("temp_c"), p.get("ciel")]
                                      for p in meteo.get("previsions") or []]},
-            "trace": suivi.plan_circuit,
+            "trace": suivi.plan_circuit, "numeros": [[n, _r(d / suivi.longueur, 4)] for n, d in suivi.carte.numeros()] if suivi.carte else [],
             "bornes": [_r(b / suivi.longueur, 4) if b else None for b in suivi.carte.bornes_secteurs]
             if suivi.carte else [None, None],
             "journal": [[_r((x.get("et") or 0) / 3600, 4), _pluriel(x.get("texte"))] for x in list(suivi.evenements)[-12:]][::-1],
@@ -577,6 +577,9 @@ def preparer(archives, circuit, voiture=None):
         "essais": essais(memes, circuit, voiture)[:30], "trace": dernier.get("trace"),
         "bornes": [_r(b / longueur, 4) if b else None for b in bornes],
         "virages": [[v["nom"], _r(v["d"] / longueur, 4)] for v in dernier.get("virages") or []],
+        # les sessions d'avant la 0.12.3 ne les ont pas : ceux du circuit
+        "numeros": [[n, _r(d / longueur, 4)] for n, d in dernier.get("numeros")
+                    or (CarteCircuit(dernier.get("circuit"), dernier.get("longueur_m")).numeros() if dernier else [])],
         "cout": {k: _r(v, 1) if isinstance(v, float) else v for k, v in (cout or cout_par_defaut()).items()},
         "voitures": sorted({modele(c.get("voiture")) for _, c in memes if c.get("voiture")}),
     }

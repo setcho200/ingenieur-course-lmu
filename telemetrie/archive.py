@@ -125,6 +125,7 @@ def contenu(suivi):
         "voitures": {str(l["_id"]): {"nom": l.get("voiture"), "position": l.get("position_classe")} for l in lignes},
         "capacite_l": (e.get("carburant") or {}).get("capacite_l"),
         "virages": [{"nom": suivi.nom_virage(i + 1), "d": round(z[2]), "debut": round(z[0]), "fin": round(z[1])} for i, z in enumerate(suivi.zones)],
+        "numeros": suivi.carte.numeros() if suivi.carte else [],
         "bornes_secteurs": list(suivi.carte.bornes_secteurs) if suivi.carte else [None, None],
         "trace": suivi.plan_circuit, "vitesses": suivi.vitesses_relais,
     }
