@@ -27,7 +27,7 @@ if sys.stdout is None or sys.stderr is None:
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.10.2"
+VERSION = "0.11.0"
 WEBVIEW2 = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"      # l'installeur officiel de Microsoft
 
 
@@ -154,6 +154,14 @@ def verifier_fenetre(chemin_rapport):
 
     def essai(f, pont):
         try:
+            attendre(f, "page === 'depart' && document.querySelectorAll('#page .etp li').length === 6")
+            lignes.append("OK   premier lancement : la page de réglage s'ouvre")
+            for n in range(1, 6):
+                f.evaluate_js("document.querySelector('#page .rang .go').click()")
+                attendre(f, f"!!document.querySelector('[data-a=etape][data-v=\"{n}\"][aria-current]')")
+                time.sleep(1)
+            f.evaluate_js("document.querySelector('#page .rang .go').click()")
+            attendre(f, "page === 'accueil'")
             lampes = attendre(f, "document.querySelectorAll('#lampes button').length")
             lignes.append(f"OK   page dessinée, {lampes} lampes")
             attendre(f, "document.fonts.check('700 20px Saira') && document.fonts.size")
@@ -166,7 +174,7 @@ def verifier_fenetre(chemin_rapport):
             lignes.append("OK   chiffres : " + str(f.evaluate_js("document.querySelector('#page .kp').innerText")))
             lignes.append("OK   bandeau de la voix : " + str(f.evaluate_js("document.getElementById('voix').innerText")))
             time.sleep(8)
-            for nom, repere in (("creer", ".fiche"), ("preparer", ".plan"), ("courses", ".moments"), ("direct", ".kp"),
+            for nom, repere in (("reglages", "#r-appli"), ("donnees", "#r-donnees"), ("historique", ".gr"), ("course", ".kp"), ("creer", ".fiche"), ("preparer", ".plan"), ("courses", ".moments"), ("direct", ".kp"),
                                 ("revoir", ".pn")):
                 if nom == "preparer":   # une course inventée, dans les réglages temporaires
                     f.evaluate_js("Object.assign(E.fiche, {circuit: 'le_mans', duree: '6', pil: ['Léo', 'Zoé']}); ACT.creer()")
@@ -179,6 +187,12 @@ def verifier_fenetre(chemin_rapport):
                         f.evaluate_js(f"document.querySelector('[data-a=onglet][data-v={onglet}]').click()")
                         attendre(f, f"!!document.querySelector('[data-v={onglet}][aria-selected=true]')")
                     lignes.append("OK   onglets À venir, Passées, En cours")
+                if nom == "reglages":   # une touche du clavier choisie dans la page
+                    f.evaluate_js("ACT.reg('volant|choisir_bouton|radio')")
+                    attendre(f, "etat.capture === 'radio'")
+                    f.evaluate_js("dispatchEvent(new KeyboardEvent('keydown', {key: 'F9', code: 'F9', keyCode: 120, cancelable: true}))")
+                    attendre(f, "document.querySelector('[data-appui=radio]').innerText.includes('Touche F9')")
+                    lignes.append("OK   touche du clavier choisie")
                 if nom == "direct":   # une tuile enlevée, puis tout remis comme avant
                     f.evaluate_js("ACT.modifier(); ACT.masquer('Journal')")
                     attendre(f, "!!document.querySelector('[data-a=remettre][data-v=Journal]')")

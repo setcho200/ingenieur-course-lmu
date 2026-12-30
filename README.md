@@ -1,4 +1,6 @@
-# 🏁 Ingénieur de course IA pour Le Mans Ultimate
+<p align="center"><img src="fenetre/logo.svg" alt="suboptimal" width="720"></p>
+
+# suboptimal, l'ingénieur de course IA pour Le Mans Ultimate
 
 **Un ingénieur de course qui te parle à la radio, en français, pendant que tu roules.**
 Tu appuies sur un bouton du volant, tu poses ta question (« combien de tours avec l'essence ? »,
@@ -9,7 +11,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 <p align="center">
   <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Setup.exe"><b>⬇️ Télécharger la version hors ligne (Windows)</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/download/equipe-v0.10.2/IngenieurCourseIA-Equipe-Setup.exe"><b>⬇️ Télécharger la version en équipe</b></a>
+  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/download/equipe-v0.11.0/IngenieurCourseIA-Equipe-Setup.exe"><b>⬇️ Télécharger la version en équipe</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/setcho200/ingenieur-course-lmu/releases"><b>📦 Toutes les versions et nouveautés</b></a>
 </p>
@@ -22,7 +24,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 - [Ce qu'il sait faire](#ce-quil-sait-faire)
 - [Ce qu'il te faut](#ce-quil-te-faut)
 - [Installation en 3 minutes](#installation-en-3-minutes)
-- [Premier lancement : tout régler sur l'Accueil](#premier-lancement--tout-régler-sur-laccueil)
+- [Premier lancement](#premier-lancement)
 - [En course](#en-course)
 - [Combien ça coûte ?](#combien-ça-coûte-)
 - [Questions fréquentes et dépannage](#questions-fréquentes-et-dépannage)
@@ -52,7 +54,7 @@ aussi la version hors ligne sous la main.
 **🎙️ Une vraie radio d'équipe**
 - **L'IA de ton choix** : Claude, ChatGPT, Gemini, Mistral, Grok ou DeepSeek, avec les mêmes fonctions.
 - Push-to-talk sur **le bouton de ton volant, quelle que soit la marque** (reconnue automatiquement, lu même
-  quand le jeu est au premier plan), ou la barre d'espace.
+  quand le jeu est au premier plan), ou une touche du clavier.
 - Réponses **courtes et directes**, comme un ingénieur pro : virages et secteurs plutôt que kilomètres,
   pas de bavardage.
 - Comprend le **franglais du sim racing** : « lift and coast », « box box », « push », « undercut »,
@@ -100,7 +102,7 @@ aussi la version hors ligne sous la main.
 
 **🖥️ Une application simple**
 - Un **Accueil** qui vérifie tout (IA, jeu, micro, voix, volant) et te montre la prochaine chose à régler.
-- Des **Courses** à préparer, à suivre en direct et à revoir : relais, arrêts, énergie, pneus, météo, classement.
+- **Course** : ton dashboard prêt à rouler. **Endurance** : des courses longues à préparer, à suivre et à revoir : relais, arrêts, énergie, pneus, météo, classement.
 - **Mes données** : tout ce que l'appli a lu, calculé, affiché et répondu dans un dossier à télécharger, et un bouton pour l'envoyer
   puis libérer la place sur ton PC.
 - Une **fausse course** intégrée pour tout essayer sans lancer le jeu.
@@ -114,7 +116,7 @@ aussi la version hors ligne sous la main.
 | **PC** | Windows 10 ou 11. Pas besoin de carte graphique pour l'IA : la reconnaissance vocale tourne sur le processeur. |
 | **Jeu** | Le Mans Ultimate (Steam), avec l'option **Enable Plugins** activée (voir plus bas). |
 | **Micro et casque** | N'importe lesquels (casque gaming, micro USB...). |
-| **Volant** | Facultatif. N'importe quelle marque : tu lies le bouton de ton choix. Sans volant, la barre d'espace marche aussi. |
+| **Volant** | Facultatif. N'importe quelle marque : tu lies le bouton de ton choix. Sans volant, choisis une touche du clavier. |
 | **Cerveau (IA)** | L'IA de ton choix : **Claude** ou **ChatGPT** avec ton abonnement, ou une clé API **Claude, ChatGPT, Gemini** (offre gratuite), **Mistral, Grok** ou **DeepSeek**. |
 | **Internet** | Conseillé (IA et voix les plus naturelles). |
 
@@ -126,7 +128,10 @@ aussi la version hors ligne sous la main.
    le fichier `IngenieurCourseIA-Setup.exe` se télécharge.
 2. Double-clique dessus et suis l'installation (pas besoin de droits administrateur).
    Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**.
-3. Ouvre **Ingénieur de course IA** depuis le Bureau.
+3. Ouvre **suboptimal** depuis le Bureau.
+
+**Tu avais « Ingénieur de course IA » ?** C'est la même appli, avec son nouveau nom. Installe par-dessus : tes réglages, tes essais et
+tes courses restent.
 
 **Mettre à jour** : télécharge la nouvelle version et installe-la par-dessus l'ancienne. Tes réglages
 sont conservés. Le numéro de version est affiché dans le titre de la fenêtre.
@@ -135,12 +140,14 @@ Les nouveautés de chaque version sont sur la page **[Toutes les versions](https
 
 ---
 
-## La fenêtre (depuis la V0.10)
+## La fenêtre
 
-- **Accueil** : cinq vérifications (Claude, le jeu, ton micro, sa voix, ton volant). L'appli te montre la prochaine
-  chose à régler. Clique sur une case pour la régler ou la tester.
-- **En piste**, tu n'as que la voix : aucun écran n'est fait pour le pilote. « Prendre la piste » lance la radio et
-  ouvre En direct, pour l'équipier qui regarde.
+- **Accueil** : cinq vérifications (ton IA, le jeu, ton micro, sa voix, ton volant). Une case ouvre son réglage.
+- **Course** : ton dashboard complet, tout de suite. « Prendre la piste » lance la radio et les chiffres arrivent dès que tu roules.
+- **Endurance** : tes longues courses, à venir, en cours et passées, avec leur planning de relais.
+- **Historique des courses** : chaque session roulée avec l'appli, à rouvrir tour par tour.
+- **En piste**, tu n'as que la voix : aucun écran n'est fait pour le pilote. Le dashboard sert à préparer, et à
+  l'équipier qui regarde.
 - **Pendant tes essais**, laisse simplement l'appli ouverte : dès que le jeu tourne, elle enregistre tes tours toute
   seule, sans micro, sans voix et sans IA. L'accueil te dit combien de tours propres sont gardés. En course, sur le même
   circuit avec la même voiture, l'ingénieur connaît alors dès le départ ta conso d'énergie et d'essence, l'usure de tes
@@ -158,14 +165,14 @@ Les nouveautés de chaque version sont sur la page **[Toutes les versions](https
 - **Assistant** (à droite de Préparer, En direct et Revoir) : il connaît ce que la page affiche. Il peut proposer un
   changement de planning ; rien ne change sans ton appui sur « Appliquer ».
 - Le repère « à vérifier en jeu » signale un chiffre jamais encore comparé au vrai jeu.
-- **Tous les réglages** (bouton « Réglages », puis « Tous les réglages ») : ouvre la fenêtre classique décrite
-  ci-dessous. Elle s'ouvre aussi toute seule si Windows ne peut pas afficher la nouvelle.
+- **Réglages** : tout est sur une seule page (IA, touches, micro, voix, jeu, ingénieur, appli), avec l'état de chaque chose.
 
-## Premier lancement : tout régler sur l'Accueil
+## Premier lancement
 
-L'Accueil montre cinq cases. Touche une case pour la régler, puis passe à la suivante.
+Au premier lancement, l'appli ouvre une page qui te fait tout régler, une chose à la fois. Tu peux la passer, et y revenir
+avec « Refaire le réglage de départ » dans Réglages.
 
-1. **Ton IA** (la première case) : choisis-la, puis connecte-la.
+1. **Ton IA** (la première étape) : choisis-la, puis connecte-la.
 
    | IA | Avec ton abonnement | Avec une clé API |
    |---|---|---|
@@ -177,16 +184,19 @@ L'Accueil montre cinq cases. Touche une case pour la régler, puis passe à la s
    | **DeepSeek** | ❌ | ✅ très bon marché |
 
    - **Abonnement** : **Installer** (une fenêtre bleue installe le programme officiel), puis **Se connecter**
-     dans ton navigateur. La case passe au vert toute seule.
+     dans ton navigateur. L'étape passe à « Prêt » toute seule.
    - **Clé API** : **Créer une clé** ouvre la bonne page chez le fournisseur ; colle la clé, puis **Enregistrer**.
      Pour Gemini, elle est gratuite.
-   - Toutes les IA ont les mêmes fonctions. « Comment faire ? », dans la case, donne le pas à pas de chacune.
-2. **Le jeu** : dans LMU, Réglages > Gameplay > **Enable Plugins** = ON, puis quitte et relance complètement le jeu.
-   Pour essayer sans le jeu, choisis **Une fausse course, pour essayer**.
+   - Toutes les IA ont les mêmes fonctions. « Comment faire ? » donne le pas à pas de chacune.
+2. **Tes touches** : **Choisir**, puis appuie sur le bouton du volant ou la touche du clavier qui ouvrira la radio. Elle marche
+   même quand le jeu est devant. Un deuxième bouton peut parler directement au stratège.
 3. **Ton micro** : clique sur **Télécharger l'écoute** une seule fois (environ 480 Mo), choisis ton micro, puis **Tester**
    et parle : l'appli affiche ce qu'elle a compris.
-4. **Sa voix** : choisis ton casque, puis **Écouter**. La voix est livrée avec l'appli, rien à télécharger.
-5. **Ton volant** : **Choisir le bouton**, puis appuie sur le bouton qui ouvrira la radio. Sans volant : la barre d'espace.
+4. **Sa voix** : choisis ton casque et son ton (énergique au départ), puis **Écouter**. L'appli te dit dans quel appareil il vient
+   de parler. La voix est livrée avec l'appli, rien à télécharger.
+5. **Le jeu** : dans LMU, Réglages > Gameplay > **Enable Plugins** = ON, puis quitte et relance complètement le jeu.
+   Pour essayer sans le jeu, choisis **Une fausse course, pour essayer**.
+6. **Ton ingénieur** : ton prénom, la longueur de ses réponses, quand il parle de lui-même.
 
 Quand tout est prêt, clique sur **Prendre la piste**.
 
@@ -202,7 +212,7 @@ place sur ton PC, choisis « Nettoyer mes données » (il faut un code d'envoi).
 
 - **Maintiens** le bouton (bip d'ouverture), **parle**, **relâche** (bip de fermeture) : la réponse
   arrive dans le casque, phrase par phrase. Si ton bouton est difficile à garder enfoncé, choisis
-  « Appuyer pour parler, rappuyer pour envoyer » dans Mes réglages.
+  « Un appui ouvre, un appui ferme » dans Réglages.
 - Appuyer pendant qu'il parle **lui coupe la parole**.
 - **Deux agents à la radio**, avec la même voix :
   le **stratège** (carburant, arrêts, météo, rivaux) et l'**ingénieur**
@@ -234,10 +244,10 @@ place sur ton PC, choisis « Nettoyer mes données » (il faut un code d'envoi).
 | Cerveau avec une **clé API Claude** | Environ **0,03 à 0,05 centime par question** avec Haiku, soit à peu près **0,50 $ pour 1 000 questions** |
 | Cerveau avec une **clé API Gemini** | **Gratuit** jusqu'à la limite de Google AI Studio, puis à l'usage |
 | Autres clés API (ChatGPT, Mistral, Grok, DeepSeek) | À l'usage, du même ordre que Claude Haiku avec les modèles rapides conseillés |
-| Analyse continue (facultative) | De 0 à environ 150 000 jetons par heure selon le niveau choisi (l'estimation s'affiche dans Mes réglages) |
+| Analyse continue (facultative) | De 0 à environ 150 000 jetons par heure selon le niveau choisi (l'estimation s'affiche dans Réglages) |
 
 Rien n'est facturé quand tu n'appuies pas sur le bouton, sauf si tu actives l'analyse continue.
-L'application affiche le nombre de questions et, avec une clé API, ce que tu as dépensé.
+Avec une clé API, le coût de chaque réponse s'affiche dans « Tout ce qui s'est dit ».
 
 ---
 
@@ -274,18 +284,17 @@ Windows ne voit rien, choisis ta marque : l'application t'indique le logiciel du
 | Télémétrie orange « jeu connecté » | Sors du garage : l'ingénieur a besoin que tu sois en piste |
 | Rien ne marche avec le jeu | Lance le jeu et l'application de la même façon (évite « en administrateur » pour un seul des deux) |
 | Micro « son trop faible » | Vérifie le micro choisi, le bouton muet du casque, et Paramètres Windows > Confidentialité > Microphone |
-| Il comprend mal | Parle après le bip, en phrases courtes. Si tu as une carte NVIDIA avec de la marge, choisis-la pour la reconnaissance vocale dans Mes réglages |
-| Voix robotique | C'est la voix Windows de secours : dans Mes réglages > Voix, choisis Julien, puis Écouter ; si ça continue, utilise « Signaler un problème » |
+| Il comprend mal | Parle après le bip, en phrases courtes. Si tu as une carte NVIDIA avec de la marge, choisis-la pour la reconnaissance vocale dans Réglages |
+| Voix robotique | C'est la voix Windows de secours : dans Réglages, « Sa voix », choisis Julien, puis Écouter ; si ça continue, envoie tes données (voir plus bas) |
 | Cerveau rouge « pas connecté » ou « connexion expirée » | Clique sur **Se connecter** et termine la connexion dans le navigateur |
 | Cerveau orange « connecté avec une clé API » | Claude Code utilise une variable `ANTHROPIC_API_KEY` de ton PC : supprime-la pour revenir à l'abonnement |
 | « Limite d'utilisation atteinte » | Limite de ton abonnement : attends un peu, ou passe en clé API |
 | « Plus de crédit » (clé API) | Ajoute du crédit sur la console Claude |
-| Réponses lentes | Choisis **Haiku** (le plus rapide) dans Mes réglages, et la reconnaissance vocale `base` au lieu de `small` |
+| Réponses lentes | Choisis **Haiku** (le plus rapide) dans Réglages, et la reconnaissance vocale `base` au lieu de `small` |
 | Le bouton Télécharger donne une ancienne version | Une nouvelle version met une dizaine de minutes à être publiée : réessaie un peu plus tard |
 
-**Un bug ?** Clique sur **⚑ Signaler un problème** (sous le journal de la radio, ou dans Mes réglages).
-L'application prépare un fichier zip dans tes Téléchargements (journal technique et réglages, **sans tes clés ni
-tes identifiants**) et ouvre un rapport de bug pré-rempli sur GitHub : glisse le zip dedans et envoie.
+**Un bug ?** « Mes données » puis « Télécharger les données » prépare un dossier dans tes Téléchargements (**sans tes clés ni
+tes identifiants**). Envoie-le à la personne qui t'a donné l'appli, avec ce qui s'est passé.
 
 ---
 
@@ -328,7 +337,7 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 
 | Dossier / fichier | Rôle |
 |---|---|
-| `app.py` | le lancement et la fenêtre classique (customtkinter, `--classique`) |
+| `app.py` | le lancement et les contrôles de fabrication |
 | `ingenieur/fenetre.py` | la fenêtre : lien entre la page et le moteur (pywebview, WebView2) |
 | `fenetre/` | la page affichée : écrans, tableaux, graphiques, police Saira (licence OFL) |
 | `ingenieur/tableau.py`, `ingenieur/assistant.py` | les chiffres des tableaux, et l'assistant de chaque page |
