@@ -14,11 +14,11 @@ const PAR_MODE = ['direct', 'revoir', 'creer', 'preparer', 'courses', 'historiqu
 const VUES = { equipe: pageEquipe, reglages: pageReglages, depart: pageDepart, donnees: pageDonnees, historique: pageHistorique, courses: pageCourses, creer: pageCreer, preparer: pagePreparer, direct: pageDirect, revoir: pageRevoir };
 
 // ---------------------------------------------------------------- navigation
-async function aller(p) {
+async function aller(p, mode) { // mode : garde la page dans Course (ses trois dashboards) au lieu de l'ouvrir dans Endurance
   if (enModif()) ACT.fini();
   if (etat?.capture && p !== page) pont().agir('volant', 'annuler_bouton', null);
-  if (p === 'course' || (p === 'direct' && E.mode === 'historique')) { E.mode = 'course'; p = 'direct'; } else if (['courses', 'creer', 'preparer'].includes(p)) E.mode = 'courses'; else if (p === 'historique') E.mode = p;
-  page = p; R.cle = ''; R.msg = {}; E.sel = null; E.choix = false; E.avant = null; souris = null;
+  if (mode) E.mode = mode; else if (p === 'course' || (p === 'direct' && E.mode === 'historique')) { E.mode = 'course'; p = 'direct'; } else if (['courses', 'creer', 'preparer'].includes(p)) E.mode = 'courses'; else if (p === 'historique') E.mode = p;
+  page = p; if (etat) ajuster(); R.cle = ''; R.msg = {}; E.sel = null; E.choix = false; E.avant = null; souris = null;
   const ici = PAR_MODE.includes(p) ? E.mode : p, lien = ([k, n, i]) => `<button data-go="${k}" ${k === ici ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`;
   $('rail').innerHTML = `<img src="icone.svg" alt="suboptimal">${RAIL.map(lien).join('')}<i></i>${RAIL_BAS.map(lien).join('')}`; cacher($('rail'), p === 'depart');
   cacher($('accueil'), p !== 'accueil'); cacher($('page'), !VUES[p]);
@@ -45,33 +45,45 @@ const enSaisie = () => $('page').contains(document.activeElement) && /^(INPUT|SE
 
 // ---------------------------------------------------------------- données
 async function chargerPreparation() {
+  if (rapide()) return chargerRapide();
   const P = plan(); if (!P) return;
   await chargerEssais(P);
   if (courseConnue()) E.direct = await pont().direct();
+}
+async function chargerRapide() {
+  E.direct = courseConnue() ? await pont().direct(false) : null; E.sessions = await pont().sessions();
+  const D = E.direct, nom = D?.circuit || E.sessions[0]?.circuit, cle = () => E.circuits.find((c) => c[1] === nom)?.[0];
+  if (nom && !cle()) E.circuits = await pont().circuits();
+  if (!cle()) { E.rapide = null; return; }
+  const T = E.rapideT ?? (D?.course && D.duree_h ? +D.duree_h.toFixed(2) : plansDe(nom).at(-1)?.T ?? 2);
+  await chargerEssais({ circuit: cle(), id: 'r' + Date.now() }); if (!E.prep) return; // relus à chaque ouverture : on vient peut-être de rouler
+  if (E.rapide?.circuit !== cle() || E.rapide.T !== T) E.rapide = planRapide(cle(), nom, T, D?.h0 ?? 14, D?.pilote || E.prep.essais[0]?.pilote || 'Toi');
+  E.rapide.id = E.prep.fraiche;
 }
 async function chargerEssais(P) {
   if (E.prep?.circuit !== P.circuit || E.prep.fraiche !== P.id) { E.prep = null; const p = await pont().preparer(P.circuit, null); if (!p) return; p.fraiche = P.id; E.prep = p; E.ess = [p.essais[0]?.id ?? null, p.essais[1]?.id ?? null]; }
 }
 async function assortir(P) { // le planning de la course ouverte : ses tuiles peuvent aller sur le dashboard
   if (!P) { E.assorti = null; return; }
-  E.i = E.plans.indexOf(P); await chargerEssais(P); E.assorti = P;
+  if (P !== E.rapide) E.i = E.plans.indexOf(P); await chargerEssais(P); E.assorti = P;
 }
 async function chargerSessions() {
   E.sessions = await pont().sessions();
-  if (!E.sessions.some((s) => s.id === E.revId)) E.revId = (E.sessions.find((s) => s.course) || E.sessions[0])?.id ?? null;
+  if (!E.sessions.some((s) => s.id === E.revId)) E.revId = ((!rapide() && E.sessions.find((s) => s.course)) || E.sessions[0])?.id ?? null; // Course : ce qu'il vient de rouler
   E.rev = E.revId && await pont().revoir(E.revId);
-  const s = E.sessions.find((x) => x.id === E.revId); await assortir(s && (planDe(s) || plansDe(s.circuit).at(-1)));
+  const s = E.sessions.find((x) => x.id === E.revId); await assortir(!rapide() && s && (planDe(s) || plansDe(s.circuit).at(-1)));
 }
 async function chargerDirect() {
   const D = E.direct = courseConnue() ? await pont().direct(E.mode !== 'course') : null, relais = D && D.circuit + D.blocs.filter((b) => b.etat !== 'prévu').length;
   if (relais !== E.tb.relais) Object.assign(E.tb, { relais, msg: 0, niveau: null, releve: null, neufs: null, pluie: null, cible: null }); // l'arrêt est fait : les choix repartent du plan
-  await assortir(D && E.mode !== 'course' && plansDe(D.circuit).at(-1));
+  if (D && rapide() && nomCircuit(E.rapide?.circuit) !== D.circuit) await chargerRapide();
+  await assortir(D && (rapide() ? E.rapide : plansDe(D.circuit).at(-1)));
 }
 async function chargerRelief() {
   const r = await pont().relief();
   if (page === 'accueil') $('relief-accueil').innerHTML = r ? relief(r.trace, r.v) : '';
 }
-const sauver = () => pont().enregistrer_plans(E.plans);
+const sauver = () => (rapide() ? null : pont().enregistrer_plans(E.plans));
 
 // ---------------------------------------------------------------- boutons des tableaux
 const cloner = (x) => JSON.parse(JSON.stringify(x));
@@ -82,13 +94,14 @@ const ACT = {
   retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
   ajouter() { const n = $('nv').value.trim(); if (n && !E.fiche.pil.includes(n)) E.fiche.pil.push(n); rendre(); $('nv')?.focus(); },
   creer() { E.plans.push(nouveauPlan(E.fiche)); E.i = E.plans.length - 1; sauver(); aller('preparer'); },
+  moment(v) { if (page === v) ACT.dashboard(v); else { TU.vues[v] = v; if (v === 'revoir') { E.revId = E.rev = E.filtre = null; E.foc = 0; } aller(v, 'course'); } },
   relais(v) { E.sel = E.sel === +v ? null : +v; E.choix = false; rendre(); },
   changer() { E.choix = true; rendre(); }, retour() { E.choix = false; rendre(); },
   pilote(v) { modifier((P) => { P.blocs[E.sel][0] = +v; }); },
   couper() { modifier((P) => { const [d, a, b] = P.blocs[E.sel], m = (a + b) / 2; P.blocs.splice(E.sel, 1, [d, a, m], [d, m, b]); }); },
   allonger(v) { modifier((P) => { const a = P.blocs[E.sel], b = P.blocs[E.sel + 1], t = a[2] + +v; if (t - a[1] < 0.2 || b[2] - t < 0.2) return false; a[2] = b[1] = t; }); },
   fusionner() { modifier((P) => { P.blocs[E.sel][2] = P.blocs[E.sel + 1][2]; P.blocs.splice(E.sel + 1, 1); }); },
-  annuler() { E.plans[E.i] = E.avant; E.avant = null; E.sel = null; sauver(); rendre(); },
+  annuler() { if (rapide()) E.rapide = E.avant; else E.plans[E.i] = E.avant; E.avant = null; E.sel = null; sauver(); rendre(); },
   async supprimer(v, b) { // un deuxième appui confirme : le planning ne revient pas
     if (b.dataset.sur !== '1') { b.dataset.sur = '1'; b.textContent = 'Appuie encore pour confirmer'; return; }
     E.plans.splice(E.i, 1); E.i = Math.max(0, E.plans.length - 1); await sauver(); E.onglet = 'venir'; aller('courses');
@@ -104,7 +117,7 @@ const ACT = {
   niveau(v) { E.tb.niveau = borne(Math.round(niveauVise(E.direct)) + +v, 5, Math.round(E.direct.carburant.plein || 100)); rendre(); },
   change(v) { E.tb.change = borne(E.tb.change + +v, 0, 120); rendre(); },
   pluie(v) { E.tb.pluie = v; rendre(); },
-  cible(v) { const n = E.direct.plan.arrets?.[0]?.dans_tours; E.tb.cible = borne((E.tb.cible ?? n + 1) + +v, 1, 60); rendre(); },
+  cible(v) { E.tb.cible = borne((E.tb.cible ?? cibleDepart(E.direct)) + +v, 1, 60); rendre(); },
   perte(v) { E.foc = +v; rendre(); },
   filtre(v) { E.filtre = v === '' ? null : +v; rendre(); },
 };
@@ -122,6 +135,7 @@ $('page').addEventListener('keydown', (ev) => {
 $('page').addEventListener('change', async (ev) => {
   const f = ev.target.dataset.f, v = ev.target.value; if (!f) return;
   if (f === 'eq-salle') { ev.target.blur(); agirEquipe('ouvrir', v); return; }
+  if (f === 'duree-rapide') { E.rapideT = +v; E.sel = E.avant = null; chargerRapide().then(rendre); return; }
   if (f === 'quand') { plan().jour = v; sauver(); return; }
   E.fiche[f] = v; if (ev.target.tagName === 'SELECT') rendre();
 });
@@ -186,7 +200,7 @@ function afficher() {
   if (page === 'accueil') avantDeRouler(roule);
   bandeau(roule);
   suivreReponse(); vivants();
-  if (document.documentElement.style.zoom !== etat.taille) document.documentElement.style.zoom = etat.taille;
+  ajuster();
 }
 const nTours = (n) => `${n} tour${n > 1 ? 's' : ''} propre${n > 1 ? 's' : ''}`;
 function phraseEssais(e) { // ce que l'appli garde pendant qu'il roule, et ce qu'elle savait déjà
@@ -289,7 +303,14 @@ async function boucle() {
   } catch (err) { console.error(err); }
   setTimeout(boucle, 150);
 }
-let redim; addEventListener('resize', () => { clearTimeout(redim); redim = setTimeout(dessiner, 80); });
+// Les dashboards gardent la même disposition (celle d'un grand écran) dès 1500 px de large : tout rapetisse un peu, rien ne passe à la ligne.
+const GRAND = 1900, PETIT = 1500;
+function ajuster() {
+  const t = +etat.taille || 1, l = innerWidth / t, reduit = l < GRAND && l >= PETIT && t <= 1 && !!MOMENTS[page], r = document.documentElement, z = String(reduit ? +(innerWidth / GRAND).toFixed(3) : t);
+  const grand = l >= GRAND || reduit; if (r.style.zoom === z && r.classList.contains('grand') === grand) return;
+  r.style.zoom = z; r.classList.toggle('grand', grand); dessiner();
+}
+let redim; addEventListener('resize', () => { clearTimeout(redim); redim = setTimeout(() => { ajuster(); dessiner(); }, 80); });
 async function demarrer() {
   [E.circuits, E.plans, TU.pages, TU.perso] = [await pont().circuits(), await pont().plans(), await pont().dispositions(), await pont().dashboards()]; E.i = Math.max(0, E.plans.length - 1);
   etat = await pont().etat(); await aller(etat.regle ? 'accueil' : 'depart'); boucle();

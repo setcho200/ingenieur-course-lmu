@@ -47,6 +47,14 @@ class Comparer(unittest.TestCase):
                 ("Classement", "4\t2\t", "4\t9\t", "Voiture au classement")):
             self.assertEqual(self.faux({**TUILES, tuile: TUILES[tuile].replace(avant, apres)}), {mesure}, mesure)
 
+    def test_essais_colonne_meilleur(self):
+        t = {**TUILES, "Classement": "Classement\nP\tN°\tVoiture\tMeilleur\tÉcart\tDernier\tÉnergie\tAutonomie\tPneus\n"
+                                     "4\t2\tCadillac\t3:30,100\t+0,134\t3:30,8\t8 %\t≈ 1 t\t12 t\n5\t50\tNous\t3:29,966\t\t3:31,0\t8 %\t1 t\t12 t"}
+        r = affichage.verifier([ecran(t, {**LU, "course": False})])
+        self.assertFalse([m for m, x in r.items() if x["faux"]])
+        self.assertEqual(r["Classement : dernier tour"]["n"], 2)
+        self.assertNotIn("Classement : arrêts", r)
+
     def test_non_connu_des_deux_cotes(self):
         self.assertEqual(self.faux({**TUILES, "bandeau": TUILES["bandeau"].replace("3:31,0", "n.c.")}, {**LU, "dernier": None}), set())
 

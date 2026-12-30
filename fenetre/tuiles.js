@@ -6,6 +6,7 @@
 const COLS = 24, CRAN = 20, W_MINI = 4, H_MINI = 6, ESPACE = 8;
 const TU = { pages: {}, perso: [], vues: {}, dispo: [], neuve: null, avant: null, origine: null, geste: null }; // avant : la disposition à l'ouverture du mode modification, pour « Annuler » ; origine : la disposition d'origine mesurée
 const MOMENTS = { preparer: ['À venir', 'Préparation'], direct: ['En cours', 'Direct'], revoir: ['Passée', 'Bilan'] };
+const COURSE = { direct: 'Direct', preparer: 'Stratégie et essais', revoir: 'Bilan' }; // les trois dashboards du mode Course
 const vue = () => TU.vues[page] || page;                     // le dashboard ouvert : « direct », ou « d123 » pour un dashboard créé
 const perso = () => TU.perso.find((d) => d.id === vue());
 const VENU = 'Préparation : ';                               // une tuile de la préparation posée sur le direct ou le bilan
@@ -84,13 +85,14 @@ function finirModif() { // rien n'a changé : la page garde sa disposition d'ori
 }
 // ---------------------------------------------------------------- les dashboards de la course ouverte
 function onglets() {
-  const z = $('dashs'), L = [[page, MOMENTS[page]?.[1]], ...TU.perso.filter((d) => d.page === page).map((d) => [d.id, d.nom])];
+  const z = $('dashs'), siens = TU.perso.filter((d) => d.page === page).map((d) => [d.id, d.nom]);
+  const L = rapide() ? Object.entries(COURSE).flatMap(([p, n]) => (p === page ? [[p, n, 'moment'], ...siens] : [[p, n, 'moment']])) : [[page, MOMENTS[page]?.[1]], ...siens];
   cacher(z, !MOMENTS[page]); if (z.hidden) return;
   const attend = page === 'direct' && !E.direct, cle = JSON.stringify([page, vue(), L, enModif(), E.mode, attend]); if (z.dataset.cle === cle) return; z.dataset.cle = cle;
   const f = enModif() ? 'disabled' : '';
   const retour = { courses: 'Endurance', historique: 'Historique' }[E.mode];
-  z.innerHTML = `${retour ? `<button class="bt" data-go="${E.mode}">‹ ${retour}</button>` : ''}<span class="tg ${attend || page === 'revoir' ? 'st' : page === 'direct' ? '' : 'eau'}">${attend ? 'En attente' : MOMENTS[page][0]}</span>`
-    + `<div class="ong">${L.map(([id, n]) => `<button data-a="dashboard" data-v="${id}" ${id === vue() ? 'aria-current="page"' : ''} ${f}>${esc(n)}</button>`).join('')}</div>`
+  z.innerHTML = `${retour ? `<button class="bt" data-go="${E.mode}">‹ ${retour}</button>` : ''}<span class="tg ${attend || page === 'revoir' ? 'st' : page === 'direct' ? '' : 'eau'}">${attend ? 'En attente' : rapide() && page === 'preparer' ? 'Ta stratégie' : rapide() && page === 'revoir' ? 'Dernière session' : MOMENTS[page][0]}</span>`
+    + `<div class="ong">${L.map(([id, n, a = 'dashboard']) => `<button data-a="${a}" data-v="${id}" ${id === vue() ? 'aria-current="page"' : ''} ${f}>${esc(n)}</button>`).join('')}</div>`
     + `<button class="bt" data-a="nouveau-dash" ${f}>+ Nouveau dashboard</button><button class="bt fin" data-a="modifier" ${f}>Modifier mon dashboard</button>`;
 }
 const garderPerso = () => pont().enregistrer_dashboards(TU.perso);

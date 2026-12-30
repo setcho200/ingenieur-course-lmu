@@ -91,9 +91,15 @@ def _chronos(e):
     return "ok", f"Dernier tour en {lu}" if j.get("dernier_tour_s") else f"Meilleur tour en {lu}"
 
 
+def _au_garage(e):
+    """Au garage, avant de monter dans la voiture, le jeu met tous ses capteurs à 0 (vu dans LMU le 30 déc. 2026)."""
+    moi = next((l for l in e.get("classement") or [] if l.get("est_joueur")), {})
+    return bool(moi.get("au_garage"))
+
+
 def _voiture(e):
     j, v = e.get("joueur") or {}, e.get("voiture") or {}
-    if "vitesse_kmh" not in j or "temp_eau_c" not in v:
+    if "vitesse_kmh" not in j or "temp_eau_c" not in v or _au_garage(e):
         return None
     for nom, x, mini, maxi, unite in (
             ("Vitesse", j["vitesse_kmh"], 0, 420, "km/h"), ("Régime", j["regime_tr_min"], -50, 22000, "tr/min"),
@@ -135,7 +141,7 @@ def _energie(e):
 
 def _pneus(e):
     pneus = e.get("pneus")
-    if not pneus:
+    if not pneus or _au_garage(e):
         return None
     for roue, p in pneus.items():
         nom = ROUES.get(roue, roue)

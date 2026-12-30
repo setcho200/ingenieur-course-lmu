@@ -464,7 +464,7 @@ class Pont:
         with suivi._verrou:         # l'écran et les valeurs du jeu gardées à côté viennent de la même lecture
             d = tableau.direct(suivi, self._equipe(suivi) if endurance else None)
             if d:
-                d["lu"] = affichage.lectures(suivi.dernier)
+                d.update(pression=self._cfg.get("ingenieur", "pression"), lu=affichage.lectures(suivi.dernier))
         if d and self._ligne and self._ligne.active():
             d["depart"] = time.time() - (d["ecoule_h"] or 0) * 3600
             d = tableau.raccorder(d, self._ligne.precedent())

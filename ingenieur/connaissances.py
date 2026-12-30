@@ -45,7 +45,7 @@ FICHES = {
 - Pas de couvertures chauffantes en WEC : le tour de sortie des stands est sur des pneus froids, il faut les monter en température (le tendre vers 75 degrés environ). Les Hypercars mettent plus longtemps à chauffer depuis la mise à jour 1.2.
 - Un blocage de roue crée un plat qui reste sur le pneu. Usure plus forte avec la pluie qui sèche, les vibreurs et les glissades.
 - Températures : un pneu nettement plus chaud que les autres = il travaille trop (glisse, carrossage) ; intérieur bien plus chaud que l'extérieur = trop de carrossage ou pression basse.
-- Freins : en carbone (Hypercar, LMP2, Camaro du Garage 56) la bonne fenêtre est environ 400 à 800 degrés ; en acier (GT3) environ 300 à 600. Batterie à 100 % = plus de récupération au freinage, freins plus chauds et blocages.""",
+- Freins : en carbone (Hypercar, LMP2, Camaro du Garage 56) la bonne fenêtre est environ 400 à 800 degrés ; en acier (GT3) environ 300 à 750, avec des pointes normales vers 800 au bout des gros freinages. Batterie à 100 % = plus de récupération au freinage, freins plus chauds et blocages.""",
 
     "rythme": """RYTHME ET PILOTAGE
 - Compare toujours sur plusieurs tours propres (sans arrêt, sans drapeau jaune, sans tour invalidé), jamais sur un tour isolé.
