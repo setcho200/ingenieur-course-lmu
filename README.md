@@ -124,8 +124,10 @@ tes essais. Ouvre-la une première fois avant de désinstaller l'ancienne.
    Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**.
 3. Ouvre **suboptimal (équipe)** depuis le Bureau.
 
-**Mettre à jour** : télécharge la nouvelle version et installe-la par-dessus l'ancienne. Tes réglages
-sont conservés. Le numéro de version est affiché dans le titre de la fenêtre.
+**Mettre à jour** : rien à faire à partir de la 0.13.0. L'appli télécharge la nouvelle version quand LMU est fermé, puis
+l'installe à sa prochaine ouverture (ou tout de suite avec **Installer maintenant**). Elle ne se coupe jamais toute seule, et
+ne s'installe pas si LMU est ouvert. Tes réglages sont conservés. Avant la 0.13.0 ou avec la version portable : télécharge la
+nouvelle version et installe-la par-dessus l'ancienne. Le numéro de version est dans **Réglages > L'appli**.
 Les nouveautés de chaque version sont sur la page **[Toutes les versions](https://github.com/setcho200/ingenieur-course-lmu/releases)**.
 
 ---
@@ -338,6 +340,7 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 | `ingenieur/recolte.py` | les données rangées sur le PC pour améliorer l'IA plus tard (aucun envoi) |
 | `ingenieur/carnet.py`, `ingenieur/dossier.py`, `ingenieur/revue.py` | tout ce que l'appli calcule et répond, le dossier à télécharger, les prévisions comparées au réel |
 | `ingenieur/envoi.py`, `service/donnees.sql` | « Nettoyer mes données » : l'envoi en ligne, vérifié avant d'effacer |
+| `ingenieur/miseajour.py` | la mise à jour automatique : recherche, téléchargement vérifié, installation |
 | `telemetrie/` | lecture de la mémoire partagée `LMU_Data`, suivi de course, circuits, rangement par thèmes |
 | `texte.py` / `lancer_texte.bat` | discuter au clavier, sans micro ni voix |
 | `telemetrie_lmu.py` / `lmu_*.bat` | afficher la télémétrie, imiter le jeu, serveur local |
@@ -350,6 +353,8 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 Chaque modification de la branche `equipe` refabrique et teste l'installeur, puis le publie dans
 [Releases](https://github.com/setcho200/ingenieur-course-lmu/releases) avec l'étiquette `equipe-v<VERSION>`
 (une dizaine de minutes). Pour changer de numéro, modifie le fichier `VERSION` et `app.py`.
+**Les applis déjà installées prennent toutes seules la « dernière version » publiée** si son numéro est plus grand : ne publie
+que ce qui est prêt pour tout le monde. Même numéro = pas de mise à jour chez ceux qui l'ont déjà.
 `main` porte le code commun et ne publie plus rien (l'édition hors ligne est arrêtée depuis la 0.12.0). On reprend `main` dans
 `equipe`, jamais l'inverse : `edition.py` dit quelle édition une branche fabrique.
 

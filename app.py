@@ -27,7 +27,7 @@ if sys.stdout is None or sys.stderr is None:
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.12.2"
+VERSION = "0.13.0"
 WEBVIEW2 = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"      # l'installeur officiel de Microsoft
 
 
@@ -255,8 +255,13 @@ def main():
     if not affichage_possible():
         demander_webview2()
         sys.exit(1)
-    from ingenieur import fenetre
-    fenetre.lancer(VERSION)
+    from ingenieur import fenetre, miseajour
+    miseajour.marquer_ouverte()
+    if miseajour.au_lancement(VERSION):
+        os._exit(0)             # tout de suite : l'installeur attend la fermeture pour remplacer les fichiers
+    demandee = fenetre.lancer(VERSION)
+    if demandee and miseajour.installer(demandee):
+        os._exit(0)
 
 
 if __name__ == "__main__":
