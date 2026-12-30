@@ -69,8 +69,7 @@ async function assortir(P) { // le planning de la course ouverte : ses tuiles pe
 }
 async function chargerSessions() {
   E.sessions = await pont().sessions();
-  if (rapide()) E.revId = E.sessions[0]?.id ?? null; // Course : ce qu'il vient de rouler
-  else if (!E.sessions.some((s) => s.id === E.revId)) E.revId = (E.sessions.find((s) => s.course) || E.sessions[0])?.id ?? null;
+  if (!E.sessions.some((s) => s.id === E.revId)) E.revId = ((!rapide() && E.sessions.find((s) => s.course)) || E.sessions[0])?.id ?? null; // Course : ce qu'il vient de rouler
   E.rev = E.revId && await pont().revoir(E.revId);
   const s = E.sessions.find((x) => x.id === E.revId); await assortir(!rapide() && s && (planDe(s) || plansDe(s.circuit).at(-1)));
 }
@@ -95,7 +94,7 @@ const ACT = {
   retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
   ajouter() { const n = $('nv').value.trim(); if (n && !E.fiche.pil.includes(n)) E.fiche.pil.push(n); rendre(); $('nv')?.focus(); },
   creer() { E.plans.push(nouveauPlan(E.fiche)); E.i = E.plans.length - 1; sauver(); aller('preparer'); },
-  moment(v) { if (page === v) ACT.dashboard(v); else { TU.vues[v] = v; aller(v, 'course'); } },
+  moment(v) { if (page === v) ACT.dashboard(v); else { TU.vues[v] = v; if (v === 'revoir') { E.revId = E.rev = E.filtre = null; E.foc = 0; } aller(v, 'course'); } },
   relais(v) { E.sel = E.sel === +v ? null : +v; E.choix = false; rendre(); },
   changer() { E.choix = true; rendre(); }, retour() { E.choix = false; rendre(); },
   pilote(v) { modifier((P) => { P.blocs[E.sel][0] = +v; }); },
