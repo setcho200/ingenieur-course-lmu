@@ -186,6 +186,7 @@ def _blocs(suivi, relais, pilotes, plan, equipe, pilote):
     rythme = suivi.analyse_rythme().get("moyenne_5") or suivi.analyse_rythme().get("moyenne_3")
     perte = suivi.analyse_strategie().get("perte_arret_s") or 0
     dans_le_tour = suivi.dernier["joueur"]["distance_tour_m"] / suivi.longueur
+    autonomie = (suivi.analyse().get("carburant") or {}).get("tours_restants")
     noms = list(pilotes)
     blocs = [{"d": r["d"], "a": r["debut_h"], "b": r["fin_h"], "de": r["de"], "z": r["a"], "etat": "fini",
               "neufs": r["neufs"], "num": r["num"]} for r in relais]
@@ -213,6 +214,10 @@ def _blocs(suivi, relais, pilotes, plan, equipe, pilote):
     if fin and s.get("est_course"):
         blocs[-1]["b"] = round(max(fin, blocs[-1]["a"]), 4)
         blocs[-1].setdefault("z", None)
+    elif autonomie and not suivi.dernier["joueur"].get("au_garage"):     # essais : le relais va jusqu'à la panne, ou au drapeau
+        panne = maintenant + autonomie * rythme / 3600
+        blocs[-1].update(b=round(min(panne, fin) if fin else panne, 4),
+                         z=max(tour, tour - 1 + int(dans_le_tour + (min(panne, fin or panne) - maintenant) * 3600 / rythme)))
     blocs[-1].setdefault("b", None)
     return blocs, noms, maintenant, fin
 
@@ -276,6 +281,8 @@ def direct(suivi, equipe=None):
             classement.append({
                 "id": l["_id"], "p": l["position_classe"], "num": numero(l["voiture"]), "nom": modele(l["voiture"]),
                 "moi": l is moi, "g": _r(g, 1), "tours": tours_ecart, "s": l.get("dernier_tour_s"),
+                # essais : le jeu ne donne aucun écart entre voitures, on compare les meilleurs tours
+                "m": l.get("meilleur_tour_s"), "c": _chrono(moi, l),
                 "e": l.get("carburant_pct") if not classe_a_energie(j.get("classe"))
                 else l.get("energie_virtuelle_pct") if l is moi else m.get("ve_pct"),
                 "arret": (a.get("carburant") or {}).get("tours_restants") if l is moi else m.get("autonomie_tours"),
@@ -308,8 +315,8 @@ def direct(suivi, equipe=None):
             "pil": pilotes, "pilote": pilote, "blocs": blocs, "relais": relais, "fin_h": _r(fin, 4),
             "equipe": equipe and {"T": equipe.get("T"), "inconnu": pilote not in equipe["pil"]}, "tours": tours_page(tours, pilotes)[-TOURS_GRAPHE:],
             "meilleurs": _records(tours, pilotes), "classement": classement,
-            "devant": devant and [devant["num"], devant["g"], devant["tours"]],
-            "derriere": derriere and [derriere["num"], derriere["g"], derriere["tours"]],
+            "devant": devant and [devant["num"], devant["g"], devant["tours"], devant["c"]],
+            "derriere": derriere and [derriere["num"], derriere["g"], derriere["tours"], derriere["c"]],
             "carburant": {"energie": energie, "reste": carburant.get("ve_pct") if energie else carburant.get("litres"),
                           "conso": carburant.get("conso_ve_moy") if energie else carburant.get("conso_moy"),
                           "conso_derniers": carburant.get("conso_ve_derniers" if energie else "conso_derniers"),
@@ -331,6 +338,12 @@ def direct(suivi, equipe=None):
             "journal": [[_r((x.get("et") or 0) / 3600, 4), _pluriel(x.get("texte"))] for x in list(suivi.evenements)[-12:]][::-1],
             "dire": _a_dire(plan if course else None, j, derriere, devant, gomme),
         }
+
+
+def _chrono(moi, lui):
+    """Son meilleur tour moins le mien (s). Négatif = plus rapide que moi."""
+    a, b = moi.get("meilleur_tour_s"), lui.get("meilleur_tour_s")
+    return round(b - a, 3) if a and b else None
 
 
 def ecart_classe(moi, lui, course):

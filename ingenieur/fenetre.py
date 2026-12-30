@@ -426,7 +426,7 @@ class Pont:
             return None
         with suivi._verrou:         # l'écran et les valeurs du jeu gardées à côté viennent de la même lecture
             d = tableau.direct(suivi, self._equipe(suivi) if endurance else None)
-            return d and {**d, "lu": affichage.lectures(suivi.dernier)}
+            return d and {**d, "pression": self._cfg.get("ingenieur", "pression"), "lu": affichage.lectures(suivi.dernier)}
 
     def affiche(self, page, dashboard, lu, tuiles):
         """Le texte que l'utilisateur a sous les yeux, gardé pour vérifier les tableaux (ingenieur/affichage.py)."""

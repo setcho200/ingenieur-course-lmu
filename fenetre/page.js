@@ -18,7 +18,7 @@ async function aller(p) {
   if (enModif()) ACT.fini();
   if (etat?.capture && p !== page) pont().agir('volant', 'annuler_bouton', null);
   if (p === 'course' || (p === 'direct' && E.mode === 'historique')) { E.mode = 'course'; p = 'direct'; } else if (['courses', 'creer', 'preparer'].includes(p)) E.mode = 'courses'; else if (p === 'historique') E.mode = p;
-  page = p; R.cle = ''; R.msg = {}; E.sel = null; E.choix = false; E.avant = null; souris = null;
+  page = p; if (etat) ajuster(); R.cle = ''; R.msg = {}; E.sel = null; E.choix = false; E.avant = null; souris = null;
   const ici = PAR_MODE.includes(p) ? E.mode : p, lien = ([k, n, i]) => `<button data-go="${k}" ${k === ici ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`;
   $('rail').innerHTML = `<img src="icone.svg" alt="suboptimal">${RAIL.map(lien).join('')}<i></i>${RAIL_BAS.map(lien).join('')}`; cacher($('rail'), p === 'depart');
   cacher($('accueil'), p !== 'accueil'); cacher($('page'), !VUES[p]);
@@ -104,7 +104,7 @@ const ACT = {
   niveau(v) { E.tb.niveau = borne(Math.round(niveauVise(E.direct)) + +v, 5, Math.round(E.direct.carburant.plein || 100)); rendre(); },
   change(v) { E.tb.change = borne(E.tb.change + +v, 0, 120); rendre(); },
   pluie(v) { E.tb.pluie = v; rendre(); },
-  cible(v) { const n = E.direct.plan.arrets?.[0]?.dans_tours; E.tb.cible = borne((E.tb.cible ?? n + 1) + +v, 1, 60); rendre(); },
+  cible(v) { E.tb.cible = borne((E.tb.cible ?? cibleDepart(E.direct)) + +v, 1, 60); rendre(); },
   perte(v) { E.foc = +v; rendre(); },
   filtre(v) { E.filtre = v === '' ? null : +v; rendre(); },
 };
@@ -183,7 +183,7 @@ function afficher() {
   if (page === 'accueil') avantDeRouler(roule);
   bandeau(roule);
   suivreReponse(); vivants();
-  if (document.documentElement.style.zoom !== etat.taille) document.documentElement.style.zoom = etat.taille;
+  ajuster();
 }
 const nTours = (n) => `${n} tour${n > 1 ? 's' : ''} propre${n > 1 ? 's' : ''}`;
 function phraseEssais(e) { // ce que l'appli garde pendant qu'il roule, et ce qu'elle savait déjà
@@ -281,7 +281,14 @@ async function boucle() {
   } catch (err) { console.error(err); }
   setTimeout(boucle, 150);
 }
-let redim; addEventListener('resize', () => { clearTimeout(redim); redim = setTimeout(dessiner, 80); });
+// Les dashboards gardent la même disposition (celle d'un grand écran) dès 1500 px de large : tout rapetisse un peu, rien ne passe à la ligne.
+const GRAND = 1900, PETIT = 1500;
+function ajuster() {
+  const t = +etat.taille || 1, l = innerWidth / t, reduit = l < GRAND && l >= PETIT && t <= 1 && !!MOMENTS[page], r = document.documentElement, z = String(reduit ? +(innerWidth / GRAND).toFixed(3) : t);
+  const grand = l >= GRAND || reduit; if (r.style.zoom === z && r.classList.contains('grand') === grand) return;
+  r.style.zoom = z; r.classList.toggle('grand', grand); dessiner();
+}
+let redim; addEventListener('resize', () => { clearTimeout(redim); redim = setTimeout(() => { ajuster(); dessiner(); }, 80); });
 async function demarrer() {
   [E.circuits, E.plans, TU.pages, TU.perso] = [await pont().circuits(), await pont().plans(), await pont().dispositions(), await pont().dashboards()]; E.i = Math.max(0, E.plans.length - 1);
   etat = await pont().etat(); await aller(etat.regle ? 'accueil' : 'depart'); boucle();
