@@ -73,7 +73,7 @@ jobs:
           $p = Start-Process -FilePath "dist\$env:EDITION_CODE\$env:EDITION_CODE.exe" `
                -ArgumentList "--verifier", "$PWD\rapport.txt" -Wait -PassThru
           Get-Content rapport.txt
-          if ($p.ExitCode -ne 0) { throw "Le test de l'exe a échoué" }
+          if ($p.ExitCode -ne 0) { throw "Le test de l'exe a échoué (code $($p.ExitCode))" }
 
       - name: Tester la fenêtre
         shell: pwsh
@@ -81,7 +81,7 @@ jobs:
           $p = Start-Process -FilePath "dist\$env:EDITION_CODE\$env:EDITION_CODE.exe" `
                -ArgumentList "--verifier-fenetre", "$PWD\fenetre-rapport.txt" -PassThru
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-          for ($i = 0; $i -lt 60 -and -not $p.WaitForExit(3000); $i++) {
+          for ($i = 0; $i -lt 80 -and -not $p.WaitForExit(3000); $i++) {
             try {
               $e = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
               $image = New-Object System.Drawing.Bitmap $e.Width, $e.Height

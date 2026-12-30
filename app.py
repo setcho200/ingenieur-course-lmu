@@ -43,7 +43,6 @@ def verifier_installation(chemin_rapport):
             ok = False
             lignes.append(f"ECHEC {nom} : {type(err).__name__}: {err}")
 
-    etape("affichage web", lambda: "WebView2 présent" if affichage_possible() else 1 / 0)
     etape("anthropic", lambda: __import__("anthropic").__version__)
     etape("sounddevice", lambda: __import__("sounddevice").get_portaudio_version()[1])
     etape("pygame", lambda: __import__("pygame").version.ver)
@@ -206,6 +205,7 @@ def verifier_fenetre(chemin_rapport):
             lignes.append(f"ECHEC {type(err).__name__}: {err} ; journal : {pont.journal()[-4:]}")
 
     try:
+        lignes.append("OK   WebView2 présent" if affichage_possible() else "ECHEC WebView2 absent")
         fenetre.lancer(VERSION, essai)
     except Exception as err:
         lignes.append(f"ECHEC ouverture : {type(err).__name__}: {err}")
