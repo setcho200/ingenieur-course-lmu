@@ -115,7 +115,7 @@ def en_francais(lignes):
     l = ["## Les tableaux affichés"]
     if not ecrans:
         return l + ["Aucun écran enregistré : la page En direct n'a pas été ouverte."]
-    l.append(f"{len(ecrans)} écrans enregistrés. Ci-dessous, le texte affiché comparé à ce que le jeu envoyait au même moment.")
+    l.append(f"Écrans enregistrés : {len(ecrans)}. Ci-dessous, le texte affiché comparé à ce que le jeu envoyait au même moment.")
     r = verifier(ecrans)
     if r:
         l += ["", "| Chiffre | Comparaisons | Différents |", "|---|---|---|"]
