@@ -65,7 +65,7 @@ def _pneus(a, e):
     pire = min(fin or roues, key=lambda r: fin[r] if fin else roues[r]["usure_restante"])
     niveau = fin[pire] if fin else roues[pire]["usure_restante"]
     if niveau >= 60:
-        gravite, phrase = 0, "ils tiennent le relais sans souci, il peut attaquer dessus"
+        gravite, phrase = 0, "ils tiennent le relais sans souci"
     elif niveau >= 40:
         gravite, phrase = 1, f"ils tiendront le relais, mais l'{ROUES[pire]} sera bien entamé : pas de glissades inutiles"
     else:
@@ -191,7 +191,7 @@ def _voiture(a, e):
     if dg.get("pieces_detachees"):
         return "voiture", 3, "l'aileron arrière est arraché : plus d'appui à l'arrière, rouler doucement et rentrer réparer"
     if aero >= 10 or any(n >= 2 for n in (dg.get("carrosserie") or {}).values()):
-        return "voiture", 2, "abîmée, elle a perdu de l'appui : prudence dans les virages rapides"
+        return "voiture", 1, "abîmée"      # ce que ça coûte vraiment : lire() l'ajoute d'après la mesure
     if aero or dg.get("carrosserie"):
         return "voiture", 1, "quelques marques, rien qui change la conduite"
     return "voiture", 0, "en bon état"
@@ -220,6 +220,16 @@ def _piste(a, e):
     return None
 
 
+def _cout_du_degat(urgence):
+    """Un dégât ne dit pas s'il faut réparer : seul le temps perdu, mesuré contre ses tours d'avant, le dit."""
+    perte = getattr(urgence, "perte_par_tour", None)
+    if perte is None:
+        return 1, "abîmée, mais le temps perdu n'est pas encore mesuré : ne pas dire qu'elle est plus lente"
+    if perte < 0.3:
+        return 0, "marquée, mais il ne perd pas de temps : pas besoin de réparer"
+    return 2, f"abîmée : il perd {perte:.1f} s par tour par rapport à ses tours d'avant le choc".replace(".", ",")
+
+
 LECTURES = (_piste, _autonomie, _pneus, _freins, _devant, _derriere, _meteo, _voiture, _rythme)
 
 
@@ -237,6 +247,8 @@ def lire(suivi):
             x = f(a, e)
         except (KeyError, TypeError, ValueError):
             x = None  # une lecture impossible ne doit jamais empêcher la réponse
+        if x and x[:3] == ("voiture", 1, "abîmée"):
+            x = ("voiture", *_cout_du_degat(getattr(suivi, "urgence", None)))
         if x:
             res.append(x)
     return res

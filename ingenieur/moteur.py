@@ -13,11 +13,12 @@ from ingenieur import agents, apprentissage, besoin, config, debrief, preparatio
 from ingenieur.cadence import Cadence
 from ingenieur.contexte import estimer_jetons
 from ingenieur.discipline import Discipline, tenir
-from ingenieur.memoire_pilote import FiltreRetenir, MemoirePilote, lire_retenir, sans_retenir
+from ingenieur.memoire_pilote import FiltreRetenir, MemoirePilote, lire_retenir, sans_retenir, sujets_refuses
 from ingenieur.micro import FREQUENCE, Enregistreur, trouver_micro
 from ingenieur.sources import ouvrir_suivi
 
 FIN_ENREGISTREMENT_S = 0.25  # on écoute encore un quart de seconde après le relâchement (fin de mot)
+MEMOIRE_CONVERSATION_S = 240
 # Annonces spontanées (style CrewChief) : niveau réglé dans config.ini, [annonces] niveau
 NIVEAUX_ANNONCES = {"aucune": 0, "critiques": 1, "importantes": 2, "toutes": 3}
 
@@ -319,6 +320,7 @@ class Radio(threading.Thread):
                 self.dernier_agent = agents.INGENIEUR
                 deja_appuye = self.dire_debrief(suivi)
                 continue
+            self.oublier_vieux_echanges()
             agent = self.choisir_agent(question)
             cerveau, voix_agent = self.cerveaux[agent], self.voix_de(agent)
             genre = "strategie" if agent == agents.STRATEGIE else "inge"
@@ -348,7 +350,7 @@ class Radio(threading.Thread):
                 continue
             self.etat("reflexion")
             self.jetons = estimer_jetons(tableau) + estimer_jetons(getattr(cerveau, "consignes", ""))
-            limite = besoin.comprendre(q, suivi, self.memoire.volume).mots_max
+            limite = besoin.comprendre(q, suivi, self.memoire.volume).coupure
             deja_appuye = self._repondre(question, tableau, voix_agent, cerveau, agent, mots_max=limite)
             self.memoire.silence.parole()
 
@@ -465,7 +467,7 @@ class Radio(threading.Thread):
                 cerveau = creer_ingenieur(self.cfg, agent if deux else None)
                 cerveau.echanges = echanges
                 brut = cerveau.repondre(question, tableau, au_fil=lambda morceau: None)
-                texte = self.apprendre_de(brut)
+                texte = self.apprendre_de(brut, question)
                 self.noter_echange(question, tableau, agent, cerveau, brut=brut, dit=texte, analyse=True,
                                    duree_s=round(time.monotonic() - debut, 1))
                 if self.silences != silences:  # il a dit stop entre-temps
@@ -503,9 +505,10 @@ class Radio(threading.Thread):
         self.etat("prete")
         return coupe
 
-    def apprendre_de(self, reponse):
+    def apprendre_de(self, reponse, question=""):
         """Garde ce que l'IA a repéré comme consigne du pilote ([RETENIR ...]) et renvoie la réponse sans cette ligne."""
         for portee, muets, texte in lire_retenir(reponse):
+            muets = sujets_refuses(question, muets)
             c = self.memoire.ajouter(texte, muets=muets, portee=portee) if self.memoire is not None else None
             if c:
                 self.journal(f"Consigne retenue : {c['texte']}", "info")
@@ -553,6 +556,16 @@ class Radio(threading.Thread):
     def voix_de(self, agent):
         return self.voix_strategie if agent == agents.STRATEGIE and self.voix_strategie else self.voix
 
+    def oublier_vieux_echanges(self):
+        """Après quelques minutes sans parler, on ne reprend plus la conversation d'avant : dix minutes plus tard, « Attaque, et
+        franchement ! » était encore rappelé à l'IA, qui le répétait."""
+        maintenant = time.monotonic()
+        if maintenant - getattr(self, "_derniere_parole", maintenant) > MEMOIRE_CONVERSATION_S:
+            self.derniers.clear()
+            for c in self.cerveaux.values():
+                getattr(c, "echanges", []).clear()
+        self._derniere_parole = maintenant
+
     def choisir_agent(self, question):
         """Stratège ou ingénieur ? 2e bouton = stratège ; sinon appel explicite, sujet, ou suite de l'échange."""
         if agents.STRATEGIE not in self.cerveaux:
@@ -595,16 +608,16 @@ class Radio(threading.Thread):
         def corriger(phrase):
             return voisins.corriger(phrase, self.suivi)
 
-        discipline = Discipline(au_fil, mots_max, corriger) if mots_max else None
+        discipline = Discipline(au_fil, mots_max, corriger, question) if mots_max else None
         au_fil = FiltreRetenir(discipline or au_fil)  # la ligne [RETENIR ...] n'est jamais lue à voix haute
 
         def demander():
             try:
                 resultat["brut"] = cerveau.repondre(question, etat, au_fil=au_fil)
-                texte = self.apprendre_de(resultat["brut"])
+                texte = self.apprendre_de(resultat["brut"], question)
                 if discipline:
                     discipline.terminer()
-                    texte = discipline.dit or tenir(texte, mots_max, corriger)  # le journal garde ce qui a été dit
+                    texte = discipline.dit or tenir(texte, mots_max, corriger, question)  # le journal garde ce qui a été dit
                 resultat["texte"] = texte
                 if cerveau.echanges:
                     cerveau.echanges[-1] = (question, resultat["texte"])

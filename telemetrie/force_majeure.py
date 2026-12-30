@@ -38,6 +38,7 @@ TOURS_MESURE = 5               # au-delà, pneus et essence ont trop changé dep
 MARGE_CHANGER_AVIS_S = 10.0    # une fois l'avis donné, on n'en change pas pour quelques secondes
 MARGE_DECISION_S = 3.0         # on ne fait rentrer que si le gain dépasse le bruit des mesures
 REPARATION_DEFAUT_S = 30.0     # HYPOTHÈSE (guide trophi.ai : « au moins 30 s »), si le jeu ne donne pas la durée
+REDITE_S = 60.0                # plusieurs chocs de suite : le même bilan n'est pas redit
 TROP_TARD = 0.93               # au-delà de cette part du tour, l'entrée des stands est trop proche
 PAS_CP_M = 50.0
 PLUIE_TENUE_S, SEC_TENU_S = 20.0, 60.0
@@ -76,6 +77,8 @@ class Urgence:
         self._decide_vu = None
         self._annonce = None           # (choix, perte) de la dernière décision dite
         self._reparation_promise = False
+        self._dernier_bilan = None     # (texte, et) : deux chocs à la suite, un seul bilan
+        self._avant_choc = None        # sa moyenne sur ses derniers tours propres d'avant le choc
         self._raz_mesure(None)
         self._reference = None         # ses temps d'avant le choc, gardés pendant toute la mesure
         self._saine, self._saine_tour = None, None
@@ -166,6 +169,8 @@ class Urgence:
                 self._choc = {"et": et, "force": force, "avant": avant}
                 if self._reference is None:
                     self._reference = self._saine
+                    propres = [t["temps"] for t in self.suivi.tours_joueur if t.get("propre") and t.get("temps")][-3:]
+                    self._avant_choc = (sum(propres) / len(propres), len(propres), etat["joueur"]["tours_completes"]) if propres else None
             else:
                 self._choc["force"] = max(force, self._choc["force"])
             self._raz_mesure(et + MESURE_APRES_S)
@@ -221,7 +226,10 @@ class Urgence:
         if notable:
             self._critique_jusqua = et + 10
             suite = "Reste en piste, je mesure la perte." if self._reference else "Dis-moi si elle reste conduisible."
-            self._dire(("bilan", c["et"]), 2, "degats", f"{self._quoi_touche()}. {suite}")
+            texte = f"{self._quoi_touche()}. {suite}"
+            deja, self._dernier_bilan = self._dernier_bilan, (texte, et)
+            if deja is None or deja[0] != texte or et - deja[1] > REDITE_S:
+                self._dire(("bilan", c["et"]), 2, "degats", texte)
         elif c["force"] >= FORCE_GROS_CHOC and not self.abimee:
             self._dire(("bilan", c["et"]), 2, "degats", "Rien de cassé.")
 
@@ -583,6 +591,23 @@ class Urgence:
                r"(on|je) fais? quoi( maintenant)?$", r"(je dois|il faut que je|faut que je|faut il que je) (rentre|rentrer|m.arrete|m.arreter)")
     PERTE = r"(combien (je|on|ca|j.en) .{0,4}(perds?|coute)|(je|on) perds? combien)( au tour| par tour| a cause.*| avec.*)?$"
 
+    REPARER = r"(je|on) (dois |devrais |peux |vais )?(repar\w*|fais? repar\w*)|(faut|vaut|besoin|interet|utile|la peine) .{0,20}repar"
+
+    def _faut_il_reparer(self):
+        """Seul le temps perdu, mesuré contre ses tours d'avant, décide. Pas encore mesuré : on le dit, on n'invente pas."""
+        if self.immediat:
+            return "Oui, box maintenant."
+        if self._perte is None:
+            return ("Je ne sais pas encore : je compare avec tes tours d'avant le choc, réponse au prochain tour." if self._reference
+                    else "Je n'ai pas de tour d'avant le choc pour comparer. Si elle reste conduisible, attends.")
+        if self._perte < PERTE_MINI_S:
+            return "Non, tu ne perds pas de temps par rapport à tes tours d'avant."
+        if self.en_course and self.calculer():
+            return self.phrase_decision(self.calculer())
+        duree = self.reparation_s()
+        return (f"Oui, tu perds {duree_orale(self._perte)} au tour"
+                + (f", et réparer prend environ {5 * round(duree / 5)} secondes." if duree else "."))
+
     def entendre(self, phrase):
         with self.suivi._verrou:        # la radio parle depuis un autre fil que la télémétrie
             return self._entendre(phrase)
@@ -603,6 +628,8 @@ class Urgence:
             if self.immediat:
                 return "OK. Roule doucement."
             return "OK, je mesure la perte." if self._perte is None else "OK."
+        if re.search(self.REPARER, q) and (self._perte is not None or self.degats_notables()):
+            return self._faut_il_reparer()
         if any(re.search(m, q) for m in self.DEMANDE):
             return self.phrase_decision(self.calculer())
         if re.search(self.PERTE, q) and not self.immediat:
@@ -626,7 +653,14 @@ class Urgence:
         res = []
         if self.immediat:
             res.append("DÉCISION : BOX TOUT DE SUITE (" + ", ".join(f"{g} {_roues(q)}" for g, q in self.immediat) + ")")
-        elif self._perte is not None:
+        if self._avant_choc:
+            moy, n, tour = self._avant_choc
+            apres = [t for t in self.suivi.tours_joueur if t["num"] > tour and t.get("propre") and t.get("temps")]
+            m = f"{int(moy // 60)}:{moy % 60:04.1f}"
+            res.append(f"avant le choc : {m} de moyenne sur {n} tour{'s' if n > 1 else ''} ; depuis : "
+                       + (", ".join(f"{int(t['temps'] // 60)}:{t['temps'] % 60:04.1f}" for t in apres[-3:]) if apres
+                          else "aucun tour complet, on ne peut pas encore dire s'il perd du temps"))
+        if not self.immediat and self._perte is not None:
             res.append(f"perte mesurée : {self._perte:.1f} s par tour depuis le choc (comparé à ses tours d'avant)")
         elif self._mesure_des is not None and self._reference:
             res.append("perte en cours de mesure, pas encore de chiffre : ne pas en inventer")

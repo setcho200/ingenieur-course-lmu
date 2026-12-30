@@ -734,6 +734,25 @@ def ligne_analyse(a):
     return "ANALYSE CONTINUE (tes dernières remarques) : " + " | ".join(txt for _, txt in a["notes_veille"][-3:])
 
 
+def temps_de_reference(suivi):
+    """Les temps à viser : meilleur et milieu de sa classe, et le sien. Demandé au premier essai en jeu : seul le meilleur était
+    dans le tableau, et une voiture à 1 s et demie du leader entendait un temps impossible à tenir."""
+    e = suivi.instantane()
+    j = e.get("joueur") or {}
+    temps = sorted(v["meilleur_tour_s"] for v in e.get("classement") or []
+                   if v.get("classe") == j.get("classe") and not v.get("est_joueur") and v.get("meilleur_tour_s"))
+    if len(temps) < 3:
+        return ""
+    n = len(temps)
+    milieu = temps[n // 2] if n % 2 else (temps[n // 2 - 1] + temps[n // 2]) / 2
+    ligne = f"TEMPS DE RÉFÉRENCE DE SA CLASSE (meilleurs tours de {n} voitures) : le meilleur {t(temps[0])}, le milieu {t(milieu)}"
+    if j.get("meilleur_tour_s"):
+        ecart = j["meilleur_tour_s"] - milieu
+        ligne += f" ; le sien {t(j['meilleur_tour_s'])}, " + (f"{abs(ecart):.1f} s {'plus lent' if ecart > 0 else 'plus rapide'} que le milieu"
+                                                              if abs(ecart) >= 0.05 else "au milieu")
+    return ligne + "."
+
+
 # ====================================================================== briefing + tri par sujet
 # Le briefing (environ 120 mots) est TOUJOURS envoyé : l'essentiel de la course, comme le résumé
 # qu'un ingénieur garde en tête. Le détail n'est ajouté que pour le ou les sujets de la question :
@@ -890,6 +909,7 @@ def briefing(suivi, agent=None, role=None):
 # Ce que chaque besoin (ingenieur/besoin.py) fait partir : le sens d'abord, les chiffres seulement s'ils servent.
 SANS_CHIFFRES = ("emotion",)                    # il se livre : la lecture suffit
 SENS_ET_RESUME = ("point",)                     # il veut se resituer : la lecture + le briefing
+RESUME_SANS_SUJET = ("reponse", "remarque")      # phrase hors des cases : le résumé suffit, et la réponse part plus vite
 SENS_ET_SUJET = ("avis",)                       # il veut un verdict : la lecture + le détail du seul sujet
 
 
@@ -897,6 +917,8 @@ def contexte_besoin(suivi, question, agent, besoin):
     """Le tableau réduit pour les besoins qui n'appellent pas un relevé complet, ou None (tableau habituel)."""
     from ingenieur import lecture
     lu = lecture.bloc(suivi)
+    if lu and besoin.nature in RESUME_SANS_SUJET and not sujets_question(question):
+        return briefing(suivi, agent=agent) + "\n" + lu
     if not lu or besoin.nature not in SANS_CHIFFRES + SENS_ET_RESUME + SENS_ET_SUJET:
         return None
     if besoin.nature in SANS_CHIFFRES:
