@@ -117,6 +117,7 @@ const ACT = {
   essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
   async suivre() { await pont().suivre(); if (page !== 'direct') aller('direct'); },
   async rouler() { $('lancer').disabled = $('rouler').disabled = true; await pont().rouler(); await lire(); $('lancer').disabled = $('rouler').disabled = false; },
+  maj() { agir('appli', etat.maj.etape === 'a_la_main' ? 'page_maj' : 'installer_maj'); },
   'regler-manque'() { if (etat.manque) ouvrir(etat.manque.cle); },
   dire() { E.tb.msg++; afficher(); },
   arret(v) { E.tb.releve = +v[0]; E.tb.neufs = +v[1]; rendre(); },
@@ -218,7 +219,14 @@ function phraseEssais(e) { // ce que l'appli garde pendant qu'il roule, et ce qu
   return e.course ? `Course à ${e.circuit}.${e.avant ? ` Je m'appuie sur ${nTours(e.avant)} déjà roulés ici.` : ' Aucun essai enregistré ici avec cette voiture.'}`
     : `J'enregistre à ${e.circuit} : ${nTours(e.tours)}${e.tours ? ', gardé' + (e.tours > 1 ? 's' : '') + ' pour la course' : ' pour l\'instant'}.${avant}`;
 }
+const MAJ = { prete: ['est prête. Elle s\'installe à la prochaine ouverture.', 'Installer maintenant'], ratee: ['n\'a pas pu s\'installer toute seule.', 'Réessayer'], a_la_main: ['est sortie.', 'Télécharger'] };
+function annoncerMaj(roule) { // la nouvelle version : jamais pendant qu'on roule
+  const m = etat.maj, [t, b] = MAJ[m.etape] || [], dit = t ? `La version ${m.version} ${t}` : m.faite ? `Mise à jour faite : version ${etat.version}.` : '';
+  cacher($('maj'), roule || !dit); if ($('maj').hidden) return;
+  texte($('maj').firstElementChild, dit); const bouton = $('maj').lastElementChild; cacher(bouton, !b); texte(bouton, b || '');
+}
 function avantDeRouler(roule) {
+  annoncerMaj(roule);
   const attente = etat.lampes.some((l) => l.attente), m = etat.capture ? { titre: 'Appuie sur ton volant.', aide: 'Ou sur une touche du clavier. Je la retiens.' } : etat.manque;
   texte($('titre'), roule ? 'Je suis à la radio.' : m ? m.titre : attente ? 'Je vérifie tout.' : 'Je suis prêt.');
   texte($('aide'), roule ? '' : m ? m.aide : attente ? '' : 'Je te parle dès que tu roules.');

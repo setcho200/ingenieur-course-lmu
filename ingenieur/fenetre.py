@@ -25,7 +25,7 @@ import webbrowser
 from pathlib import Path
 
 import edition
-from ingenieur import affichage, assistant, config, diagnostic, dossier, envoi, recolte, tableau
+from ingenieur import affichage, assistant, config, diagnostic, dossier, envoi, miseajour, recolte, tableau
 from ingenieur.carnet import Carnet, quelle_ia
 from ingenieur.manettes import CLAVIER, MARQUES
 from telemetrie.archive import DOSSIER, Archives
@@ -140,6 +140,9 @@ class Pont:
         self._carnet = None             # tout ce que l'appli calcule et répond (ingenieur/carnet.py)
         self._export = None             # dossier à télécharger : {"etat": encours / pret / rate, "texte", "chemin"}
         self._menage = False            # « Nettoyer mes données » attend sa confirmation
+        self._maj = miseajour.MiseAJour(version, lambda: self._radio is not None)
+        self._a_installer = None        # la mise à jour à lancer une fois la fenêtre fermée
+        self._quitter = lambda: None    # ferme la fenêtre (lancer)
         self._controle = None           # autodiagnostic de la télémétrie, en cours ou terminé
         self._lampes = {c: {"ok": False, "attente": True, "texte": "Je vérifie..."} for c in ORDRE}
         if manettes is None:
@@ -153,6 +156,7 @@ class Pont:
         self._recolter()
         self._ouvrir_carnet()
         threading.Thread(target=self._boucle, daemon=True, name="fenetre").start()
+        self._maj.demarrer()
 
     # ------------------------------------------------------------------ appelé par la page
     def etat(self):
@@ -176,6 +180,7 @@ class Pont:
                 "demande": dict(self._demande) if self._demande else None,
                 "controle": self._controle.bilan() if self._controle else None,
                 "export": self._export["etat"] if self._export else None,
+                "maj": self._maj.etat(),
             }
 
     def journal(self):
@@ -590,6 +595,10 @@ class Pont:
         elif action == "ouvrir_dossier":
             config.dossier().mkdir(parents=True, exist_ok=True)
             self._ouvrir_fichier(config.dossier())
+        elif action == "installer_maj":
+            return self._installer_maj()
+        elif action == "page_maj":
+            webbrowser.open(miseajour.PAGE)
         elif action == "ouvrir_journal":
             journal = config.dossier() / "journal.txt"
             if not journal.exists():
@@ -691,9 +700,26 @@ class Pont:
                     "champs": [["prenom", "Ton prénom", "Il ne le dit que quand c'est utile", "Enregistrer",
                                 self._cfg.get("ingenieur", "prenom")]],
                     "menus": self._menus(cle), "boutons": []}
-        return {"titre": "L'appli", "texte": f"Version {self._version}.", "menus": self._menus(cle),
-                "boutons": [["revoir_depart", "Refaire le réglage de départ"], ["voir_recu", "Voir ce que l'ingénieur reçoit"],
+        m = self._maj.etat()
+        texte = {"telechargement": f"La version {m['version']} se télécharge.",
+                 "prete": f"La version {m['version']} s'installera à la prochaine ouverture.",
+                 "ratee": f"La version {m['version']} n'a pas pu s'installer toute seule.",
+                 "a_la_main": f"La version {m['version']} est sortie."}.get(m["etape"], "Elle se met à jour toute seule.")
+        maj = {"prete": [["installer_maj", "Installer maintenant"]], "ratee": [["installer_maj", "Réessayer"]],
+               "a_la_main": [["page_maj", "Télécharger"]]}.get(m["etape"], [])
+        return {"titre": "L'appli", "texte": f"Version {self._version}. {texte}", "menus": self._menus(cle),
+                "boutons": maj + [["revoir_depart", "Refaire le réglage de départ"], ["voir_recu", "Voir ce que l'ingénieur reçoit"],
                             ["ouvrir_dossier", "Dossier des réglages"], ["ouvrir_journal", "Journal technique"]]}
+
+    def _installer_maj(self):
+        """Ferme la fenêtre ; app.py lance ensuite l'installeur, qui rouvre l'appli à jour."""
+        if self._radio or self._en_course():
+            return "Attends la fin de la course et coupe la radio : l'appli doit se fermer pour s'installer."
+        self._a_installer = miseajour.prete(self._version)
+        if self._a_installer is None:
+            return "Le fichier n'est plus là. Je le retélécharge tout seul."
+        threading.Timer(0.3, self._quitter).start()     # la page reçoit d'abord sa réponse
+        return None
 
     # ------------------------------------------------------------------ les données de l'utilisateur
     def _panneau_donnees(self):
@@ -1265,6 +1291,7 @@ class Pont:
 
     def _fermer(self):
         self._ferme.set()
+        self._maj.arreter()
         self._ne_plus_controler()
         radio = self._radio
         if radio:
@@ -1281,7 +1308,8 @@ class Pont:
 
 
 def lancer(version="", essai=None):
-    """Ouvre la fenêtre (bloquant). essai(fenetre, pont) : vérification automatique, puis fermeture."""
+    """Ouvre la fenêtre (bloquant). essai(fenetre, pont) : vérification automatique, puis fermeture.
+    Renvoie la mise à jour à installer maintenant que la fenêtre est fermée, ou None."""
     import webview
     page = dossier_page() / "index.html"
     if not page.exists():
@@ -1289,6 +1317,8 @@ def lancer(version="", essai=None):
     pont = Pont(version)
     fenetre = webview.create_window(edition.NOM, str(page), js_api=pont, width=1440, height=900,
                                     min_size=(900, 600), maximized=True, background_color="#040807")
+
+    pont._quitter = fenetre.destroy
 
     def pret():
         pont._demarrer()
@@ -1302,3 +1332,4 @@ def lancer(version="", essai=None):
         webview.start(pret, gui="edgechromium" if sys.platform == "win32" else None)
     finally:
         pont._fermer()
+    return pont._a_installer
