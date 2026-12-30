@@ -262,7 +262,9 @@ def sections(suivi):
     if vg.get("disponible") and vg.get("comparaisons"):
         bloc = [f"VIRAGES ({vg['nb_virages']} repérés sur la courbe de vitesse, nommés d'après la carte du circuit ; "
                 "vitesse mini en km/h ; freinage = début du freinage en mètres avant le point le plus lent, "
-                "plus grand = freine plus tôt). Comparaison de mon dernier tour mesuré :"]
+                "plus grand = freine plus tôt). "
+                + (f"Ce que je fais d'habitude, sur mes {vg['tours_compares']} derniers tours mesurés :" if vg.get("tours_compares", 1) > 1
+                   else "Comparaison de mon dernier tour mesuré :")]
 
         def perte(x):
             txt = (f"{x.get('nom') or 'virage ' + str(x['virage'])} {x['perte_s']:+.2f} s "

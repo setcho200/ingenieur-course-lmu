@@ -9,6 +9,7 @@
 import re
 from datetime import datetime
 
+from ingenieur.tableau import numero
 from telemetrie.resultats_xml import lire_fichier
 
 ROUES = ("AVG", "AVD", "ARG", "ARD")
@@ -16,7 +17,8 @@ LIGNES = 40                 # une course de 8 h fait plus de 300 tours : on en m
 SECTEURS = ("s1", "s2", "s3")
 # LMU arrondit l'énergie, l'essence et la gomme à 0,4 point dans ce fichier.
 MARGES = {"Temps au tour": (0.002, "s"), "Secteurs": (0.002, "s"), "Vitesse maximale": (1.0, "km/h"),
-          "Énergie en fin de tour": (0.5, "%"), "Essence en fin de tour": (0.5, "%"), "Gomme restante": (0.5, "%")}
+          "Énergie en fin de tour": (0.5, "%"), "Essence en fin de tour": (0.5, "%"), "Gomme restante": (0.5, "%"),
+          "Écarts avec les rivaux": (1.5, "s")}
 
 
 def _date(texte, forme):
@@ -52,11 +54,20 @@ def _fichier_de(session, resultats):
     return max(bons, key=lambda x: x[0])[1] if bons else None
 
 
+def _rivaux(session, resultat):
+    """{id de la voiture chez nous: {tour: début du tour, selon LMU}}, reconnue à son numéro s'il est unique."""
+    numeros = [v["numero"] for v in resultat["voitures"]]
+    par_numero = {v["numero"]: {t["num"]: t["debut_s"] for t in v["tours"]} for v in resultat["voitures"]
+                  if v["numero"] and numeros.count(v["numero"]) == 1}
+    return {i: par_numero.get(numero(v.get("nom")), {}) for i, v in (session.get("voitures") or {}).items()}
+
+
 def _paires(session, resultat):
     """[(mesure, tour, la nôtre, celle de LMU)]"""
     moi = next((v for v in resultat["voitures"] if v["joueur"]), None)
     officiels = {t["num"]: t for t in moi["tours"]} if moi else {}
     capacite, res = session.get("capacite_l"), []
+    rivaux = _rivaux(session, resultat) if session.get("est_course") else {}
     for t in session["tours"]:
         x = officiels.get(t["num"])
         if x is None:
@@ -68,6 +79,12 @@ def _paires(session, resultat):
         res += [("Secteurs", t["num"], a, x[s]) for a, s in zip(t.get("secteurs") or (), SECTEURS)]
         usure = t.get("usure_restante") or {}
         res += [("Gomme restante", t["num"], usure.get(r), b) for r, b in zip(ROUES, x["usure_pneus"] or ())]
+        # Le même nombre de tours pour les deux : LMU écrit quand chacun a commencé le suivant.
+        ligne = (officiels.get(t["num"] + 1) or {}).get("debut_s")
+        for i, s in (t.get("ecarts") or {}).items():
+            lui = rivaux.get(i, {}).get(t["num"] + 1)
+            if ligne and lui and abs(lui - ligne) < 60:
+                res.append(("Écarts avec les rivaux", t["num"], s, lui - ligne))
     return [p for p in res if p[2] is not None and p[3] is not None]
 
 

@@ -92,6 +92,44 @@ class TestReponses(unittest.TestCase):
         self.assertNotIn("moment d'attaquer", cerveau.TONS["energique"])
 
 
+class TestDeuxiemeEssai(unittest.TestCase):
+    """Trouvé en rejouant sa course du 30 déc. 2026 avec les questions du premier essai."""
+
+    def test_tours_de_course_ou_d_essence(self):
+        r = reponses_rapides
+        for q in ("Il reste combien de tours ?", "Combien de tours avant la fin ?", "Il me reste combien de tours avant la fin ?"):
+            self.assertIs(r.trouver(q), r._tours_restants, q)
+        for q in ("Il me reste combien de tours ?", "Il reste combien de tours d'essence ?"):
+            self.assertIs(r.trouver(q), r._autonomie, q)
+
+    def test_une_faute_ne_fait_pas_un_virage_a_travailler(self):
+        from types import SimpleNamespace as N
+        from telemetrie.suivi import PAS_CP_M, _tour_habituel
+        zones = [(0, PAS_CP_M, 0, 0), (PAS_CP_M, 2 * PAS_CP_M, 0, 0)]
+        tours = {1: [0, 5.0, 10.0], 2: [0, 5.1, 10.1], 3: [0, 6.6, 11.6]}     # une faute au premier virage, au dernier tour
+        v = N(tours=[], tours_vus=4, cp=tours, cp_vitesse={}, vmin={1: [100, 80], 2: [98, 80], 3: [69, 80]}, freinage={})
+        h = _tour_habituel(v, zones)
+        self.assertEqual((h["tours"], h["num"]), (3, 3))
+        self.assertAlmostEqual(h["zones"][0][0], 5.1)
+        self.assertEqual(h["zones"][0][1], 98)
+        self.assertIsNone(_tour_habituel(N(**{**v.__dict__, "tours_vus": 0}), zones))
+
+    def test_le_volant_se_relit_apres_une_coupure(self):
+        """« video system not initialized » dans son journal : le fil du volant mourait, et le bouton de la radio avec."""
+        import os
+        import time
+        with mock.patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy"}):
+            from ingenieur.manettes import SurveillanceManettes, pygame
+            m = SurveillanceManettes()
+            m.start()
+            m.pret.wait(5)
+            pygame.display.quit()
+            time.sleep(1.5)
+            self.assertTrue(m.is_alive())
+            self.assertIsNone(m.erreur)
+            self.assertTrue(pygame.display.get_init())
+
+
 class TestDegats(unittest.TestCase):
     def urgence(self, perte=None, reference=True):
         suivi = mock.MagicMock()

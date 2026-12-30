@@ -6,7 +6,8 @@ from pathlib import Path
 
 import duckdb
 
-from ingenieur import contre_jeu, telemetrie_jeu
+from ingenieur import affichage, contre_jeu, telemetrie_jeu
+from telemetrie import ecarts
 from telemetrie.suivi import SuiviCourse
 from tests.test_dossier import AvecDossier, rouler
 
@@ -35,7 +36,7 @@ class Resultats(unittest.TestCase):
 
     def test_vraies_valeurs_du_premier_essai(self):
         r = contre_jeu.comparer(session(), self.lire())
-        self.assertEqual(set(r), set(contre_jeu.MARGES))
+        self.assertEqual(set(r), set(contre_jeu.MARGES) - {"Écarts avec les rivaux"})       # seulement en course
         self.assertEqual([m for m, x in r.items() if x["faux"]], [])
 
     def test_une_mauvaise_unite_se_voit(self):
@@ -48,6 +49,17 @@ class Resultats(unittest.TestCase):
         for s, nom in ((session(longueur_m=7004.0), "2026_12_30_13_47_55-90P1.xml"), (session(est_course=True), "2026_12_30_13_47_55-90P1.xml"),
                        (session(debut="2026-12-30 12:00:00"), "2026_12_30_13_47_55-90P1.xml"), (session(), "2026_12_30_13_20_00-90P1.xml")):
             self.assertIsNone(contre_jeu.comparer(s, self.lire(nom)))
+
+    def test_ecarts_avec_les_rivaux(self):
+        """Premier essai en course : 8,3 s annoncées au premier tour, 1,49 s d'après LMU."""
+        def voiture(num, joueur, debut):
+            return {"numero": num, "joueur": joueur, "tours": [
+                {"num": 1, "debut_s": 107.0, "temps_s": None, "vitesse_max": None, "energie_pct": None, "carburant_pct": None,
+                 "s1": None, "s2": None, "s3": None, "usure_pneus": None}, {"num": 2, "debut_s": debut}]}
+        s = session(est_course=True, voitures={"0": {"nom": "Moi #397"}, "7": {"nom": "Corvette #81"}}, tours=[{"num": 1, "ecarts": {"7": 8.3}}])
+        resultat = {"voitures": [voiture("397", True, 214.53), voiture("81", False, 216.02)]}
+        (mesure, tour, nous, lmu), = contre_jeu._paires(s, resultat)
+        self.assertEqual((mesure, tour, nous, round(lmu, 2)), ("Écarts avec les rivaux", 1, 8.3, 1.49))
 
     def test_previsions_face_a_la_pluie_recue(self):
         def photo(dans, pluie, risque, fini=False):
@@ -147,6 +159,60 @@ class Dossier(AvecDossier):
         self.assertIn("## Nos lectures face à LMU", f["bilan.md"].decode())
         _, f = self.preparer(en_course=True)
         self.assertNotIn("telemetrie_lmu/Indy_P.csv", f)
+
+
+class Ecarts(unittest.TestCase):
+    """Deux voitures à 5 s l'une de l'autre, sur un circuit où l'on va lentement avant la ligne."""
+
+    @staticmethod
+    def progres(t):
+        """Un tour en 100 s : le dernier dixième du circuit prend 40 s."""
+        tours, r = divmod(t, 100)
+        return tours + (0.9 * r / 60 if r < 60 else 0.9 + 0.1 * (r - 60) / 40)
+
+    def lignes(self, t):
+        res = []
+        for i, retard, dernier in ((0, 0, 100.0), (1, 5, 114.0)):
+            p = self.progres(max(0, t - retard))
+            res.append({"_id": i, "est_joueur": i == 0, "tours": int(p), "distance_tour_m": p % 1 * 4000, "dernier_tour_s": dernier if p >= 1 else None,
+                        "temps_dans_tour_s": max(0, t - retard) % 100, "ecart_leader_s": 0.0})
+        return res
+
+    def test_toujours_cinq_secondes(self):
+        passages, faux = ecarts.Passages(), []
+        for k in range(50, 2000):
+            l = self.lignes(k / 5)
+            ecarts.recaler(l, 4000.0, passages, k / 5)
+            faux += [(k / 5, v) for v in (l[1]["ecart_joueur_s"], l[1]["ecart_leader_s"], l[1]["ecart_devant_s"], ecarts.ecart(l[0], l[1])[0],
+                                          -ecarts.ecart(l[1], l[0])[0]) if k > 80 and abs(v - 5) > 0.3]
+        self.assertEqual(faux, [])
+
+    def test_sans_passages_le_dernier_tour_est_celui_de_devant(self):
+        l = self.lignes(301.0)
+        ecarts.recaler(l, 4000.0)
+        self.assertAlmostEqual(ecarts.ecart(l[0], l[1])[0], 5.0)       # et pas 19 : 5 + les 14 s de son tour plus lent
+
+    def test_voiture_replacee_et_nouvelle_session(self):
+        p = ecarts.Passages()
+        for k in range(100):
+            p.noter([{"_id": 1, "progres_tours": 1 + k / 100}], k)
+        self.assertAlmostEqual(p.depuis({"_id": 1}, 1.5), 49.0)
+        p.noter([{"_id": 1, "progres_tours": 2.5}], 100)                # un saut : les passages d'avant ne valent plus rien
+        self.assertIsNone(p.depuis({"_id": 1}, 1.5))
+        p.noter([{"_id": 1, "progres_tours": 0.1}], 0)
+        self.assertEqual(p.depuis({"_id": 1}, 0.1), 0)
+
+
+class TuilePneus(unittest.TestCase):
+    def test_la_temperature_du_coeur_est_verifiee(self):
+        """Le pilote voyait 60 °C, LMU affichait 75 : l'écran montrait la surface."""
+        def ecran(avant_gauche):
+            pneus = "".join(f"\n{n}\n95 %25,1 psi\n{v} °C, frein 500" for n, v in (("Avant gauche", avant_gauche), ("Avant droit", 75), ("Arrière gauche", 84), ("Arrière droit", 80)))
+            return {"genre": "affiche", "quand": "x", "tuiles": {"Pneus": "Pneus\n5 tours, medium" + pneus}, "lu": {
+                "position": 1, "tour": 1, "dernier": None, "meilleur": None, "energie_pct": 1, "essence_l": 1, "piste_c": 1, "course": False,
+                "gomme_pct": [95] * 4, "coeur_c": [75.2, 75.0, 84.1, 79.9], "voitures": []}}
+        self.assertEqual(affichage.verifier([ecran(75)])["Température des pneus"], {"n": 4, "faux": []})
+        self.assertEqual(affichage.verifier([ecran(60)])["Température des pneus"]["faux"], [{"quand": "x", "affiche": 60.0, "jeu": 75.2}])
 
 
 class Meteo(unittest.TestCase):
