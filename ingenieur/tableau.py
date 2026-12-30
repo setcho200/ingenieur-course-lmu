@@ -10,7 +10,7 @@ import re
 import unicodedata
 import statistics
 
-from telemetrie import plan_course
+from telemetrie import arrets as arrets_classe, plan_course
 from telemetrie.archive import temps_entre
 from telemetrie.circuits import CIRCUITS, CarteCircuit, identifiant, longueur_circuit, nom_circuit
 from telemetrie.ecarts import classe_a_energie
@@ -275,6 +275,7 @@ def direct(suivi, equipe=None):
         lignes = [l for l in e.get("classement", []) if l.get("classe") == j.get("classe")]
         moi = next(l for l in lignes if l.get("est_joueur"))
         muret = {(v["voiture"], v["pilote"]): v for v in (a.get("muret") or {}).get("voitures", [])}
+        prevus = arrets_classe.prevoir(suivi) if course else {}
         classement = []
         for l in lignes:
             m, v = muret.get((l["voiture"], l["pilote"]), {}), suivi.voitures.get(l["_id"])
@@ -291,7 +292,7 @@ def direct(suivi, equipe=None):
                 "stand": bool(l.get("aux_stands")), "f": _r(l["distance_tour_m"] / suivi.longueur, 4),
                 "l": [[t["num"], t["temps"]] for t in v.tours if t.get("temps") and not t["stands"]][-TOURS_GRAPHE:]
                 if v and l is not moi and abs(l["position_classe"] - moi["position_classe"]) == 1 else None,
-                "sec": _meilleurs_secteurs(v), "inf": _fiche(l, m, v)})
+                "sec": _meilleurs_secteurs(v), "inf": _fiche(l, m, v), "prevu": prevus.get(l["_id"])})
         i = lignes.index(moi)
         devant = classement[i - 1] if i else None
         derriere = classement[i + 1] if i + 1 < len(classement) else None

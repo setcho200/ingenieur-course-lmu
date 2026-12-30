@@ -282,6 +282,10 @@ CIRCUITS = {
         "zones": [(400, 700, 650, 1), (700, 900, 775, 2), (900, 1900, 1050, 4), (1900, 2150, 2070, 7), (2150, 2350, 2295, 9),
                   (2350, 2950, 2410, 10), (2950, 3150, 3090, 12), (3150, 3550, 3245, 13)],
         "longueur_zones": 3905,
+        # Ce que coûte la voie des stands sans l'arrêt, en GT3 : 742 m à 60 km/h au lieu de 11,8 s en course, le ralentissement
+        # avant, la relance après (chronométrés sur 9 entrées, 29 sorties et 284 tours), plus 2,5 s estimées pour s'arrêter au
+        # stand et en repartir.
+        "voie_s": 39.0,
         # Le milieu de chacune des 14 courbes sur la trajectoire de 18 tours (30 déc. 2026), pour les numéros du plan. L'ordre et
         # le sens (D G D D G D G D G D D D G D) sont ceux de la description officielle du tracé, virage par virage.
         "reperes": [(664, 1), (742, 2), (870, 3), (1064, 4), (1250, 5), (1357, 6), (2089, 7), (2216, 8), (2314, 9), (2431, 10),
@@ -479,6 +483,10 @@ class CarteCircuit:
         """[(début, fin, point lent, numéro)] mesurés dans le jeu pour CE tracé, ou []."""
         ok = self.ref and abs(self.longueur - self.ref.get("longueur_zones", 0)) <= 10
         return self.ref["zones"] if ok else []
+
+    def voie_s(self):
+        """Secondes perdues dans la voie des stands, hors arrêt, si on les a mesurées sur CE tracé, ou None."""
+        return self.ref.get("voie_s") if self.zones_fixes() else None
 
     def numeros(self):
         """[(numéro, position en m)] à écrire sur le plan : tous les virages connus, même ceux qui se prennent à fond.

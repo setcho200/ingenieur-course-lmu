@@ -22,13 +22,14 @@ import math
 import statistics
 
 from . import plan_course
+from .arrets import ENERGIE_S, PNEUS_S
 from .ecarts import ecart as ecart_entre
 from .memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets
 
 PENALITE_TOUR_SORTIE_S = 1.5   # HYPOTHÈSE : pneus froids au tour de sortie (LMU, pneus neufs non chauffés)
 FCY_FACTEUR_PERTE = 0.45       # HYPOTHÈSE : sous FCY, un arrêt coûte ~45 % de sa perte normale (tout le monde roule à 80 km/h)
 GENE_DISTANCE_S = 1.0          # « gêné » : à moins d'une seconde derrière une voiture d'une autre classe
-TEMPS_PNEUS_DEFAUT_S = 6.0     # HYPOTHÈSE : changement des 4 pneus si on ne l'a pas encore mesuré
+TEMPS_PNEUS_DEFAUT_S = PNEUS_S # changement des 4 pneus tant qu'on ne l'a pas mesuré en course
 
 
 def _med(x):
@@ -105,7 +106,7 @@ def temps_pneus(suivi):
                 continue
             if a["pneus"] is None:
                 continue    # on ne sait pas s'il les a changés
-            (avec if a["pneus"] else sans).append(a["duree_arret_s"] - 0.12 * a["plein_ajoute_pct"])
+            (avec if a["pneus"] else sans).append(a["duree_arret_s"] - ENERGIE_S / 100 * a["plein_ajoute_pct"])
     if avec and sans:
         d = _med(avec) - _med(sans)
         if 0 < d < 40:

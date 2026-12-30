@@ -140,6 +140,9 @@ class ApiRestLMU(threading.Thread):
                             nouveau["arret_estime_s"] = round(arret["total"], 1)
                         if isinstance(arret.get("damage"), (int, float)):
                             nouveau["reparation_estimee_s"] = round(arret["damage"], 1)
+                        # Le détail (énergie, pneus, pilote...) : gardé dans l'enregistrement pour vérifier arrets.py
+                        nouveau["arret_detail_s"] = {k: round(x, 1) for k, x in arret.items()
+                                                     if isinstance(x, (int, float)) and not isinstance(x, bool)}
                 except Exception:
                     pass
                 ancien, session = self.donnees().get("previsions"), self.type_session

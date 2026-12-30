@@ -554,7 +554,8 @@ def _rubriques_v07_v10(R, a):
         if f.get("compose"):
             age = f.get("tours_sur_pneus")
             morceaux.append(f"pneus {f['compose']} " + (f"de {age} tours" if age is not None else "d'âge inconnu")
-                            + (" (doublés)" if f.get("pneus_doubles") else ""))
+                            + (" (doublés)" if f.get("pneus_doubles") else "")
+                            + (", probable d'après la durée de son arrêt" if f.get("pneus_probables") else ""))
         if f.get("usure_pneus_min_pct") is not None:
             morceaux.append(f"gomme mini {f['usure_pneus_min_pct']:.0f} %")
         if f.get("perte_stands_s"):
