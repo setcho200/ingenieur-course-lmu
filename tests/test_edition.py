@@ -21,7 +21,7 @@ class TestEdition(unittest.TestCase):
         self.assertEqual(edition.CODE == "IngenieurCourseIA", principale)
         self.assertEqual(edition.IDENTIFIANT == "6E2C4B1A-6A55-4C1E-9B7E-2B9F3E1D7A42", principale)
         self.assertEqual(edition.ETIQUETTE == "v", principale)
-        self.assertEqual(edition.PRINCIPALE, principale)
+        self.assertEqual(edition.PRINCIPALE, edition.BRANCHE == "equipe")     # l'édition hors ligne est arrêtée : « dernière version » = équipe
         self.assertEqual(config.dossier().name, edition.CODE)
 
     def test_lisible_par_la_fabrication(self):
