@@ -174,6 +174,7 @@ class SourceLMU:
         self._horloge = (None, 0.0)     # (temps de course du jeu, moment où il a bougé pour la dernière fois)
         self._jauges = {}               # (voiture, jauge) -> (dernière valeur non nulle, moment)
         self._cle_jauges = None
+        self._passages = ecarts.Passages()
 
     def ouvrir(self):
         self._mm = ouvrir_memoire(S.NOM_MEMOIRE, ctypes.sizeof(S.MemoireLMU))
@@ -227,7 +228,7 @@ class SourceLMU:
         etat["fige_depuis_s"] = arrondi(fige) if fige >= FIGE_APRES_S else None
         cle = (bytes(info.mTrackName), info.mSession)
         if cle != self._cle_jauges:
-            self._cle_jauges, self._jauges = cle, {}
+            self._cle_jauges, self._jauges, self._passages = cle, {}, ecarts.Passages()
 
         voitures = list(d.scoring.vehScoringInfo[:nb])
         joueur = next((v for v in voitures if v.mIsPlayer), None)
@@ -239,7 +240,7 @@ class SourceLMU:
         telem_par_id = {v.mID: v for v in d.telemetry.telemInfo[:min(d.telemetry.activeVehicles, S.MAX_VEHICULES)]}
         etat["classement"] = self._classement(voitures, telem_par_id)
         if etat["session"]["est_course"]:
-            ecarts.recaler(etat["classement"], info.mLapDist)
+            ecarts.recaler(etat["classement"], info.mLapDist, self._passages, info.mCurrentET)
         etat["flux_evenements"] = self._flux(d.scoring)
         etat["dossier_resultats"] = texte(d.paths.stewardResults) or None
         if joueur is not None:
@@ -534,6 +535,10 @@ class SourceLMU:
                 "limite_stands_m": arrondi(v.mPitLapDist, 1) if v.mPitLapDist > 0 else None,
                 **self._rival(t),
             })
+            l = lignes[-1]
+            if l.get("litres") is not None and l.get("capacite_l"):
+                # Au passage de la ligne, mFuelFraction vaut 100 % pendant une ou deux lectures (vu le 30 décembre).
+                l["carburant_pct"] = arrondi(l["litres"] / l["capacite_l"] * 100, 1)
         return lignes
 
     def _joueur(self, j, t, classement, course=True):

@@ -25,6 +25,8 @@ def lectures(e):
     moi = next((v for v in e.get("classement") or [] if v.get("est_joueur")), {})
 
     def ecart(v):
+        if v.get("ecart_joueur_s") is not None:
+            return round(v["ecart_joueur_s"], 2)
         if v.get("tours") != moi.get("tours") or None in (v.get("ecart_leader_s"), moi.get("ecart_leader_s")):
             return None         # un tour d'écart, ou l'un des deux vient de passer la ligne
         return round(v["ecart_leader_s"] - moi["ecart_leader_s"], 2)
@@ -33,6 +35,7 @@ def lectures(e):
         "dernier": j.get("dernier_tour_s"), "meilleur": j.get("meilleur_tour_s"), "essence_l": c.get("litres"),
         "energie_pct": c.get("energie_virtuelle_pct"), "piste_c": m.get("temp_piste_c"), "pluie_pct": m.get("pluie_pct"),
         "gomme_pct": [((e.get("pneus") or {}).get(r) or {}).get("usure_restante_pct") for r in ROUES],
+        "coeur_c": [((e.get("pneus") or {}).get(r) or {}).get("temp_interne_c") for r in ROUES],
         "course": bool(e["session"].get("est_course")),
         "voitures": [{"num": numero(v.get("voiture")), "position": v.get("position_classe"), "dernier": v.get("dernier_tour_s"),
                       "arrets": v.get("arrets"), "ecart": ecart(v), "moi": bool(v.get("est_joueur"))}
@@ -75,6 +78,9 @@ def _comparer(x):
         gomme = [nombre(v) or 0.0 for v in re.findall(r"^(\d+ %|Crevé)", t["Pneus"], re.M)][:4]
         if len(gomme) == 4:
             res += [("Gomme restante", a, b, 0.6) for a, b in zip(gomme, lu["gomme_pct"])]
+        coeur = [nombre(v) for v in re.findall(r"^(-?\d+ °C|n\.c\.), frein", t["Pneus"], re.M)]
+        if len(coeur) == 4 and lu.get("coeur_c"):       # 0 : les capteurs ne sont pas branchés, l'écran dit « n.c. »
+            res += [("Température des pneus", a, b or None, 0.6) for a, b in zip(coeur, lu["coeur_c"])]
     rangs = {}
     for ligne in t.get("Classement", "").split("\n"):
         c = ligne.split("\t")
