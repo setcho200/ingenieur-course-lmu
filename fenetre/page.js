@@ -108,6 +108,7 @@ const ACT = {
   },
   'h-tour': regler('tour', 40, 600), 'h-conso': regler('conso', 0.3, 40), 'h-usure': regler('usure', 0, 1), 'h-max': regler('max', 0.5, 24),
   strat(v) { modifier((P) => { P.strat = +v; }); },
+  ref(v) { E.ref = v; rendre(); },
   essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
   async suivre() { await pont().suivre(); if (page !== 'direct') aller('direct'); },
   async rouler() { $('lancer').disabled = $('rouler').disabled = true; await pont().rouler(); await lire(); $('lancer').disabled = $('rouler').disabled = false; },
@@ -273,7 +274,7 @@ async function lire() {
 // Garde ce que l'utilisateur lit : le texte de chaque tuile, tel qu'il est à l'écran. Python le range dans le carnet.
 let prochainAffiche = 0, dejaAffiche = '';
 function garderAffichage() {
-  if (!MOMENTS[page] || Date.now() < prochainAffiche || enModif() || TU.geste) return;
+  if (!MOMENTS[page] || Date.now() < prochainAffiche || enModif() || TU.geste || RL.geste) return;
   const bandeau = $('page').querySelector('.kp'), T = Object.fromEntries(tuiles().filter((e) => !e.hidden).map((e) => [e.dataset.k, e.innerText]));
   if (!bandeau) return;
   T.bandeau = bandeau.innerText;
@@ -287,7 +288,7 @@ async function boucle() {
   try {
     if (!document.hidden) {
       await lire(); await suivreReglages();
-      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste) { rendre(); garderAffichage(); } }
+      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste && !RL.geste) { rendre(); garderAffichage(); } }
       else if (page !== 'direct') garderAffichage();
     } else if (page === 'direct' && etat?.suivi && Date.now() > prochainAffiche && !enModif()) { // fenêtre cachée par le jeu : on garde quand même ce qu'elle montrerait
       await chargerDirect(); if (page === 'direct') { rendre(); garderAffichage(); }

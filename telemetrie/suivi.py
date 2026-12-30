@@ -79,6 +79,8 @@ class Voiture:
         self.cp_vitesse = {}    # n° de tour -> vitesses (km/h) aux points
         self.vmin = {}          # n° de tour -> vitesse mini (km/h) mesurée dans chaque virage
         self.vmax_tour = {}     # n° de tour -> vitesse de pointe (km/h)
+        self.courbe = []        # vitesse le long du tour en cours : (m, km/h)
+        self.meilleure_courbe = None   # {tour, temps, v} de son meilleur tour sans passage aux stands
         self.freinage = {}      # n° de tour -> début du freinage (m avant le point le plus lent) dans chaque virage
         self.dernier_c = None   # distance continue (tours * longueur + distance dans le tour)
         self.dernier_t = None
@@ -172,6 +174,8 @@ class SuiviCourse:
         self.position_depart = None      # place dans ma classe à la première lecture, si je n'ai pas encore roulé
         self.plan_circuit = None         # tracé vu du dessus : 400 points (x, z) régulièrement espacés
         self.vitesses_relais = {}        # n° de relais -> {tour, temps, v : 400 vitesses} de son meilleur tour propre
+        self.courbe_derniere = None      # {tour, temps, v} de mon dernier tour complet, sans passage aux stands
+        self.mes_meilleures = []         # mes deux meilleurs tours propres : le dernier se compare au meilleur des AUTRES
         self._debut_session = None       # habitudes / références de la mémoire longue chargées ?
         self._refs_memoire = None
         self.acquis = {}                 # ce que les essais ont appris (telemetrie/acquis.py), {} sans mémoire
@@ -356,7 +360,8 @@ class SuiviCourse:
                 muret.noter_passage(v, ligne)
                 if ligne["tours"] == v.tours_vus + 1:
                     v.attente = {"num": ligne["tours"], "et": et, "ancien_temps": ligne["dernier_tour_s"],
-                                 "stands": v.stands_pendant_tour, "vmax": v.vmax_tour.get(ligne["tours"] - 1)}
+                                 "stands": v.stands_pendant_tour, "vmax": v.vmax_tour.get(ligne["tours"] - 1), "courbe": v.courbe}
+                v.courbe = []
                 v.tours_vus = ligne["tours"]
                 v.stands_pendant_tour = bool(ligne["aux_stands"])
             if v.attente and (ligne["dernier_tour_s"] != v.attente["ancien_temps"] or et - v.attente["et"] > 2.5):
@@ -364,6 +369,8 @@ class SuiviCourse:
                     v.tours.append({"num": v.attente["num"], "temps": ligne["dernier_tour_s"],
                                     "secteurs": ligne["secteurs_dernier_tour"], "stands": v.attente["stands"],
                                     "fin_et": v.attente["et"], "vmax": _arrondi(v.attente.get("vmax"), 0)})
+                    if not v.attente["stands"] and (v.meilleure_courbe is None or ligne["dernier_tour_s"] < v.meilleure_courbe["temps"]):
+                        v.meilleure_courbe = archive.courbe(v.attente["num"], ligne["dernier_tour_s"], v.attente["courbe"], L) or v.meilleure_courbe
                 v.attente = None
             # Arrêts aux stands
             if ligne["aux_stands"]:
@@ -377,6 +384,7 @@ class SuiviCourse:
             # Points de passage (temps à chaque tranche de 50 m)
             c = ligne["tours"] * L + ligne["distance_tour_m"]
             vit = ligne.get("vitesse_kmh") or 0.0
+            v.courbe.append((ligne["distance_tour_m"], vit))
             # Vitesse de pointe du tour (hors stands, et on ignore une valeur aberrante isolée)
             if not ligne["aux_stands"] and 0 < vit < 420 and (v.dernier_v is None or abs(vit - v.dernier_v) < 40):
                 if vit > v.vmax_tour.get(ligne["tours"], 0):
@@ -638,12 +646,17 @@ class SuiviCourse:
         n = tour["num"] - 1
         if moi and tour.get("propre"):
             tour["passages"] = archive.passages(moi.cp.get(n))
-        garde = self.vitesses_relais.get(str(tour["relais"]))
-        if tour.get("propre") and (garde is None or tour["temps"] < garde["temps"]):
-            v = archive.reechantillonner(tour["_trace"], self.longueur)
-            if v:
-                self.vitesses_relais[str(tour["relais"])] = {"tour": tour["num"], "temps": tour["temps"],
-                                                             "v": [x[0] for x in v]}
+        c = None
+        if tour["complet"] and not tour["sortie_stands"] and not tour["entree_stands"]:
+            c = archive.courbe(tour["num"], tour["temps"], tour["_trace"], self.longueur)
+        if c is None:
+            return
+        self.courbe_derniere = c
+        if tour.get("propre"):
+            self.mes_meilleures = sorted([*self.mes_meilleures, c], key=lambda x: x["temps"])[:2]
+            garde = self.vitesses_relais.get(str(tour["relais"]))
+            if garde is None or tour["temps"] < garde["temps"]:
+                self.vitesses_relais[str(tour["relais"])] = c
 
     # ------------------------------------------------------------------ mémoire longue (V1.0)
     def contexte_memoire(self, etat=None):

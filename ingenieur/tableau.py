@@ -577,9 +577,32 @@ def preparer(archives, circuit, voiture=None):
         "essais": essais(memes, circuit, voiture)[:30], "trace": dernier.get("trace"),
         "bornes": [_r(b / longueur, 4) if b else None for b in bornes],
         "virages": [[v["nom"], _r(v["d"] / longueur, 4)] for v in dernier.get("virages") or []],
+        "comparaison": comparer([c for _, c in memes]),
         "cout": {k: _r(v, 1) if isinstance(v, float) else v for k, v in (cout or cout_par_defaut()).items()},
         "voitures": sorted({modele(c.get("voiture")) for _, c in memes if c.get("voiture")}),
     }
+
+
+def comparer(memes):
+    """Mon dernier tour face à mon meilleur ici (toutes sessions, même voiture) et face au premier de la classe.
+    memes : les sessions du circuit, la plus récente d'abord ; celle en cours y est, réécrite à chaque tour."""
+    c = next((x for x in memes if x.get("comparaison")), None)
+    if c is None:
+        return None
+    x, longueur = c["comparaison"], c.get("longueur_m") or 1
+    meilleur = x["meilleur"] and {**x["meilleur"], "date": None}
+    for autre in memes:
+        if autre.get("debut") == c.get("debut") or modele(autre.get("voiture")) != modele(c.get("voiture")) or bool(autre.get("simulation")) != bool(c.get("simulation")):
+            continue
+        for v in (autre.get("vitesses") or {}).values():
+            if v.get("v") and (meilleur is None or v["temps"] < meilleur["temps"]):
+                meilleur = {**v, "date": autre.get("debut")}
+    premier = x["premier"] and {**x["premier"], "num": numero(x["premier"]["nom"]), "nom": modele(x["premier"]["nom"])}
+    bornes = c.get("bornes_secteurs") or [None, None]
+    return {"date": c.get("debut"), "course": bool(c.get("est_course")), "longueur": longueur, "trace": c.get("trace"),
+            "bornes": [_r(b / longueur, 4) if b else None for b in bornes],
+            "virages": [[v["nom"], _r(v["d"] / longueur, 4)] for v in c.get("virages") or []],
+            "dernier": x["dernier"], "meilleur": meilleur, "premier": premier}
 
 
 def liste_sessions(archives):
