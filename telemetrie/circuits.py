@@ -328,6 +328,8 @@ def _normaliser(texte):
 
 def _le(court):
     """« virage 7 » -> « le virage 7 » (pour « dans le virage 7 », « entre le virage 7 et... »)."""
+    if re.match(r"virages \d", court):
+        return f"les {court}"
     return f"le {court}" if court.startswith(("virage", "petit virage")) or court.endswith(" freinage") else court
 
 
@@ -474,7 +476,7 @@ class CarteCircuit:
         if num and nom in celebres:
             court = f"virage {num}, {nom}"       # « virage 10, Mulsanne »
         elif num:
-            court = f"virage {num}"              # virage peu connu : juste son numéro
+            court = nom if re.match(r"virages \d", nom) else f"virage {num}"      # « virages 12 et 13 » ; sinon juste : juste son numéro
         else:
             court = nom
         return {"n": i + 1, "nom": nom, "court": court, "numero": num, "apex": round(apex), "debut": round(debut),
