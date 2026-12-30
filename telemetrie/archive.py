@@ -39,6 +39,27 @@ def reechantillonner(points, longueur, n=POINTS):
     return res
 
 
+def courbe(num, temps, points, longueur):
+    """{tour, temps, v : vitesses à distances régulières}, ou None si le tour n'a pas été vu en entier."""
+    v = reechantillonner(points, longueur)
+    return {"tour": num, "temps": temps, "v": [x[0] for x in v]} if v and temps else None
+
+
+def comparaison(suivi):
+    """Mon dernier tour, et ce à quoi on le compare : mon meilleur autre tour, et le meilleur tour du premier de ma classe
+    (du deuxième si c'est moi le premier). None tant que je n'ai pas fait un tour complet hors des stands."""
+    d = suivi.courbe_derniere
+    if d is None:
+        return None
+    e = suivi.dernier
+    lignes = sorted((l for l in e.get("classement", []) if l.get("classe") == e["joueur"].get("classe") and not l.get("est_joueur")),
+                    key=lambda l: l.get("position_classe") or 999)
+    lui = suivi.voitures.get(lignes[0]["_id"]) if lignes else None
+    return {"dernier": d, "meilleur": next((c for c in suivi.mes_meilleures if c["tour"] != d["tour"]), None),
+            "premier": {**lui.meilleure_courbe, "nom": lui.voiture, "place": lignes[0].get("position_classe")}
+            if lui and lui.meilleure_courbe else None}
+
+
 def _combler(cp, trou_max=3):
     """Un passage raté (le jeu a sauté une lecture) se déduit de ses voisins. Un vrai trou rend le tour inutilisable."""
     if not cp or len(cp) < 3:
@@ -125,8 +146,9 @@ def contenu(suivi):
         "voitures": {str(l["_id"]): {"nom": l.get("voiture"), "position": l.get("position_classe")} for l in lignes},
         "capacite_l": (e.get("carburant") or {}).get("capacite_l"),
         "virages": [{"nom": suivi.nom_virage(i + 1), "d": round(z[2]), "debut": round(z[0]), "fin": round(z[1])} for i, z in enumerate(suivi.zones)],
+        "numeros": suivi.carte.numeros() if suivi.carte else [],
         "bornes_secteurs": list(suivi.carte.bornes_secteurs) if suivi.carte else [None, None],
-        "trace": suivi.plan_circuit, "vitesses": suivi.vitesses_relais,
+        "trace": suivi.plan_circuit, "vitesses": suivi.vitesses_relais, "comparaison": comparaison(suivi),
     }
 
 

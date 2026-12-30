@@ -64,7 +64,7 @@ function barresEquipe() {
 }
 async function suivreEquipe() { // ce qu'un équipier vient de changer apparaît ici sans rien toucher
   barresEquipe(); const Q = eq(); if (!Q) { if (page === 'equipe' && EQ.vu !== 'non') { EQ.vu = 'non'; rendre(); } return; }
-  if (EQ.version !== Q.version && !enModif() && !enSaisie()) {
+  if (EQ.version !== Q.version && !enModif() && !enSaisie() && !RL.geste) { // jamais pendant qu'il déplace un relais
     EQ.version = Q.version; const id = plan()?.id, avant = JSON.stringify([E.plans, TU.pages, TU.perso]), rev = JSON.stringify(plan());
     [E.plans, TU.pages, TU.perso, EQ.locaux] = [await pont().plans(), await pont().dispositions(), await pont().dashboards(), await pont().plans_locaux()];
     const i = E.plans.findIndex((P) => P.id === id); E.i = i >= 0 ? i : Math.max(0, E.plans.length - 1);

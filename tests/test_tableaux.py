@@ -56,6 +56,34 @@ class TestTableaux(CourseRoulee):
         self.assertTrue(c["simulation"])
         self.assertFalse(list((self.dossier / "courses").glob("*.tmp")))
 
+    def test_une_seule_pente_d_usure_pour_l_ecran_le_plan_et_l_ia(self):
+        d, a = net(tableau.direct(self.suivi)), self.suivi.analyse()["strategie_avancee"]
+        pente = d["age_pneus"]["pente"]
+        self.assertEqual(d["age_pneus"]["source"], "course")
+        self.assertGreater(pente, 0)
+        self.assertAlmostEqual(pente, a["degradation"]["s_par_tour"], places=2)
+        self.assertAlmostEqual(pente, a["plan"]["degradation_s_par_tour"], places=2)
+        # les points affichés sont posés autour de la droite
+        self.assertAlmostEqual(sum(s - pente * age for age, s in d["age_pneus"]["l"]) / len(d["age_pneus"]["l"]), 0, delta=0.05)
+
+    def test_une_fiche_par_voiture_et_l_equipe_dans_l_ordre_du_planning(self):
+        d = net(tableau.direct(self.suivi, {"pil": ["Zoé", "Max"], "blocs": [[0, 0, 2], [1, 2, 4]], "T": 4}))
+        self.assertEqual(d["pil"][:2], ["Zoé", "Max"])
+        self.assertTrue(d["moi"])
+        for v in d["classement"]:
+            self.assertIn("pi", v["inf"])
+
+    def test_dernier_tour_compare_tout_seul(self):
+        c = self.archives[0][1]
+        r = net(tableau.comparer([c]))
+        self.assertTrue(r["dernier"]["v"] and r["meilleur"]["v"] and r["premier"]["v"])
+        self.assertNotEqual(r["dernier"]["tour"], r["meilleur"]["tour"])
+        plus_vite = {**c, "debut": "2020-01-01T10:00:00", "vitesses": {"1": {**r["meilleur"], "temps": 100.0}}}
+        self.assertEqual(tableau.comparer([c, plus_vite])["meilleur"]["date"], plus_vite["debut"])
+        autre = {**plus_vite, "voiture": "Oreca 07 #1"}
+        self.assertIsNone(tableau.comparer([c, autre])["meilleur"]["date"])
+        self.assertIsNone(tableau.comparer([]))
+
     def test_essais_ecarts_au_chrono_et_relais_jusqu_a_la_panne(self):
         s = self.suivi.dernier["session"]
         with mock.patch.dict(s, est_course=False):

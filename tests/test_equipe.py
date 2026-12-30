@@ -164,6 +164,24 @@ class TestPartage(AvecEquipe):
         e.service.fermer()
 
 
+class TestRelaisPartages(AvecEquipe):
+    def test_un_relais_deplace_arrive_chez_l_equipier(self):
+        ponts = []
+        for nom in ("leo", "zoe"):
+            pont = fenetre.Pont.__new__(fenetre.Pont)
+            pont._ligne, pont._plans_donnes = self.pc(nom), {}
+            ponts.append(pont)
+        leo, zoe = ponts
+        plan = {"id": "p1", "pil": ["Léo", "Zoé"], "T": 8, "blocs": [[0, 0, 4], [1, 4, 8]]}
+        self.assertIsNone(leo.enregistrer_plans([plan]))
+        attendre(lambda: zoe.plans(), "planning reçu")
+        self.assertIsNone(leo.enregistrer_plans([{**plan, "blocs": [[1, 0, 4], [0, 4, 8]]}]))
+        attendre(lambda: zoe.plans()[0]["blocs"][0][0] == 1, "relais déplacé reçu")
+        # et dans l'autre sens, pendant la course
+        self.assertIsNone(zoe.enregistrer_plans([{**zoe.plans()[0], "blocs": [[1, 0, 5], [0, 5, 8]]}]))
+        attendre(lambda: leo.plans()[0]["blocs"][0][2] == 5, "relais allongé reçu")
+
+
 class TestQuestions(AvecEquipe):
     def test_aucune_question_ne_part_sans_l_accord_du_pc_central(self):
         leo, zoe = self.pc("leo"), self.pc("zoe")

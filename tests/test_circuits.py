@@ -1,4 +1,5 @@
 """Tous les circuits et tracés de LMU 1.5, et ceux que l'appli ne connaît pas encore."""
+import re
 import sys
 import tempfile
 import unittest
@@ -115,6 +116,33 @@ class Circuits(unittest.TestCase):
         archives = [(str(m), {"circuit": "Bahrain International Circuit", "longueur_m": m, "tours": [], "voiture": f"V{m}"}) for m in (5412, 3543)]
         self.assertEqual(tableau.preparer(archives, "bahrain")["voitures"], ["V5412"])
         self.assertEqual(longueur_circuit("fuji_classic"), 4563)
+
+
+
+class VoieDesStands(unittest.TestCase):
+    def test_mesuree_seulement_sur_ce_trace(self):
+        self.assertEqual(CarteCircuit("Indianapolis Road Course", 3905).voie_s(), 39.0)
+        self.assertIsNone(CarteCircuit("Spa-Francorchamps", 7004).voie_s())
+
+
+class Numeros(unittest.TestCase):
+    """Les numéros écrits sur le plan du circuit."""
+
+    def test_indianapolis_a_ses_quatorze_virages(self):
+        c = CarteCircuit("Indianapolis Road Course", 3905.0)
+        self.assertEqual([n for n, _ in c.numeros()], [str(k) for k in range(1, 15)])
+        d = [x for _, x in c.numeros()]
+        self.assertEqual(d, sorted(d))
+        for v in c.virages:         # le nom dit à la voix et le numéro du plan désignent le même endroit
+            self.assertLess(abs(dict(c.numeros())[str(v["numero"])] - v["apex"]), 40)
+
+    def test_les_autres_circuits(self):
+        for cle, c in CIRCUITS.items():
+            if c["virages"] and c["longueur"] and "famille" not in c:
+                n = CarteCircuit(c["cles"][0], c["longueur"]).numeros()
+                self.assertTrue(n, cle)
+                self.assertTrue(all(re.fullmatch(r"\d+(-\d+)?", x) for x, _ in n), (cle, n))
+        self.assertEqual(CarteCircuit("Circuit inconnu", 4000.0).numeros(), [])
 
 
 if __name__ == "__main__":

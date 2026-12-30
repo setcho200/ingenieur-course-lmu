@@ -10,9 +10,9 @@ import re
 import unicodedata
 import statistics
 
-from telemetrie import plan_course
+from telemetrie import arrets as arrets_classe, plan_course
 from telemetrie.archive import temps_entre
-from telemetrie.circuits import CIRCUITS, identifiant, longueur_circuit, nom_circuit
+from telemetrie.circuits import CIRCUITS, CarteCircuit, identifiant, longueur_circuit, nom_circuit
 from telemetrie.ecarts import classe_a_energie
 from telemetrie.memoire_longue import EFFET_CARBURANT_DEFAUT
 
@@ -267,7 +267,8 @@ def direct(suivi, equipe=None):
         s, j = e["session"], e["joueur"]
         tours = [{**t, "pilote": nom_equipe(t.get("pilote"), equipe)} for t in suivi.tours_joueur if t.get("temps")]
         pilote = nom_equipe(j.get("pilote"), equipe) or "Pilote"
-        pilotes = pilotes_de(tours)
+        # l'équipe d'abord, dans l'ordre du planning : même ligne et même couleur qu'à la préparation
+        pilotes = list(dict.fromkeys([*((equipe or {}).get("pil") or []), *pilotes_de(tours)]))
         relais = relais_faits(tours, pilotes)
         plan = (a.get("strategie_avancee") or {}).get("plan") or {}
         course = bool(s.get("est_course"))
@@ -275,6 +276,7 @@ def direct(suivi, equipe=None):
         lignes = [l for l in e.get("classement", []) if l.get("classe") == j.get("classe")]
         moi = next(l for l in lignes if l.get("est_joueur"))
         muret = {(v["voiture"], v["pilote"]): v for v in (a.get("muret") or {}).get("voitures", [])}
+        prevus = arrets_classe.prevoir(suivi) if course else {}
         classement = []
         for l in lignes:
             m, v = muret.get((l["voiture"], l["pilote"]), {}), suivi.voitures.get(l["_id"])
@@ -291,7 +293,7 @@ def direct(suivi, equipe=None):
                 "stand": bool(l.get("aux_stands")), "f": _r(l["distance_tour_m"] / suivi.longueur, 4),
                 "l": [[t["num"], t["temps"]] for t in v.tours if t.get("temps") and not t["stands"]][-TOURS_GRAPHE:]
                 if v and l is not moi and abs(l["position_classe"] - moi["position_classe"]) == 1 else None,
-                "sec": _meilleurs_secteurs(v)})
+                "sec": _meilleurs_secteurs(v), "inf": _fiche(l, m, v), "prevu": prevus.get(l["_id"])})
         i = lignes.index(moi)
         devant = classement[i - 1] if i else None
         derriere = classement[i + 1] if i + 1 < len(classement) else None
@@ -333,7 +335,8 @@ def direct(suivi, equipe=None):
                       "monte": meteo.get("compose_monte"),
                       "previsions": [[p["debut"], p.get("risque_pluie_pct"), p.get("temp_c"), p.get("ciel")]
                                      for p in meteo.get("previsions") or []]},
-            "trace": suivi.plan_circuit,
+            "trace": suivi.plan_circuit, "numeros": [[n, _r(d / suivi.longueur, 4)] for n, d in suivi.carte.numeros()] if suivi.carte else [],
+            "moi": _ma_voiture(e), "age_pneus": _age_pneus(suivi),
             "bornes": [_r(b / suivi.longueur, 4) if b else None for b in suivi.carte.bornes_secteurs]
             if suivi.carte else [None, None],
             "journal": [[_r((x.get("et") or 0) / 3600, 4), _pluriel(x.get("texte"))] for x in list(suivi.evenements)[-12:]][::-1],
@@ -383,6 +386,19 @@ def _mieux(a, b):
     return {"s": [min(x) for x in zip(a["s"], b["s"])], "t": min(a["t"], b["t"])} if a and b else a or b
 
 
+def _age_pneus(suivi):
+    """La droite d'usure : ce que chaque tour d'âge coûte, et les tours roulés qui la calent (sans le poids de l'essence).
+    C'est la pente du plan de course : celle qui décide de changer les pneus ou de les garder."""
+    try:
+        pente, k, _, source = plan_course.pneus(suivi)
+    except Exception:
+        return None
+    les = [(x["age"], x["temps"] - k * (x["carbu"] or 0)) for x in plan_course.tours_pneus(suivi)]
+    base = _moy([t - pente * a for a, t in les]) if les else 0
+    return {"pente": _r(pente, 4), "source": source, "tours": len(les), "l": [[a, _r(t - base, 2)] for a, t in les[-60:]],
+            "changer": plan_course.PNEUS_FROIDS_S}
+
+
 def _chrono(moi, lui):
     """Son meilleur tour moins le mien (s). Négatif = plus rapide que moi."""
     a, b = moi.get("meilleur_tour_s"), lui.get("meilleur_tour_s")
@@ -418,6 +434,34 @@ def _records(tours, pilotes):
         p = [t for t in liste if id(t) in bons and t.get("secteurs") and all(t["secteurs"])]
         return {"s": [min(x) for x in zip(*(t["secteurs"] for t in p))], "t": min(t["temps"] for t in p)} if p else None
     return {"tous": de(tours), "pil": [de([t for t in tours if (t.get("pilote") or "Pilote") == n]) for n in pilotes]}
+
+
+def _fiche(l, m, v):
+    """Ce que montre la fiche d'une voiture, en plus de sa ligne au classement. Noms courts : ce tableau part toutes les
+    deux secondes chez les équipiers."""
+    tours = list(v.tours) if v else []
+    nets = [t["temps"] for t in tours if t.get("temps") and not t["stands"]][-5:]
+    pointes = [t["vmax"] for t in tours if t.get("vmax")]
+    return {"pi": l.get("pilote"), "eq": re.sub(r"\s*#\d+(:\w+)?\s*$", "", l.get("equipe") or ""), "to": l.get("tours"),
+            "ms": l.get("secteurs_meilleur_tour"), "ds": l.get("secteurs_dernier_tour"), "m5": _r(_moy(nets), 3) if nets else None,
+            "vm": max(pointes) if pointes else None, "co": m.get("conso_ve") or m.get("conso_pct"), "at": m.get("arret_au_plus_tard_tour"),
+            "go": m.get("compose") or l.get("compose_avant"), "us": [_r(x, 0) for x in l["usure_pneus_pct"]] if l.get("usure_pneus_pct") else None,
+            "de": l.get("degats_carrosserie"), "cr": l.get("pneus_creves"), "pe": l.get("penalites"),
+            "ar": [[a.get("tour"), _r(a.get("duree_arret_s"), 0), _r(a.get("duree_voie_s"), 0), a.get("pneus")] for a in v.arrets_mesures[-4:]] if v else [],
+            "h": [[t["num"], _r(t["temps"], 3), int(bool(t["stands"]))] for t in tours if t.get("temps")][-10:]}
+
+
+def _ma_voiture(e):
+    """Ce que le jeu ne dit que de ma voiture : dégâts, températures, réglages au volant."""
+    v, d = e.get("voiture") or {}, e.get("degats") or {}
+    sur = lambda a: None if v.get(a) is None else f"{v[a]} sur {v[a + '_max']}" if v.get(a + "_max") else v[a]
+    return {"carrosserie": [k for k, x in (d.get("carrosserie") or {}).items() if x], "aero": d.get("aero_degats_pct"),
+            "suspension": max(d["suspension_degats_pct"]) if d.get("suspension_degats_pct") and None not in d["suspension_degats_pct"] else None,
+            "reparation": d.get("reparation_estimee_s"), "limites": v.get("limites_piste_points"),
+            "limites_max": (e.get("session") or {}).get("limites_piste_points_par_penalite"),
+            "eau": v.get("temp_eau_c"), "huile": v.get("temp_huile_c"), "litres": (e.get("carburant") or {}).get("litres"),
+            "tc": sur("tc"), "abs": sur("abs"), "carto": sur("carto_moteur"), "frein_av": v.get("repartition_frein_avant_pct"),
+            "barre_av": v.get("anti_roulis_av"), "barre_ar": v.get("anti_roulis_ar")}
 
 
 def _pneus(p):
@@ -620,9 +664,41 @@ def preparer(archives, circuit, voiture=None):
         "essais": essais(memes, circuit, voiture)[:30], "trace": dernier.get("trace"),
         "bornes": [_r(b / longueur, 4) if b else None for b in bornes],
         "virages": [[v["nom"], _r(v["d"] / longueur, 4)] for v in dernier.get("virages") or []],
+        "numeros": _numeros(dernier),
+        "comparaison": comparer([c for _, c in memes]),
         "cout": {k: _r(v, 1) if isinstance(v, float) else v for k, v in (cout or cout_par_defaut()).items()},
         "voitures": sorted({modele(c.get("voiture")) for _, c in memes if c.get("voiture")}),
     }
+
+
+def _numeros(c):
+    """[[numéro du virage, part du tour]]. Les sessions d'avant la 0.12.3 ne les ont pas : ceux du circuit."""
+    if not c:
+        return []
+    longueur = c.get("longueur_m") or 1
+    return [[n, _r(d / longueur, 4)] for n, d in c.get("numeros") or CarteCircuit(c.get("circuit"), c.get("longueur_m")).numeros()]
+
+
+def comparer(memes):
+    """Mon dernier tour face à mon meilleur ici (toutes sessions, même voiture) et face au premier de la classe.
+    memes : les sessions du circuit, la plus récente d'abord ; celle en cours y est, réécrite à chaque tour."""
+    c = next((x for x in memes if x.get("comparaison")), None)
+    if c is None:
+        return None
+    x, longueur = c["comparaison"], c.get("longueur_m") or 1
+    meilleur = x["meilleur"] and {**x["meilleur"], "date": None}
+    for autre in memes:
+        if autre.get("debut") == c.get("debut") or modele(autre.get("voiture")) != modele(c.get("voiture")) or bool(autre.get("simulation")) != bool(c.get("simulation")):
+            continue
+        for v in (autre.get("vitesses") or {}).values():
+            if v.get("v") and (meilleur is None or v["temps"] < meilleur["temps"]):
+                meilleur = {**v, "date": autre.get("debut")}
+    premier = x["premier"] and {**x["premier"], "num": numero(x["premier"]["nom"]), "nom": modele(x["premier"]["nom"])}
+    bornes = c.get("bornes_secteurs") or [None, None]
+    return {"date": c.get("debut"), "course": bool(c.get("est_course")), "longueur": longueur, "trace": c.get("trace"),
+            "bornes": [_r(b / longueur, 4) if b else None for b in bornes],
+            "numeros": _numeros(c),
+            "dernier": x["dernier"], "meilleur": meilleur, "premier": premier}
 
 
 def liste_sessions(archives):

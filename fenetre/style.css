@@ -144,6 +144,10 @@ input[type=date]{min-height:30px;border:1px solid var(--trait);border-radius:4px
 .r{position:absolute;top:4px;bottom:4px;border-radius:4px;background:var(--k);color:#08221a;font-weight:600;font-size:12px;padding:0;white-space:nowrap;overflow:hidden;container-type:inline-size}
 .r span,.gom i span{display:none}@container(min-width:46px){.r .co{display:inline}}@container(min-width:112px){.r .co{display:none}.r .lo{display:inline}}@container(min-width:64px){.gom i span{display:inline}}
 .r.fait{background:color-mix(in srgb,var(--k) 38%,#0b1c1a);color:var(--encre)}.r.trop{box-shadow:inset 0 0 0 2px #ff6a4d}.r.ch{box-shadow:0 0 0 2px #fff;z-index:2}
+.r.libre{cursor:grab;touch-action:none}.r.libre:hover{filter:brightness(1.12)}.r.tenu{box-shadow:0 0 0 2px var(--acte),0 6px 18px rgba(0,0,0,.6);z-index:4;cursor:grabbing}
+.bo{position:absolute;top:0;bottom:0;width:min(10px,30%);cursor:ew-resize}.bo.g{left:0}.bo.d{right:0}.bo::after{content:"";position:absolute;top:28%;bottom:28%;left:calc(50% - 1px);width:2px;background:rgba(4,20,15,.55);border-radius:2px}
+.bulle{position:fixed;z-index:50;pointer-events:none;background:#050b0a;border:1px solid var(--acte);border-radius:6px;padding:7px 11px;font-size:13.5px;line-height:1.35;white-space:nowrap}
+.pn header .mo,.volet .mo{color:#6fe3a6}.pn header .ro,.volet .ro{color:#ff8a7a}
 .now{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff;z-index:3}
 .gom{height:30px}.gom .qui{color:var(--doux)}
 .gom i{position:absolute;top:5px;bottom:5px;border-radius:3px;background:#1d3a34;border-left:3px solid var(--doux);color:#d5efe5;font:600 12px Saira,sans-serif;display:flex;align-items:center;padding:0 7px;white-space:nowrap;overflow:hidden;container-type:inline-size}
@@ -198,3 +202,22 @@ dialog::backdrop{background:rgba(2,6,5,.72)}dialog h2{font-size:22px;outline:non
 .grand #app.assiste{grid-template-columns:78px minmax(0,1fr) 340px}.grand body,.grand .dt{font-size:14px}.grand .lg,.grand .pn header>span,.grand .gf text,.grand .dt th,.grand .r,.grand .axe,.grand .leg{font-size:13px}.grand .pn h2{font-size:15px}.grand .kp b{font-size:27px}.grand .kp .ti b{font-size:27px}.grand .kp .ps b{font-size:40px;line-height:.8}.grand #dit{font-size:21px}
 html:not(.grand) .pn{grid-column:span 12}html:not(.grand) .pn.lar{grid-column:span 24}
 @media(max-width:1100px){#lampes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Numéros de virages sur les plans du circuit : en jaune, sans rond, pour ne pas les confondre avec la place des voitures. */
+.gf text.vir { fill: #ffd75e; font-size: 13px; font-weight: 700; paint-order: stroke; stroke: #0b1c1a; stroke-width: 3px; }
+
+/* hypothèses : la valeur s'écrit directement entre − et + */
+.hyc{display:flex;align-items:center;justify-content:center;gap:1px;background:var(--champ);border:1px solid var(--trait);border-width:1px 0;min-width:92px;padding:0 6px;color:var(--encre)}.hyc:focus-within{box-shadow:0 0 0 2px var(--acte)}
+.hyc input{width:64px;min-height:30px;text-align:center;font-weight:700;background:none;outline:none;user-select:text}.hyc:has(i) input{width:46px;text-align:right}.hyc i{font-style:normal;font-weight:600;white-space:pre}
+.lien{display:inline;text-align:left;padding:0;min-height:0;background:none;color:var(--acte);font:inherit;text-decoration:underline;text-underline-offset:2px}
+
+/* fiche d'une voiture, par-dessus l'assistant */
+.volet{position:fixed;top:0;right:0;bottom:0;width:min(470px,92vw);overflow-y:auto;z-index:20;background:#07110f;border-left:1px solid var(--trait);box-shadow:-18px 0 40px rgba(0,0,0,.55);padding:14px 18px 28px}
+.volet>header{position:sticky;top:-14px;margin:-14px -18px 0;padding:14px 18px 10px;background:#07110f;display:flex;align-items:center;gap:10px;z-index:1}.volet h2{font-size:20px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.volet h3{font-size:13px;color:var(--acte);margin:18px 0 7px;padding-top:12px;border-top:1px solid var(--bord)}
+.cv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#0b1a17;border:solid var(--bord);border-width:1px 0 0 1px;margin-top:8px}.cv>div{border:solid var(--bord);border-width:0 1px 1px 0;padding:7px 10px;display:flex;flex-direction:column}.cv span,.cv small{font-size:12px;color:var(--doux)}.cv b{font-size:16px;overflow:hidden;text-overflow:ellipsis}
+.volet .tw{margin-top:8px}
+
+/* prochains arrêts : une frise par voiture, même échelle de tours */
+.arr .frc{width:38%;padding-block:0}.arr th:nth-child(4){width:38%}.fr{position:relative;height:26px;margin:0 14px}.fr.ech{height:16px}.fr.ech span{position:absolute;transform:translateX(-50%);white-space:nowrap}.fr.ech span:first-child{transform:translateX(-12px)}
+.fr .re{position:absolute;top:0;bottom:0;width:1px;background:#1c3b35}.fr .nous{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--acte);opacity:.45}
+.fr .fen{position:absolute;top:10px;height:6px;border-radius:3px;background:#3a6b5f}.fr b{position:absolute;top:3px;transform:translateX(-50%);min-width:26px;height:20px;line-height:20px;text-align:center;border-radius:4px;background:#a9cfc0;color:#08221a;font-size:12px;padding:0 4px}.fr b.moi{background:var(--acte)}

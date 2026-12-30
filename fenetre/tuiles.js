@@ -54,7 +54,8 @@ function disposer() { // applique la disposition choisie à la page qui vient d'
   }
   T.filter((e) => !D[e.dataset.k]).forEach((e) => { // une tuile jamais vue (un essai vient d'arriver...) : en bas, à sa taille normale
     const w = +e.style.getPropertyValue('--w'); e.style.gridColumn = 'span ' + w; e.style.alignSelf = 'start';
-    D[e.dataset.k] = { x: 0, y: Math.max(0, ...Object.values(D).map((t) => t.y + t.h)), w, h: Math.max(H_MINI, Math.ceil((e.scrollHeight + ESPACE + 2) / CRAN)) }; e.style.alignSelf = '';
+    const S_ = D[{ 'Prochains arrêts': 'Classement', 'Âge des pneus': 'Pneus' }[e.dataset.k]], sous = S_ && !S_.off ? S_ : null; // arrivée après coup sur un dashboard déjà réglé : bien en vue, sous le classement
+    D[e.dataset.k] = { x: 0, y: sous ? sous.y + sous.h : Math.max(0, ...Object.values(D).map((t) => t.y + t.h)), w, h: Math.max(H_MINI, Math.ceil((e.scrollHeight + ESPACE + 2) / CRAN)) }; if (sous) { const n = D[e.dataset.k]; Object.values(D).forEach((t) => { if (t !== n && t !== sous && t.y >= n.y) t.y += n.h; }); } e.style.alignSelf = '';
   });
   poser(ranger(cloner(D), T.map((e) => e.dataset.k)));
   if (enModif()) T.forEach((e) => {

@@ -57,7 +57,7 @@ def valide(a):
 
 def resume_revoir(r):
     """La session affichée sur Revoir, sans les courbes, pour l'IA."""
-    sans = ("trace", "tours", "ecart", "meilleurs", "h0", "virages", "noms_virages", "pilotes")
+    sans = ("trace", "numeros", "tours", "ecart", "meilleurs", "h0", "virages", "noms_virages", "pilotes")
     c = {k: v for k, v in r.items() if k not in sans and v is not None}
     for liste in ("pertes", "relais", "arrets"):   # le prénom plutôt que son numéro de couleur
         c[liste] = [{**{k: v for k, v in x.items() if k != "d"}, "pilote": None if x.get("d") is None else r["pil"][x["d"]]}

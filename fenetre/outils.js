@@ -90,6 +90,15 @@ function planCircuit(P, w, h, m = 28) {
   const k = Math.min((w - 2 * m) / (X1 - X0), (h - 2 * m) / (Y1 - Y0)), N = P.length;
   return (i) => { const p = R[((Math.round(i) % N) + N) % N]; return [w / 2 + (p[0] - (X0 + X1) / 2) * k, h / 2 - (p[1] - (Y0 + Y1) / 2) * k]; };
 }
+// Les numéros de virages, à l'extérieur de chaque courbe. L : [[numéro, part du tour]] ; d : distance à la piste.
+function numerosPlan(f, N, L, d = 16) {
+  return (L || []).map(([n, x]) => {
+    const i = x * N, k = Math.max(3, Math.round(N / 100)), a = f(i - k), p = f(i), b = f(i + k);
+    let u = p[0] - (a[0] + b[0]) / 2, v = p[1] - (a[1] + b[1]) / 2, l = Math.hypot(u, v);
+    if (l < 0.3) { u = b[1] - a[1]; v = a[0] - b[0]; l = Math.hypot(u, v) || 1; }
+    return `<text class="vir" x="${(p[0] + u / l * d).toFixed(1)}" y="${(p[1] + v / l * d + 4).toFixed(1)}" text-anchor="middle">${esc(n)}</text>`;
+  }).join('');
+}
 // Le circuit en relief : plus c'est haut, plus on va vite.
 function relief(P, V) {
   if (!P || !V || P.length !== V.length) return '';

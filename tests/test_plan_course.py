@@ -98,7 +98,9 @@ class TestDansLaCourse(unittest.TestCase):
     def test_plan_mesure_les_arrets(self):
         p = self.suivi.analyse()["strategie_avancee"]["plan"]
         self.assertTrue(p["sources"]["arret"])
-        self.assertAlmostEqual(p["cout_arret"]["pneus_s"], 6.0, delta=2.5)     # valeur du simulateur
+        c = p["cout_arret"]     # simulateur : 32 + 10,8 + 0 à 3 s, sans changement de pneus vu jusque-là
+        self.assertAlmostEqual(c["fixe_s"] + c["plein_s"], 44.3, delta=4)
+        self.assertAlmostEqual(c["pneus_s"], P.ARRET_DEFAUT[2], delta=1)
         tours = [a["tour"] for a in p["arrets"]]
         self.assertEqual(tours, sorted(set(tours)))
         self.assertLessEqual(tours[0], self.suivi.analyse_strategie()["dernier_tour_possible"] + 1)
