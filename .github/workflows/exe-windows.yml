@@ -2,13 +2,13 @@
 #  - IngenieurCourseIA-Setup.exe : installeur (le plus simple pour tout le monde) ;
 #  - IngenieurCourseIA-windows.zip : version portable, sans installation.
 # À chaque modification : onglet « Actions », section « Artifacts ».
-# À chaque modification de main (édition hors ligne) ou de equipe (édition en équipe) : page « Releases », version lue dans le fichier VERSION
+# À chaque modification de la branche equipe : page « Releases », version lue dans le fichier VERSION
 # (lien de téléchargement direct). Pour une nouvelle version, changer VERSION (ex : 0.3).
 name: Fabriquer l'exe Windows
 
 on:
   push:
-    branches: [main, equipe]
+    branches: [equipe]
   pull_request:
   workflow_dispatch:
 
@@ -113,6 +113,8 @@ jobs:
           if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = Trouver-ISCC }
           & $iscc "/DMyVersion=$version" "/DCode=$env:EDITION_CODE" "/DNom=$env:EDITION_NOM" "/DAncienNom=$env:EDITION_ANCIEN_NOM" "/DIdentifiant=$env:EDITION_IDENTIFIANT" installeur\IngenieurCourseIA.iss
           if ($LASTEXITCODE -ne 0) { throw "Échec de l'installeur" }
+          # l'ancien nom de fichier : les liens « dernière version » déjà partagés mènent à cette édition
+          if ($env:EDITION_CODE -ne 'IngenieurCourseIA') { Copy-Item dist\$env:EDITION_CODE-Setup.exe dist\IngenieurCourseIA-Setup.exe }
           Compress-Archive -Path dist\$env:EDITION_CODE -DestinationPath dist\$env:EDITION_CODE-windows.zip
 
       - name: Fabriquer des exemples de voix à écouter
@@ -147,4 +149,5 @@ jobs:
             Version portable sans installation : `${{ env.EDITION_CODE }}-windows.zip`.
           files: |
             dist/${{ env.EDITION_CODE }}-Setup.exe
+            dist/IngenieurCourseIA-Setup.exe
             dist/${{ env.EDITION_CODE }}-windows.zip
