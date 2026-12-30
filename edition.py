@@ -9,7 +9,8 @@ ci-dessous. Il est aussi lu par la fabrication Windows (.github/workflows/exe-wi
 """
 
 CODE = "IngenieurCourseIA-Equipe"   # exe, dossier d'installation et dossier des réglages (%APPDATA%)
-NOM = "Ingénieur de course IA (équipe)"      # menu Démarrer, Bureau, titre de la fenêtre
+NOM = "suboptimal (équipe)"         # menu Démarrer, Bureau, titre de la fenêtre
+ANCIEN_NOM = "Ingénieur de course IA (équipe)"   # nom jusqu'à la V0.10 : l'installeur retire ses raccourcis
 IDENTIFIANT = "B0F4C8D2-3E71-4A9B-8C56-71D2A9E4F03B"    # pour Windows : le même = une mise à jour, un autre = une autre appli
 BRANCHE = "equipe"                    # la seule branche qui publie cette édition
 ETIQUETTE = "equipe-v"                     # versions publiées : v0.10.0
@@ -22,6 +23,6 @@ SERVICE_CLE = "sb_publishable_z8m8C_vIEP8JKzxMznloaA_84V0yYAA"  # clé « publis
 
 
 if __name__ == "__main__":          # python edition.py >> $GITHUB_ENV
-    for cle in ("CODE", "NOM", "IDENTIFIANT", "BRANCHE", "ETIQUETTE", "PRINCIPALE"):
+    for cle in ("CODE", "NOM", "ANCIEN_NOM", "IDENTIFIANT", "BRANCHE", "ETIQUETTE", "PRINCIPALE"):
         valeur = globals()[cle]
         print(f"EDITION_{cle}={str(valeur).lower() if isinstance(valeur, bool) else valeur}")

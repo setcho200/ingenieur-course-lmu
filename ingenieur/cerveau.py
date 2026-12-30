@@ -46,8 +46,8 @@ STYLES = {
     "detaille": "STYLE CHOISI PAR LE PILOTE : détaillé. Tu peux aller jusqu'à 3 phrases et 45 mots pour expliquer le pourquoi, en restant dans le sens plutôt que dans les mesures.",
 }
 TONS = {
+    "energique": "TON CHOISI PAR LE PILOTE : énergique (il remplace le ton calme). Phrases vives et affirmées, verbe d'action en tête. Pousse-le quand c'est le moment d'attaquer, dis en deux ou trois mots un vrai progrès. Jamais un mot de plus pour faire de l'énergie : chaque mot reste utile.",
     "calme": "",
-    "motivant": "TON CHOISI PAR LE PILOTE : motivant. Quand il progresse vraiment, dis-le en deux ou trois mots ; pousse-le à attaquer quand c'est le moment.",
     "direct": "TON CHOISI PAR LE PILOTE : direct. Que l'information utile, aucun encouragement ni formule.",
 }
 
@@ -62,7 +62,7 @@ def preferences_pilote(cfg=None):
     if cfg is None or not cfg.has_section("ingenieur"):
         return ""
     i = cfg["ingenieur"]
-    ajouts = [STYLES.get(i.get("style", "normal"), ""), TONS.get(i.get("ton", "calme"), "")]
+    ajouts = [STYLES.get(i.get("style", "normal"), ""), TONS.get(i.get("ton", "energique"), "")]
     prenom = i.get("prenom", "").strip()
     if prenom:
         ajouts.append(f"Le pilote s'appelle {prenom[:40]}. Comme un vrai ingénieur, n'utilise son prénom que rarement : "

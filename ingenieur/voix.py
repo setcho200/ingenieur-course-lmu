@@ -46,6 +46,11 @@ PAUSE_KITTEN_S = 300  # Kitten en panne ou trop lente : mise de côté 5 min
 LENTEUR_KITTEN = 1.5  # calcul plus de 1,5 fois plus long que la phrase = trop lente pour ce PC
 DELAI_WINDOWS_S = 15
 
+INACTIVITE_S = 3       # sans parler depuis ce temps, la sortie audio est rouverte avant la réponse suivante
+SOUFFLE_S = 60         # durée du souffle inaudible qui garde le casque éveillé pendant une réponse
+NIVEAU_VOIX = 0.17     # puissance moyenne visée pendant la parole (≈ -15 dB) : la voix passe au-dessus du jeu
+GENOU = 0.6            # au-delà, les pointes sont arrondies au lieu d'être coupées net
+
 JULIEN = "julien"
 REMY = "fr-FR-RemyMultilingualNeural"
 SECOURS = "secours"
@@ -291,10 +296,47 @@ def ouvrir_sortie(appareil=None):
     raise RuntimeError(f"aucune sortie audio utilisable ({derniere}) : branche un casque ou des haut-parleurs")
 
 
+def sortie_par_defaut():
+    """Nom de la sortie que Windows utilise par défaut, ou "" si on ne sait pas."""
+    try:
+        import sounddevice
+        return str(sounddevice.query_devices(kind="output")["name"])
+    except Exception:
+        return ""
+
+
+def egaliser(x, sr):
+    """Met la parole toujours au même niveau. Avant, seule la pointe la plus forte était réglée : une phrase avec
+    une pointe isolée sortait trop bas pour être entendue avec le bruit du moteur."""
+    n = max(1, int(0.03 * sr))
+    if len(x) < n:
+        return x
+    puissances = (x[:len(x) // n * n].reshape(-1, n) ** 2).mean(axis=1)
+    parole = puissances[puissances > puissances.max() / 1000]  # sans les silences entre les mots
+    if not len(parole) or puissances.max() < 1e-8:
+        return x
+    return x * (NIVEAU_VOIX / float(np.sqrt(parole.mean())))
+
+
+def arrondir(x):
+    """Limiteur doux : rien ne change sous GENOU, les pointes au-dessus se tassent sans dépasser 1."""
+    fort = np.abs(x)
+    return np.where(fort <= GENOU, x, np.sign(x) * (GENOU + (1 - GENOU) * np.tanh((fort - GENOU) / (1 - GENOU))))
+
+
+_activite = 0.0  # dernier moment où un son a été préparé ou joué (l'ingénieur et le stratège partagent la sortie)
+
+
+def noter_activite():
+    global _activite
+    _activite = time.monotonic()
+
+
 class Voix:
     def __init__(self, choix="", vitesse="+20%", sortie="", effet_radio=0, son_radio="f1",
-                 volume=100):
+                 volume=100, ton="energique"):
         self.moteur = moteur_choisi(choix)
+        self.style = JULIEN if ton == "calme" else kitten.ENERGIQUE
         self.vitesse = vitesse
         self.effet_radio = float(effet_radio or 0)
         self.son_radio = son_radio
@@ -305,14 +347,8 @@ class Voix:
         self.lenteurs_kitten = 0
         self.kitten_en_pause_jusqua = 0.0
         self.dernier_moteur = ""
-        appareil = None
-        if sortie:
-            try:
-                appareil = next((n for n in sorties_audio() if sortie.lower() in n.lower()), None)
-            except Exception:
-                appareil = None
-        self.frequence, self.canaux = ouvrir_sortie(appareil)
-        self.sortie_trouvee = appareil is not None or not sortie
+        self.sortie = sortie
+        self._ouvrir()
         if "kitten" in self.moteurs() and kitten.disponible():
             # Le modèle met quelques secondes à se charger : on le prépare tout de suite, en arrière-plan,
             # pour que la première radio parte sans attendre.
@@ -320,9 +356,42 @@ class Voix:
         self.canal = None
         self._bruits = {}
 
+    def _ouvrir(self):
+        appareil = None
+        if self.sortie:
+            try:
+                appareil = next((n for n in sorties_audio() if self.sortie.lower() in n.lower()), None)
+            except Exception:
+                appareil = None
+        self.frequence, self.canaux = ouvrir_sortie(appareil)
+        self.sortie_trouvee = appareil is not None or not self.sortie
+        self.appareil = appareil or ""
+
+    def nom_sortie(self):
+        """Où part le son, à montrer au pilote : une voix qu'il n'entend pas sort souvent d'un autre appareil."""
+        return self.appareil or sortie_par_defaut() or "la sortie par défaut de Windows"
+
+    def reveiller(self):
+        """Avant une réponse, après un silence : rouvre la sortie et réveille le casque.
+        - Un casque rebranché, endormi ou remplacé laisse l'ancienne sortie « jouer » dans le vide, sans erreur.
+        - Un casque sans fil avale le début du son quand il sort de veille : un souffle inaudible part tout de
+          suite, pendant que la première phrase se calcule. Aucun délai ajouté."""
+        if time.monotonic() - _activite < INACTIVITE_S:
+            return
+        noter_activite()
+        try:
+            self._ouvrir()
+            bruit = np.random.default_rng(0).integers(-12, 13, (self.frequence, 1), dtype=np.int16)
+            with _verrou_son:
+                pygame.sndarray.make_sound(np.repeat(bruit, self.canaux, axis=1).copy()).play(
+                    loops=-1, maxtime=SOUFFLE_S * 1000)
+        except Exception:
+            pass  # la vraie erreur, s'il y en a une, sortira en jouant la phrase
+
     @classmethod
-    def depuis_config(cls, v, agent="ingenieur"):
+    def depuis_config(cls, v, agent="ingenieur", ton="energique"):
         """Crée la voix à partir de la section [voix] des réglages.
+        ton : [ingenieur] ton ; « calme » garde Julien posé, les autres le rendent plus vif.
         agent : « ingenieur » ou « strategie » (la même voix, avec une radio un peu plus propre)."""
         effet, son_radio = "0", "aucun"
         if EFFET_RADIO_ACTIF:
@@ -330,7 +399,7 @@ class Voix:
             if agent == "strategie":
                 effet = v.get("effet_strategie", "") or str(effet_strategie_auto(effet))
         return cls(v.get("choix", ""), v.get("vitesse", "+20%"), v.get("sortie", ""), effet,
-                   son_radio, v.get("volume", "100"))
+                   son_radio, v.get("volume", "100"), ton)
 
     def moteurs(self):
         """Ordre des voix à essayer : la voix choisie, puis les secours. Une voix qui vient d'échouer
@@ -364,7 +433,7 @@ class Voix:
                     if not kitten.disponible():
                         raise RuntimeError("fichiers de la voix Kitten absents")
                     debut = time.monotonic()
-                    son = synthese_kitten(texte, attente=ATTENTE_KITTEN_S)
+                    son = synthese_kitten(texte, getattr(self, "style", JULIEN), attente=ATTENTE_KITTEN_S)
                     self.echecs_kitten = 0
                     self._noter_vitesse_kitten(time.monotonic() - debut, len(son[0]) / son[1])
                 else:
@@ -413,10 +482,9 @@ class Voix:
             from ingenieur.radio_fx import appliquer_effet
             x = appliquer_effet(x, self.frequence, self.effet_radio)
         elif len(x):
-            m = float(np.max(np.abs(x)))
-            if m > 1e-6:
-                x = x * (0.9 / m)
-        donnees = (np.clip(x * self.volume, -1, 1) * 32767).astype(np.int16)
+            x = egaliser(x, self.frequence)
+        donnees = (arrondir(x * self.volume) * 32767).astype(np.int16)
+        noter_activite()
         with _verrou_son:
             return pygame.sndarray.make_sound(np.repeat(donnees[:, None], self.canaux, axis=1).copy())
 
@@ -429,6 +497,7 @@ class Voix:
         while True:
             with _verrou_son:
                 occupe = self.canal.get_busy()
+            noter_activite()
             if not occupe:
                 return False
             if interrompre and interrompre():
@@ -520,6 +589,9 @@ class Parole:
         self.terminer(reste)
 
     def _fabriquer(self):
+        reveiller = getattr(self.voix, "reveiller", None)
+        if reveiller:
+            reveiller()
         while True:
             phrase = self.phrases.get()
             if phrase is None or self.annule:

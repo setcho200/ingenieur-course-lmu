@@ -175,11 +175,14 @@ class Radio(threading.Thread):
                                f"Internet ? voir l'étape 3) : {err}") from err
         from ingenieur.voix import Voix
         v = c["voix"]
-        voix = self.voix = Voix.depuis_config(v)  # la fenêtre peut régler l'effet radio en direct
+        ton = c.get("ingenieur", "ton", fallback="energique")
+        voix = self.voix = Voix.depuis_config(v, ton=ton)  # la fenêtre peut régler l'effet radio en direct
         if deux:
-            self.voix_strategie = Voix.depuis_config(v, agent="strategie")
+            self.voix_strategie = Voix.depuis_config(v, agent="strategie", ton=ton)
         if v["sortie"] and not voix.sortie_trouvee:
             self.journal(f"Sortie audio « {v['sortie']} » introuvable : j'utilise celle par défaut.", "erreur")
+        self.journal(f"La voix sort dans « {voix.nom_sortie()} ». Si tu ne l'entends pas, choisis ton casque dans "
+                     "les réglages, « Où l'entendre ».", "info")
         micro = Enregistreur(trouver_micro(c["micro"]["appareil"]), self.niveau, c["micro"]["appareil"])
         self.journal("Démarrage du suivi de course (télémétrie lue 10 fois par seconde)...", "info")
         suivi = self.suivi = self.suivi or ouvrir_suivi(c["telemetrie"]["source"])

@@ -5,7 +5,7 @@ const E = {
   circuits: [], plans: [], i: 0, prep: null, ess: [null, null], sel: null, choix: false, avant: null,
   direct: null, tb: { msg: 0, relais: null, niveau: null, releve: null, neufs: null, pluie: null, cible: null, change: 30 },
   sessions: [], rev: null, revId: null, foc: 0, filtre: null,
-  onglet: null, assorti: null,
+  onglet: null, assorti: null, mode: 'course', // mode : d'où la page est ouverte (course, courses = endurance, historique)
   fiche: { circuit: '', duree: '', jour: '', depart: '14', voiture: '', pil: [] },
 };
 const plan = () => E.plans[E.i];
@@ -41,7 +41,7 @@ function pageCreer() {
   const F = E.fiche, opt = (v, t, c) => `<option value="${esc(v)}" ${String(v) === String(c) ? 'selected' : ''}>${esc(t)}</option>`;
   const choix = (k, l) => `<select id="f-${k}" data-f="${k}"><option value="">À choisir</option>${l.map(([v, t]) => opt(v, t, F[k])).join('')}</select>`;
   const pret = F.circuit && F.duree && F.pil.length;
-  return `<div class="large"><h1>Nouvelle course</h1><div class="fiche">
+  return `<div class="large"><h1>Nouvelle endurance</h1><div class="fiche">
     <label for="f-circuit">Circuit</label><div>${choix('circuit', E.circuits.map((c) => [c[0], c[1]]))}</div>
     <label for="f-duree">Durée</label><div>${choix('duree', [1, 2, 3, 4, 6, 8, 10, 12, 24].map((h) => [h, h + (h > 1 ? ' heures' : ' heure')]))}</div>
     <label for="f-jour">Jour</label><div><input id="f-jour" type="date" data-f="jour" value="${esc(F.jour)}"><span class="nd">Facultatif</span></div>
@@ -90,7 +90,7 @@ function calcul(P) {
 }
 function pagePreparer() {
   const P = plan();
-  if (!P) return `<div class="gr">${pn(24, 'plan', 'Préparer', '', vide('Aucune course préparée pour l\'instant.<br><br><button class="go" data-go="creer">Créer une course</button>'), '', true)}</div>`;
+  if (!P) return `<div class="gr">${pn(24, 'plan', 'Préparer', '', vide('Aucune endurance préparée pour l\'instant.<br><br><button class="go" data-go="creer">Créer une endurance</button>'), '', true)}</div>`;
   if (!E.prep) return vide('Je charge tes essais...');
   const K = calcul(P), H = K.H, L = E.prep.essais, h = P.pil.map((_, i) => P.blocs.filter((b) => b[0] === i).reduce((s, b) => s + b[2] - b[1], 0)), s = E.sel, A = essai(0), B = essai(1);
   const outils = s != null && P.blocs[s] ? (E.choix ? P.pil.map((n, i) => (i === P.blocs[s][0] ? '' : `<button class="bt" data-a="pilote" data-v="${i}">${esc(n)}</button>`)).join('') + '<button class="bt" data-a="retour">Retour</button>'
@@ -117,7 +117,7 @@ function pagePreparer() {
     ${pn(12, 'pneu', 'Stratégies de pneus', 'temps perdu sur toute la course, piste sèche', dt(['<Stratégie', 'Trains', 'Au stand', 'À l\'usure', 'Total', 'Gomme mini', 'Écart'], K.R.map((x, i) => { const use = x.g != null && x.g <= 30; return `<tr tabindex="0" data-a="strat" data-v="${i}" class="${i === P.strat ? 'on' : ''}"><td class="l"><b>${PLEINS[i]}</b><br><span class="sou">${x.maxi} tours au plus par train</span></td>${td(x.tr)}${td(mmss(x.st))}${td(mmss(x.use))}<td><b>${mmss(x.tot)}</b></td>${td(x.g == null ? null : Math.round(x.g) + ' %', use ? 'al' : '')}${use ? td('trop usés', 'al') : td(x.tot - K.mini < 0.5 ? 'meilleure' : '+' + mmss(x.tot - K.mini), x.tot - K.mini < 0.5 ? 'bst' : 'ro')}</tr>`; }), 'd6') + '<p class="nt">Touche une ligne pour l\'appliquer au planning. Gomme mini : ce qui reste au pire moment, d\'après tes essais. Sous 30 %, la stratégie est écartée (seuil choisi par l\'appli, à confirmer en piste).</p>', '', true)}
     ${pn(7, 'pilote', 'Pilotes', 'essais et temps de volant', dt(['<Pilote', 'Moyen', 'Régularité', 'Volant', '<Limite'], parPil.map((p) => `<tr>${quiT(p.d, p.n)}${td(p.m && tps(p.m, 2))}${td(p.r && '± ' + fr(p.r, 2))}${td(duree(h[p.d]))}<td class="l"><span class="tg ${etat(h[p.d])[0]}">${etat(h[p.d])[1]}</span></td></tr>`), 'd6') + (parPil.some((p) => p.v.length > 4) ? gf('p-box', 74, 'Dispersion des temps par pilote') : '<p class="nt">Les temps se remplissent quand le prénom est le même que dans le jeu.</p>'))}
     ${pn(15, 'plan', 'Planning des relais', '', planning({ T: P.T, h0: P.h0, pil: P.pil, sel: s, clic: true, gom: K.gom, pluie: pluiePrevue(P), blocs: P.blocs.map((b) => ({ d: b[0], a: b[1], b: b[2], trop: h[b[0]] > H.max[0] + 0.01 })) }), outils + (E.avant ? '<button class="bt" data-a="annuler">Annuler</button>' : ''), true)}
-    ${pn(9, 'liste', 'Feuille de relais', `${P.blocs.length} relais`, dt(['N°', '<Pilote', 'Début', 'Fin', 'Tours', 'Total', 'Pleins', '<'], relais), '<button class="bt" data-a="supprimer">Supprimer cette course</button>', true)}
+    ${pn(9, 'liste', 'Feuille de relais', `${P.blocs.length} relais`, dt(['N°', '<Pilote', 'Début', 'Fin', 'Tours', 'Total', 'Pleins', '<'], relais), '<button class="bt" data-a="supprimer">Supprimer cette endurance</button>', true)}
     ${essais}
     ${pn(L.length ? 8 : 12, 'pneu', 'Âge des pneus', 'temps perdu par tour, poids de l\'essence retiré', gf('p-age', 200, 'Temps perdu selon l\'âge des pneus'))}
     ${pn(L.length ? 8 : 12, 'pluie', 'Météo de la course', '', memeCourse(P)?.meteo.previsions.length ? gf('p-meteo', 200, 'Risque de pluie prévu') + '<p class="nt">Cinq moments seulement : c\'est tout ce que le jeu donne.</p>' : vide('Le jeu donne la prévision une fois la session ouverte.<br>Lance le suivi, elle s\'affichera ici.'), memeCourse(P) ? verifier('la prévision du jeu n\'a pas encore été comparée à une vraie course') : '')}</div>`;
@@ -160,12 +160,14 @@ function optionsArret(D) {
   return L;
 }
 const ecartTxt = (v) => (v == null ? null : v[2] ? `${Math.abs(v[2])} tour${Math.abs(v[2]) > 1 ? 's' : ''}` : v[1] == null ? null : fr(Math.abs(v[1])) + ' s');
+// Le même dashboard, prêt avant le départ : chaque tuile dit ce qu'elle montrera.
+const ATTENTE = [[14, 'plan', 'Relais', 'Ton relais et tes prochains arrêts'], [10, 'liste', 'Bilan des relais', 'Chaque relais fini, ses temps et sa conso'], [9, 'courbe', 'Temps au tour', 'Tes tours face à la voiture de devant'], [10, 'podium', 'Classement', 'Écarts, énergie et arrêts de ta classe'], [5, 'piste', 'Piste', 'Les voitures sur le circuit'],
+  [8, 'stand', 'Arrêt au stand', 'Ce que coûte chaque type d\'arrêt'], [5, 'eclair', 'Énergie', 'Ce qu\'il te reste et combien de tours'], [6, 'pneu', 'Pneus', 'Usure et température des quatre roues'], [5, 'pluie', 'Météo', 'La prévision du jeu'], [16, 'courbe', 'Tour par tour', 'Tes huit derniers tours, secteur par secteur'], [8, 'jour', 'Journal', 'Ce qui vient de se passer']];
+const pageAttente = () => kp([['Dès que tu roules', E.mode === 'course' ? 'Course' : 'Endurance', '', 'ti'], ...['Position', 'Tour', 'Reste', 'Dernier tour', 'Meilleur', 'Devant', 'Derrière', 'Arrêt dans', 'Énergie', 'Piste'].map((n) => [n, '<span class="att">–</span>'])])
+  + `<div class="gr">${ATTENTE.map(([w, i, n, t]) => pn(w, i, n, '', `<div class="vd prt">${t}</div>`)).join('')}</div>`;
 function pageDirect() {
   const D = E.direct;
-  if (!D) {
-    const t = etat?.suivi ? 'J\'écoute le jeu. Les chiffres arrivent dès que la voiture est en piste.' : 'Je ne suis pas la course pour l\'instant.<br><br><button class="go" data-a="suivre">Suivre la course</button><br><br>Sans micro ni voix : parfait pour l\'équipe au muret.<br>Avec la voix, touche « Prendre la piste » sur l\'accueil.';
-    return `<div class="gr">${pn(24, 'direct', 'En direct', '', vide(eq()?.salle && !etat.suivi ? 'Personne de l\'équipe n\'est en piste.<br>La course apparaît ici dès que l\'un de vous roule.<br><br><button class="bt" data-a="suivre">Suivre la course depuis ce PC</button>' : t), '', true)}</div>`;
-  }
+  if (!D) return pageAttente();
   const C = D.carburant, U = C.energie ? ' %' : ' L', a0 = D.plan.arrets?.[0], n = a0?.dans_tours, T = (D.course && D.duree_h) || Math.max(D.ecoule_h, ...D.blocs.map((b) => b.b || 0)), t = E.tb, fini = (b) => b.b ?? T;
   const pn_ = D.pneus, prochain = releveur(D), options = optionsArret(D), sel = options?.find((o) => o.choisi).x, gain = a0?.pneus_ecart_s, relaisPlus = !D.equipe ? (D.course ? `prévus d'après ${C.energie ? 'l\'énergie' : 'l\'essence'} et les pneus` : '') : D.equipe.inconnu ? `${esc(D.pilote)} n'est pas dans ton planning` : D.duree_h && Math.abs(D.equipe.T - D.duree_h) > 0.1 ? `attention : planning de ${duree(D.equipe.T)}, course de ${duree(D.duree_h)}` : 'pilotes d\'après ton planning';
   const pneu = (nom, p) => (p.u == null ? '' : `<div class="${p.creve || p.u < 40 ? 'us' : ''}"><svg viewBox="0 0 30 62" aria-hidden="true"><rect x="1" y="1" width="28" height="60" rx="6" fill="#14302b" stroke="#3a6b5f"/>${(p.t || [0, 0, 0]).map((v, i) => `<rect x="${3 + i * 8.2}" y="${4 + 54 * (1 - p.u / 100)}" width="7.4" height="${54 * p.u / 100}" fill="${p.o && v >= p.o + 12 ? '#ffb45e' : p.o && v < p.o - 15 ? '#4f86a8' : '#35b887'}"/>`).join('')}</svg><span>${nom}</span><b>${p.creve ? 'Crevé' : Math.round(p.u) + ' %'}<small>${su(p.k, (x) => Math.round(x) + ' kPa')}</small></b><span>${p.t ? p.t.map((x) => Math.round(x)).join(' ') + ' °C' : ND}, frein ${su(p.f)}</span></div>`);

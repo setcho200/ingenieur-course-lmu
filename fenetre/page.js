@@ -8,18 +8,24 @@ let etat = null, page = 'accueil', ouvert = null, derniereReponse = '', depuis =
 const texte = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const cacher = (el, oui) => { if (el.hidden !== oui) el.hidden = oui; };
 const abreger = (t) => (t.length <= 260 ? t : t.slice(0, 255).replace(/\s+\S*$/, '') + '…'); // le reste se lit dans « Tout ce qui s'est dit »
-const RAIL = [['accueil', 'Accueil', 'maison'], ['courses', 'Courses', 'plan'], ['equipe', 'Équipe', 'pilote']];
-const VUES = { courses: pageCourses, creer: pageCreer, preparer: pagePreparer, direct: pageDirect, revoir: pageRevoir, equipe: pageEquipe };
+const RAIL = [['accueil', 'Accueil', 'maison'], ['course', 'Course', 'direct'], ['courses', 'Endurance', 'plan'], ['equipe', 'Équipe', 'pilote']];
+const RAIL_BAS = [['historique', 'Historique des courses', 'revoir'], ['donnees', 'Mes données', 'donnees'], ['reglages', 'Réglages', 'reglages']];
+const PAR_MODE = ['direct', 'revoir', 'creer', 'preparer', 'courses', 'historique']; // pages ouvertes depuis Course, Endurance ou l'historique
+const VUES = { equipe: pageEquipe, reglages: pageReglages, depart: pageDepart, donnees: pageDonnees, historique: pageHistorique, courses: pageCourses, creer: pageCreer, preparer: pagePreparer, direct: pageDirect, revoir: pageRevoir };
 
 // ---------------------------------------------------------------- navigation
 async function aller(p) {
   if (enModif()) ACT.fini();
-  page = p; E.sel = null; E.choix = false; E.avant = null; souris = null;
-  $('rail').innerHTML = RAIL.map(([k, n, i]) => `<button data-go="${k}" ${k === (p === 'accueil' || p === 'equipe' ? p : 'courses') ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('') + `<button class="fin" data-ouvrir="donnees">${ic('donnees')}Mes données</button><button data-ouvrir="reglages">${ic('reglages')}Réglages</button>`;
+  if (etat?.capture && p !== page) pont().agir('volant', 'annuler_bouton', null);
+  if (p === 'course' || (p === 'direct' && E.mode === 'historique')) { E.mode = 'course'; p = 'direct'; } else if (['courses', 'creer', 'preparer'].includes(p)) E.mode = 'courses'; else if (p === 'historique') E.mode = p;
+  page = p; R.cle = ''; R.msg = {}; E.sel = null; E.choix = false; E.avant = null; souris = null;
+  const ici = PAR_MODE.includes(p) ? E.mode : p, lien = ([k, n, i]) => `<button data-go="${k}" ${k === ici ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`;
+  $('rail').innerHTML = `<img src="icone.svg" alt="suboptimal">${RAIL.map(lien).join('')}<i></i>${RAIL_BAS.map(lien).join('')}`; cacher($('rail'), p === 'depart');
   cacher($('accueil'), p !== 'accueil'); cacher($('page'), !VUES[p]);
-  const assiste = !!SUGGESTIONS[p]; cacher(document.querySelector('aside'), !assiste); $('app').className = assiste ? 'assiste' : '';
+  const assiste = !!SUGGESTIONS[p]; cacher(document.querySelector('aside'), !assiste); $('app').className = p === 'depart' ? 'seul' : assiste ? 'assiste' : '';
   E.assorti = null; $('dashs').dataset.cle = ''; onglets(); if (VUES[p]) rendre(); if (assiste) discussion(); $('page').scrollTop = 0;
-  if (p === 'courses') await chargerCourses();
+  if (PAGES_REGLAGES.includes(p)) await chargerReglages();
+  if (p === 'courses' || p === 'historique') await chargerCourses();
   if (p === 'preparer') await chargerPreparation();
   if (p === 'revoir') await chargerSessions();
   if (p === 'direct') await chargerDirect();
@@ -57,9 +63,9 @@ async function chargerSessions() {
   const s = E.sessions.find((x) => x.id === E.revId); await assortir(s && (planDe(s) || plansDe(s.circuit).at(-1)));
 }
 async function chargerDirect() {
-  const D = E.direct = courseConnue() ? await pont().direct() : null, relais = D && D.circuit + D.blocs.filter((b) => b.etat !== 'prévu').length;
+  const D = E.direct = courseConnue() ? await pont().direct(E.mode !== 'course') : null, relais = D && D.circuit + D.blocs.filter((b) => b.etat !== 'prévu').length;
   if (relais !== E.tb.relais) Object.assign(E.tb, { relais, msg: 0, niveau: null, releve: null, neufs: null, pluie: null, cible: null }); // l'arrêt est fait : les choix repartent du plan
-  await assortir(D && plansDe(D.circuit).at(-1));
+  await assortir(D && E.mode !== 'course' && plansDe(D.circuit).at(-1));
 }
 async function chargerRelief() {
   const r = await pont().relief();
@@ -72,7 +78,7 @@ const cloner = (x) => JSON.parse(JSON.stringify(x));
 function modifier(f) { const P = plan(), avant = cloner(P); if (f(P) === false) return; E.avant = avant; E.choix = false; sauver(); rendre(); }
 const regler = (k, min, max) => (v) => { const P = plan(), d = +v; P.hyp[k] = +borne(hypotheses(P)[k][0] + d, min, max).toFixed(4); sauver(); rendre(); };
 const ACT = {
-  ...ACT_TUILES, ...ACT_COURSES, ...ACT_EQUIPE,
+  ...ACT_TUILES, ...ACT_COURSES, ...ACT_REGLAGES, ...ACT_EQUIPE,
   retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
   ajouter() { const n = $('nv').value.trim(); if (n && !E.fiche.pil.includes(n)) E.fiche.pil.push(n); rendre(); $('nv')?.focus(); },
   creer() { E.plans.push(nouveauPlan(E.fiche)); E.i = E.plans.length - 1; sauver(); aller('preparer'); },
@@ -91,6 +97,8 @@ const ACT = {
   strat(v) { modifier((P) => { P.strat = +v; }); },
   essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
   async suivre() { await pont().suivre(); if (page !== 'direct') aller('direct'); },
+  async rouler() { $('lancer').disabled = $('rouler').disabled = true; await pont().rouler(); await lire(); $('lancer').disabled = $('rouler').disabled = false; },
+  'regler-manque'() { if (etat.manque) ouvrir(etat.manque.cle); },
   dire() { E.tb.msg++; afficher(); },
   arret(v) { E.tb.releve = +v[0]; E.tb.neufs = +v[1]; rendre(); },
   niveau(v) { E.tb.niveau = borne(Math.round(niveauVise(E.direct)) + +v, 5, Math.round(E.direct.carburant.plein || 100)); rendre(); },
@@ -174,10 +182,11 @@ $('poser').addEventListener('submit', (ev) => { ev.preventDefault(); const q = $
 // ---------------------------------------------------------------- accueil et bandeau de la voix
 function afficher() {
   const roule = etat.radio !== 'arret';
-  if (roule !== roulait) { roulait = roule; if (roule && page === 'accueil') aller('direct'); }
+  if (roule !== roulait) { roulait = roule; if (roule && page === 'accueil') aller('course'); }
   if (page === 'accueil') avantDeRouler(roule);
   bandeau(roule);
-  suivreReponse();
+  suivreReponse(); vivants();
+  if (document.documentElement.style.zoom !== etat.taille) document.documentElement.style.zoom = etat.taille;
 }
 const nTours = (n) => `${n} tour${n > 1 ? 's' : ''} propre${n > 1 ? 's' : ''}`;
 function phraseEssais(e) { // ce que l'appli garde pendant qu'il roule, et ce qu'elle savait déjà
@@ -187,13 +196,13 @@ function phraseEssais(e) { // ce que l'appli garde pendant qu'il roule, et ce qu
     : `J'enregistre à ${e.circuit} : ${nTours(e.tours)}${e.tours ? ', gardé' + (e.tours > 1 ? 's' : '') + ' pour la course' : ' pour l\'instant'}.${avant}`;
 }
 function avantDeRouler(roule) {
-  const attente = etat.lampes.some((l) => l.attente), m = etat.capture ? { titre: 'Appuie sur ton volant.', aide: 'Le bouton que tu veux, je le retiens.' } : etat.manque;
+  const attente = etat.lampes.some((l) => l.attente), m = etat.capture ? { titre: 'Appuie sur ton volant.', aide: 'Ou sur une touche du clavier. Je la retiens.' } : etat.manque;
   texte($('titre'), roule ? 'Je suis à la radio.' : m ? m.titre : attente ? 'Je vérifie tout.' : 'Je suis prêt.');
   texte($('aide'), roule ? '' : m ? m.aide : attente ? '' : 'Je te parle dès que tu roules.');
   cacher($('regler'), roule || !(m && m.bouton));
   if (m && m.bouton) { texte($('regler'), m.bouton); $('regler').onclick = () => (m.action === 'ouvrir' ? ouvrir(m.cle) : agir(m.cle, m.action)); }
   $('rouler').className = m && !roule ? 'sec' : 'go'; texte($('rouler'), roule ? 'Voir la course en direct' : m ? 'Rouler quand même' : 'Prendre la piste');
-  cacher($('suivre'), roule); texte($('suivre'), etat.suivi ? 'Arrêter d\'enregistrer' : 'Enregistrer sans la voix');
+  cacher($('suivre'), roule); texte($('suivre'), etat.suivi ? 'Arrêter de suivre' : 'Suivre sans la voix');
   cacher($('essais'), !etat.suivi); if (etat.suivi) texte($('essais'), phraseEssais(etat.essais));
   const cle = JSON.stringify(etat.lampes); if ($('lampes').dataset.cle === cle) return; $('lampes').dataset.cle = cle;
   const actif = document.activeElement?.dataset?.ouvrir;
@@ -207,69 +216,29 @@ function bandeau(roule) {
   const D = E.direct, V = !roule && !etat.erreur && !D?.source?.moi && D?.voix; // la radio de l'équipier qui conduit
   if (V) {
     cacher($('voix'), page !== 'direct'); texte($('qui'), V.qui || 'Ingénieur'); texte($('quand'), ilYa((V.age + (eq()?.source?.age || 0)) * 1000)); texte($('question'), V.question ? `« ${V.question} »` : ''); texte($('dit'), abreger(V.dit));
-    for (const b of ['suivante', 'parler', 'ouvrir-journal', 'arreter']) cacher($(b), true); derniereReponse = ''; return;
+    for (const b of ['suivante', 'parler', 'ouvrir-journal', 'arreter', 'regler-manque', 'suivre-ici', 'lancer']) cacher($(b), true); derniereReponse = ''; return;
   }
   const dit = etat.erreur || etat.reponse, phrases = (!roule && D?.dire) || [];
   if (dit !== derniereReponse) { derniereReponse = dit; depuis = Date.now(); }
-  cacher($('voix'), page !== 'direct' || !(roule || etat.erreur || phrases.length)); if ($('voix').hidden) return;
-  const voix = roule || !!etat.erreur, occupe = ETATS[etat.radio], parle = voix && dit && !occupe;
-  texte($('qui'), !voix ? 'À dire au pilote' : parle ? (etat.erreur ? 'Problème' : etat.qui || 'Ingénieur') : 'À la radio');
+  cacher($('voix'), page !== 'direct' || enModif()); if ($('voix').hidden) return;
+  const voix = roule || !!etat.erreur, occupe = ETATS[etat.radio], parle = voix && dit && !occupe, m = !roule && !D && etat.manque;
+  texte($('qui'), !voix ? (phrases.length ? 'À dire au pilote' : m ? 'Avant de rouler' : 'Prêt') : parle ? (etat.erreur ? 'Problème' : etat.qui || 'Ingénieur') : 'À la radio');
   texte($('quand'), parle ? ilYa(Date.now() - depuis) : '');
   texte($('question'), roule && etat.question ? `« ${etat.question} »` : '');
-  texte($('dit'), !voix ? phrases[E.tb.msg % phrases.length] : parle ? abreger(dit) : occupe || 'Prêt. Le pilote parle avec le bouton de son volant.');
-  cacher($('suivante'), voix || phrases.length < 2);
+  texte($('dit'), !voix ? (phrases[E.tb.msg % phrases.length] ?? (!D && eq()?.salle && !etat.suivi ? 'Personne de l\'équipe n\'est en piste. La course apparaît ici dès que l\'un de vous roule.' : m ? `${m.titre} ${m.aide}` : etat.suivi ? 'J\'écoute le jeu. Les chiffres arrivent dès que ta voiture est en piste.' : 'Lance la radio, puis prends la piste. Tout se remplit tout seul.')) : parle ? abreger(dit) : occupe || 'Prêt. Le pilote parle avec le bouton de son volant.');
+  cacher($('suivante'), voix || phrases.length < 2); cacher($('regler-manque'), !m); cacher($('suivre-ici'), roule || etat.suivi); cacher($('lancer'), roule);
   $('parler').classList.toggle('on', etat.radio === 'ecoute'); texte($('parler'), etat.radio === 'ecoute' ? 'J’écoute...' : 'Parler');
   cacher($('parler'), !roule); $('parler').disabled = etat.radio === 'demarrage'; cacher($('ouvrir-journal'), !roule); cacher($('arreter'), !roule);
 }
 
-// ---------------------------------------------------------------- panneau (une lampe, les réglages, la radio)
-async function agir(cle, action, valeur) {
-  const erreur = await pont().agir(cle, action, valeur ?? null);
-  if (action === 'choisir_bouton') $('panneau').close();
-  await lire();
-  if ($('panneau').open) await remplir();
-  if (erreur) { if (!$('panneau').open) await ouvrir(cle); texte($('p-texte'), erreur); }
-}
-async function ouvrir(cle) { ouvert = cle; await remplir(); if (!$('panneau').open) $('panneau').showModal(); }
+// ---------------------------------------------------------------- fenêtre par-dessus la page : la radio, ou ce que l'ingénieur reçoit
 async function remplir() {
-  const radio = ouvert === 'journal', p = radio ? { titre: 'À la radio', texte: '', menus: [], boutons: [] } : await pont().panneau(ouvert);
-  if (!p) return;
-  texte($('p-titre'), p.titre); texte($('p-texte'), p.texte);
-  cacher($('p-aide'), !p.aide); $('p-aide').querySelector('p').textContent = p.aide || '';
-  $('p-aide').querySelector('summary').textContent = p.aide_titre || "Le jeu n'envoie rien ?";
-  $('p-menus').replaceChildren(...p.menus.map(([action, nom, valeur, choix]) => {
-    const l = document.createElement('label'), s = document.createElement('select');
-    s.append(...choix.map(([v, t]) => new Option(t, v, false, v === valeur)));
-    s.onchange = () => (ouvert === 'reglages' ? agir('reglages', 'reglage', [...action.split('.'), s.value]) : agir(ouvert, action, s.value));
-    l.append(nom, s); return l;
-  }));
-  $('p-champs').replaceChildren(...(p.champs || []).map(([action, nom, indice, bouton]) => {
-    // Une clé API : champ masqué, jamais réaffiché ; elle part seulement vers Python, qui l'enregistre sur ce PC.
-    const l = document.createElement('label'), c = document.createElement('input'), b = document.createElement('button');
-    c.type = 'password'; c.autocomplete = 'off'; c.spellcheck = false; c.placeholder = indice;
-    b.className = 'bt'; b.textContent = bouton;
-    const envoyer = () => { if (c.value.trim()) { const v = c.value; c.value = ''; agir(ouvert, action, v); } };
-    b.onclick = envoyer; c.onkeydown = (e) => { if (e.key === 'Enter') envoyer(); };
-    l.append(nom, c, b); return l;
-  }));
-  $('p-boutons').replaceChildren(...p.boutons.map(([action, nom]) => { const b = document.createElement('button'); b.className = 'bt'; b.textContent = nom; b.onclick = () => agir(ouvert, action); return b; }));
-  controle();
-  cacher($('p-journal'), !radio);
-  if (radio) {
-    const noms = { pilote: 'Toi', inge: 'Ingénieur', annonce: 'Ingénieur', strategie: 'Stratège', annonce_strategie: 'Stratège', erreur: 'Problème', info: 'Appli' };
-    $('p-journal').replaceChildren(...(await pont().journal()).reverse().map(([h, genre, t]) => { const li = document.createElement('li'), b = document.createElement('b'); li.className = genre; b.textContent = `${noms[genre] || genre} `; li.append(b, t); li.title = h; return li; }));
-  }
-}
-
-// Autodiagnostic de la télémétrie, dans le panneau du jeu : une phrase, puis une ligne par famille de données.
-const ETATS_CONTROLE = { ok: 'Bien lu', souci: 'Mal lu', attente: 'Pas encore', absent: 'Non reçu' };
-let controleTournait = false, exportVu = null;
-function controle() {
-  const c = ouvert === 'jeu' ? etat?.controle : null, P = $('p-controle');
-  cacher(P, !c); if (!c) return;
-  texte(P.querySelector('p'), c.phrase); P.className = c.etat;
-  const cle = JSON.stringify(c.lignes); if (P.dataset.cle === cle) return; P.dataset.cle = cle;
-  P.querySelector('dl').innerHTML = c.lignes.map((l) => `<div class="${l.etat}"><dt>${esc(l.nom)}</dt><dd><b>${ETATS_CONTROLE[l.etat]}</b>${esc(l.lu)}</dd></div>`).join('');
+  const recu = ouvert === 'recu'; texte($('p-titre'), recu ? 'Ce que l\'ingénieur reçoit' : 'À la radio');
+  const noms = { pilote: 'Toi', inge: 'Ingénieur', annonce: 'Ingénieur', strategie: 'Stratège', annonce_strategie: 'Stratège', erreur: 'Problème', info: 'Appli' };
+  const L = recu ? await pont().recu() : (await pont().journal()).reverse(), li = (c, nom, t) => `<li class="${c}"><b>${esc(nom)} </b>${esc(t)}</li>`;
+  const html = !L ? '<li class="info">Je ne suis aucune course. Prends la piste, puis reviens ici.</li>' : recu ? L.map((r) => li(r.alerte ? 'erreur' : '', r.titre, '\n' + r.lignes.join('\n'))).join('')
+    : L.map(([, genre, t]) => li(genre, noms[genre] || genre, t)).join('') || '<li class="info">Personne n\'a encore parlé.</li>';
+  if ($('p-journal').dataset.cle !== html) { $('p-journal').dataset.cle = html; $('p-journal').innerHTML = html; }
 }
 
 // ---------------------------------------------------------------- parler : bouton à l'écran ou barre d'espace
@@ -284,8 +253,8 @@ addEventListener('keydown', (ev) => {
 addEventListener('keyup', (ev) => { if (ev.code === 'Space' && parole) { ev.preventDefault(); parler(false); } });
 addEventListener('blur', () => parler(false)); // fenêtre quittée touche enfoncée : on ne laisse pas la radio ouverte
 
-$('rouler').onclick = async () => { if (etat?.radio !== 'arret') return aller('direct'); $('rouler').disabled = true; $('rouler').blur(); await pont().rouler(); await lire(); $('rouler').disabled = false; };
-$('suivre').onclick = async () => { if (etat?.suivi) { await pont().ne_plus_suivre(); lire(); } else ACT.suivre(); };
+$('rouler').onclick = () => { if (etat?.radio !== 'arret') return aller('course'); $('rouler').blur(); ACT.rouler(); };
+$('suivre').onclick = async () => { if (etat?.suivi) { await pont().ne_plus_suivre(); lire(); } else { E.mode = 'course'; ACT.suivre(); } };
 $('arreter').onclick = async () => { await pont().arreter(); lire(); };
 $('ouvrir-journal').onclick = () => ouvrir('journal');
 $('p-fermer').onclick = () => $('panneau').close();
@@ -293,13 +262,7 @@ $('p-fermer').onclick = () => $('panneau').close();
 async function lire() {
   etat = await pont().etat();
   afficher();
-  if ($('panneau').open && etat.lampes.some((l) => l.cle === ouvert)) texte($('p-texte'), etat.lampes.find((l) => l.cle === ouvert).texte);
-  if (etat.export !== exportVu) { exportVu = etat.export; if ($('panneau').open && ouvert === 'donnees') await remplir(); }
-  if ($('panneau').open && ouvert === 'jeu') {
-    const tourne = !!etat.controle?.en_cours; controle();
-    if (controleTournait && !tourne) await remplir(); // il a fini tout seul : le bouton redevient « Vérifier »
-    controleTournait = tourne;
-  }
+  if ($('panneau').open) await remplir();
 }
 // Garde ce que l'utilisateur lit : le texte de chaque tuile, tel qu'il est à l'écran. Python le range dans le carnet.
 let prochainAffiche = 0, dejaAffiche = '';
@@ -317,7 +280,7 @@ let prochainDirect = 0;
 async function boucle() {
   try {
     if (!document.hidden) {
-      await lire(); await suivreEquipe();
+      await lire(); await suivreEquipe(); await suivreReglages();
       const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste) { rendre(); garderAffichage(); } }
       else if (page !== 'direct') garderAffichage();
     } else if (page === 'direct' && etat?.suivi && Date.now() > prochainAffiche && !enModif()) { // fenêtre cachée par le jeu : on garde quand même ce qu'elle montrerait
@@ -329,7 +292,7 @@ async function boucle() {
 let redim; addEventListener('resize', () => { clearTimeout(redim); redim = setTimeout(dessiner, 80); });
 async function demarrer() {
   [E.circuits, E.plans, TU.pages, TU.perso] = [await pont().circuits(), await pont().plans(), await pont().dispositions(), await pont().dashboards()]; E.i = Math.max(0, E.plans.length - 1);
-  await aller('accueil'); boucle();
+  etat = await pont().etat(); await aller(etat.regle ? 'accueil' : 'depart'); boucle();
   document.fonts?.ready.then(dessiner);
 }
 window.pywebview?.api?.etat ? demarrer() : addEventListener('pywebviewready', demarrer, { once: true });

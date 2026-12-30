@@ -204,7 +204,7 @@ class TestDansLaFenetre(unittest.TestCase):
                 self.assertIsNone(pont.agir("jeu", "controler"))
                 self.attendre(lambda: muet.lire.called)
             self.assertTrue(pont.etat()["controle"]["en_cours"])
-            self.assertEqual(pont.panneau("jeu")["boutons"][0][0], "ne_plus_controler")
+            self.assertIn("ne_plus_controler", [b[0] for b in pont.panneau("jeu")["boutons"]])
             pont.agir("jeu", "ne_plus_controler")
             self.assertFalse(pont.etat()["controle"]["en_cours"])
             pont.agir("jeu", "source", "simulation")
