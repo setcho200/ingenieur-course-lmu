@@ -11,7 +11,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 <p align="center">
   <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Setup.exe"><b>⬇️ Télécharger la version hors ligne (Windows)</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/download/equipe-v0.11.0/IngenieurCourseIA-Equipe-Setup.exe"><b>⬇️ Télécharger la version en équipe</b></a>
+  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/download/equipe-v0.12.0/IngenieurCourseIA-Equipe-Setup.exe"><b>⬇️ Télécharger la version en équipe</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/setcho200/ingenieur-course-lmu/releases"><b>📦 Toutes les versions et nouveautés</b></a>
 </p>

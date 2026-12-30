@@ -13,6 +13,7 @@ on renvoie None et c'est l'IA qui répond.
 import re
 
 from ingenieur import voisins
+from ingenieur.besoin import nombre_questions
 from ingenieur.contexte import _sans_accents
 
 # Ce qui demande du raisonnement : on laisse l'IA répondre.
@@ -240,7 +241,7 @@ INTENTIONS = [
 def trouver(question):
     """La fonction de réponse locale pour cette question, ou None (c'est l'IA qui répondra)."""
     q = _sans_accents(question or "").strip()
-    if not q or len(q.split()) > 18 or any(_mot(q, m) for m in COMPLEXE):
+    if not q or len(q.split()) > 18 or nombre_questions(question) > 1 or any(_mot(q, m) for m in COMPLEXE):
         return None
     trouvees = []
     for motifs, f in INTENTIONS:

@@ -72,14 +72,15 @@ def _comparer(x):
     case("Essence", r"Essence$", lu["essence_l"], 0.6)
     case("Température de piste", r"(Piste$|Pluie,)", lu["piste_c"], 0.6)
     if "Pneus" in t:
-        gomme = [nombre(v) for v in re.findall(r"^(\d+ %)", t["Pneus"], re.M)][:4]
+        gomme = [nombre(v) or 0.0 for v in re.findall(r"^(\d+ %|Crevé)", t["Pneus"], re.M)][:4]
         if len(gomme) == 4:
             res += [("Gomme restante", a, b, 0.6) for a, b in zip(gomme, lu["gomme_pct"])]
     rangs = {}
     for ligne in t.get("Classement", "").split("\n"):
         c = ligne.split("\t")
-        if len(c) >= 9 and c[0].strip().isdigit():
+        if len(c) >= 8 and c[0].strip().isdigit():
             rangs[c[1].strip()] = c
+    essais = "\tMeilleur\t" in t.get("Classement", "")      # hors course : « Meilleur » en plus, « Arrêts » en moins
     numeros = [v["num"] for v in lu["voitures"]]
     for v in lu["voitures"] if rangs else []:
         if not v["num"] or numeros.count(v["num"]) > 1:
@@ -88,8 +89,9 @@ def _comparer(x):
         if c is None:
             res.append(("Voiture au classement", None, v["position"], 0))
             continue
-        res += [("Classement : position", nombre(c[0]), v["position"], 0), ("Classement : dernier tour", nombre(c[4]), v["dernier"], 0.06),
-                ("Classement : arrêts", nombre(c[8]), v["arrets"], 0)]
+        res += [("Classement : position", nombre(c[0]), v["position"], 0), ("Classement : dernier tour", nombre(c[5 if essais else 4]), v["dernier"], 0.06)]
+        if not essais:
+            res.append(("Classement : arrêts", nombre(c[8]), v["arrets"], 0))
         if lu["course"] and not v["moi"] and v["ecart"] is not None and "tour" not in c[3]:
             res.append(("Classement : écart", nombre(c[3]), v["ecart"], ECART_S))
     return res

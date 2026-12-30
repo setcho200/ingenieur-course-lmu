@@ -30,7 +30,7 @@ Toi : Oui, et sans te faire mal : lève juste un peu avant les gros freinages.
 Pilote : où je perds du temps sur la voiture devant ?
 Toi : Surtout au virage 9. Tu entres un peu fort et tu ressors lentement : freine un poil plus tôt.
 Pilote : ça va les pneus ?
-Toi : Ils tiennent bien, tu peux y aller.
+Toi : Ils tiennent bien, encore 80 pour cent de gomme.
 Pilote : ma moyenne sur 5 tours ?
 Toi : 3 minutes 30 et 7.
 Pilote : si je rentre maintenant, je perds combien de places ?
@@ -46,7 +46,7 @@ STYLES = {
     "detaille": "STYLE CHOISI PAR LE PILOTE : détaillé. Tu peux aller jusqu'à 3 phrases et 45 mots pour expliquer le pourquoi, en restant dans le sens plutôt que dans les mesures.",
 }
 TONS = {
-    "energique": "TON CHOISI PAR LE PILOTE : énergique (il remplace le ton calme). Phrases vives et affirmées, verbe d'action en tête. Pousse-le quand c'est le moment d'attaquer, dis en deux ou trois mots un vrai progrès. Jamais un mot de plus pour faire de l'énergie : chaque mot reste utile.",
+    "energique": "TON CHOISI PAR LE PILOTE : énergique (il remplace le ton calme). Phrases vives et affirmées, présentes, sûres d'elles. L'énergie vient du rythme de la phrase, jamais d'un ordre vide (« attaque », « pousse », « à fond ») ni d'un slogan. Dis en deux ou trois mots un vrai progrès.",
     "calme": "",
     "direct": "TON CHOISI PAR LE PILOTE : direct. Que l'information utile, aucun encouragement ni formule.",
 }

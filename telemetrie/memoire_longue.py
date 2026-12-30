@@ -575,6 +575,8 @@ class MemoireLongue:
             sessions[(l["voiture"], l["session"])] = l["tours_session"] or 0
             res["version"] = l["version"]
             vir = res["virages"].setdefault(l["virage"], {"nom": l["nom"], "erreurs": {}})
+            if l["nom"] and vir["nom"] and l["nom"] != vir["nom"]:      # virages renumérotés depuis : ces erreurs étaient ailleurs
+                vir["erreurs"] = {}
             vir["nom"] = l["nom"] or vir["nom"]
             e = vir["erreurs"].setdefault(l["type"], {"tours": 0, "sur": 0, "perte_s": None, "phase": None,
                                                       "constat": None, "sessions": 0, "derniere": None, "_p": 0.0})

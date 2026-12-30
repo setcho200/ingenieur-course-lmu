@@ -7,7 +7,7 @@ juste avant la question).
 """
 
 from ingenieur import agents, besoin as B, pretraitement, scenarios
-from ingenieur.contexte import construire_contexte
+from ingenieur.contexte import construire_contexte, temps_de_reference
 
 PILOTE = "\n=== PILOTE ===\n"
 
@@ -41,18 +41,20 @@ def tableau(suivi, question, agent=None, memoire=None, cfg=None, autre=None, ave
     """autre : (nom de l'autre agent, question, réponse) de son dernier échange avec le pilote."""
     besoin = B.comprendre(question, suivi, volume(memoire)) if question else None
     texte = construire_contexte(suivi, question, agent=agent, besoin=besoin)
+    if besoin is not None and besoin.nature in ("reference", "reponse", "remarque", "ou", "pourquoi"):
+        texte += "\n" + temps_de_reference(suivi)
     if avec_pretraitement if avec_pretraitement is not None else pretraitement.actif(cfg):
         texte = pretraitement.enrichir(texte, question, suivi)  # essai, coupé par défaut
     if agent:  # dit au cerveau (et au tri des fiches de savoir) quel agent répond
         texte += f"\nAGENT : {'stratège' if agent == agents.STRATEGIE else 'ingénieur'}"
-    if agent == agents.STRATEGIE and (besoin is None or besoin.nature not in ("emotion", "point", "avis")):
+    if agent == agents.STRATEGIE and (besoin is None or besoin.nature not in ("emotion", "point", "avis", "remarque", "reponse", "reference", "mesure")):
         bloc = scenarios.bloc(suivi)
         if bloc:
             texte += "\n\n" + bloc
     if autre:
         nom, qa, ra = autre
         texte += (f"\n\nDERNIER ÉCHANGE DU PILOTE AVEC {nom.upper()} : « {qa} » → « {ra} » "
-                  "(ne le contredis pas sans raison, ne le répète pas).")
+                  "(ne le répète pas ; s'il le conteste, vérifie dans les mesures et corrige).")
     return texte + _partie_pilote(question, suivi, memoire)
 
 

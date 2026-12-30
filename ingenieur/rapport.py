@@ -37,7 +37,7 @@ def masquer(texte):
     texte = _EMAIL.sub("***@***", texte)
     utilisateur = os.environ.get("USERNAME") or os.environ.get("USER") or ""
     if len(utilisateur) >= 3:
-        texte = re.sub(re.escape(utilisateur), "<utilisateur>", texte, flags=re.IGNORECASE)
+        texte = re.sub(rf"(?<!\w){re.escape(utilisateur)}(?!\w)", "<utilisateur>", texte, flags=re.IGNORECASE)
     return texte
 
 

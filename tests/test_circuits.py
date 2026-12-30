@@ -7,6 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from ingenieur import tableau  # noqa: E402
 from telemetrie.circuits import CIRCUITS, CarteCircuit, identifiant, longueur_circuit, trouver_circuit  # noqa: E402
+from telemetrie.suivi import zones_mesurees  # noqa: E402
 
 
 class Circuits(unittest.TestCase):
@@ -45,14 +46,30 @@ class Circuits(unittest.TestCase):
         self.assertIn("Arnage", noms)
         self.assertNotIn("première chicane des Hunaudières", noms)
 
-    def test_indianapolis_sur_de_vrais_tours(self):
-        """Freinages relevés sur de vrais tours de course (GR Cup 2025), ligne du jeu décalée de 200 m comprise."""
-        for nom in ("Indianapolis Motor Speedway", "Indianapolis Road Course", "INDIANAPOLIS_RC", "Indy Road Course"):
-            for decalage in (-200, 0, 200):
-                c = CarteCircuit(nom, 3925)
-                c.recaler([(a + decalage - 200, a + decalage + 100, a + decalage, 90) for a in (688, 1073, 2115, 2439, 3259)])
-                self.assertEqual([v["numero"] for v in c.virages], [1, 4, 7, 10, 12], (nom, decalage))
-        self.assertEqual(c.situer(700 + 200), "dans le virage 1")
+    def test_indianapolis_mesure_dans_le_jeu(self):
+        """Points lents relevés dans LMU (30 déc. 2026) : chaque virage a son propre numéro, même collé au suivant."""
+        c = CarteCircuit("Indianapolis Road Course", 3905)
+        self.assertTrue(c.recale)       # connus dès le premier tour
+        self.assertEqual([v["court"] for v in c.virages], [f"virage {n}" for n in (1, 2, 4, 7, 9, 10, 12, 13)])
+        for d, ou in ((648, 1), (775, 2), (1048, 4), (2070, 7), (2294, 9), (2412, 10), (3088, 12), (3247, 13)):
+            self.assertEqual(c.situer(d), f"dans le virage {ou}")
+        trace = [(d, 85 if 3230 < d < 3260 else 200) for d in range(0, 3905, 5)]
+        zones = zones_mesurees(trace, c.zones_fixes())
+        c.recaler(zones)
+        self.assertEqual([v["numero"] for v in c.virages if v["vitesse_mini"] == 85], [13])
+
+    def test_indianapolis_ancienne_carte_remplacee(self):
+        with tempfile.TemporaryDirectory() as d:
+            c = CarteCircuit("Indianapolis Road Course", 3905, d)
+            c.virages = [c._fiche(0, 3233, 2952, 3533, "virages 12 et 13", 12, True, 84)]
+            c._enregistrer()
+            self.assertEqual(len(CarteCircuit("Indianapolis Road Course", 3905, d).virages), 8)
+
+    def test_indianapolis_autre_longueur(self):
+        """Tracé d'une autre longueur : retour à la détection, avec les numéros officiels."""
+        c = CarteCircuit("Indianapolis Motor Speedway", 3925)
+        c.recaler([(a - 200, a + 100, a, 90) for a in (688, 1073, 2115, 2439, 3259)])
+        self.assertEqual([v["numero"] for v in c.virages], [1, 4, 7, 10, 13])
 
     def test_sebring_et_austin_sur_de_vrais_tours(self):
         for nom, longueur, freinages, numeros in (
@@ -90,7 +107,7 @@ class Circuits(unittest.TestCase):
                          for i, a in enumerate((688, 1073, 2115, 2439, 3259))]
             c.recale = True
             c._enregistrer()
-            self.assertEqual([v["numero"] for v in CarteCircuit("Indianapolis Road Course", 3925, d).virages], [1, 4, 7, 10, 12])
+            self.assertEqual([v["numero"] for v in CarteCircuit("Indianapolis Road Course", 3925, d).virages], [1, 4, 7, 10, 13])
 
     def test_les_sessions_de_deux_traces_ne_se_melangent_pas(self):
         for cle in CIRCUITS:

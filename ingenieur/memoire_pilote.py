@@ -430,7 +430,7 @@ class MemoirePilote:
 
 # ====================================================================== ce que l'IA retient elle-même
 REGLE_RETENIR = """APPRENDRE DE LUI
-- S'il te dit comment il veut que tu travailles ou quelque chose de durable sur lui (une préférence, un agacement, une habitude), réponds "Reçu." et rien de plus (sauf s'il a aussi posé une question), puis ajoute à la toute fin, sur une ligne à part : [RETENIR toujours | sujets | la consigne en une phrase]. "session" au lieu de "toujours" si ça ne vaut que pour aujourd'hui. Sujets à ne plus aborder de toi-même, parmi : """ + ", ".join(THEMES) + """ ; "aucun" sinon. Cette ligne n'est pas lue à voix haute.
+- S'il te dit comment il veut que tu travailles ou quelque chose de durable sur lui (une préférence, un agacement, une habitude), réponds "Reçu." et rien de plus (sauf s'il a aussi posé une question), puis ajoute à la toute fin, sur une ligne à part : [RETENIR toujours | sujets | la consigne en une phrase]. "session" au lieu de "toujours" si ça ne vaut que pour aujourd'hui. Sujets dont il ne veut PLUS DU TOUT entendre parler, parmi : """ + ", ".join(THEMES) + """ ; "aucun" sinon. Cette ligne n'est pas lue à voix haute.
 - Pas si c'est déjà dans CE QUE TON PILOTE T'A DEMANDÉ ou SON OBJECTIF. Seulement s'il l'a vraiment dit. Une question, un juron ou un commentaire sur la course n'est pas une consigne.
 """
 _LIGNE_RETENIR = re.compile(r"\[\s*RETENIR\s+([^|\]]*)\|([^|\]]*)\|([^\]]*)\]?", re.I)
@@ -446,6 +446,18 @@ def lire_retenir(texte):
         muets = [t for t in THEMES if t in _sans_accents(sujets)]
         res.append(("session" if "session" in portee.lower() else "toujours", muets, consigne))
     return res
+
+
+_VOULU = (r"c.est (voulu|expres|normal)", r"t.inquiete", r"(fais|fait) expres", r"laisse tomber")
+
+
+def sujets_refuses(question, muets):
+    """Les sujets que l'IA propose de taire, gardés seulement s'il a dit ne plus vouloir en entendre parler. « Vérifie mes tours
+    avant de parler des dégâts » coupait toutes les annonces de dégâts."""
+    q = _propre(question)
+    if _m(q, _VOULU):       # « les vibreurs, c'est voulu » : il parle d'une remarque précise, l'IA sait laquelle
+        return list(muets)
+    return [t for t in muets if t in themes_dans(question)] if _m(q, _MUET) else []
 
 
 def sans_retenir(texte):
