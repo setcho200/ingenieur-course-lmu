@@ -1648,9 +1648,10 @@ class SuiviCourse:
         if not moi:
             return {"disponible": False}
         res = {"disponible": True, "nb_virages": len(self.zones), "comparaisons": []}
-        mon_tour = _dernier_tour_mesure(moi, self.zones, exclure_stands=True)
+        mon_tour = _tour_habituel(moi, self.zones)
         if mon_tour is None:
             return {"disponible": False, "raison": "pas encore de tour complet mesuré"}
+        res["tours_compares"] = mon_tour["tours"]
         devant, _ = _voisins_classe(e.get("classement", []), j)
         cibles = []
         if devant:
@@ -1661,21 +1662,21 @@ class SuiviCourse:
         for nom, v, voiture in cibles:
             if not v:
                 continue
-            son_tour = _dernier_tour_mesure(v, self.zones, exclure_stands=True)
+            son_tour = _tour_habituel(v, self.zones)
             if son_tour is None:
                 continue
             res["comparaisons"].append(_comparer(nom, voiture, mon_tour, son_tour, self.zones,
-                                                 moi.freinage.get(mon_tour["num"]), v.freinage.get(son_tour["num"])))
+                                                 mon_tour["freinages"], son_tour["freinages"]))
         # Moi contre mon propre meilleur tour (si mesuré)
         meilleurs = [t for t in self._propres() if t["num"] - 1 in moi.cp]
         if meilleurs:
             ref = min(meilleurs, key=lambda t: t["temps"])
             temps_ref = _temps_zones(moi.cp.get(ref["num"] - 1), moi.cp_vitesse.get(ref["num"] - 1), self.zones,
                                      moi.vmin.get(ref["num"] - 1))
-            if temps_ref and mon_tour["num"] != ref["num"] - 1:
+            if temps_ref and (mon_tour["tours"] > 1 or mon_tour["num"] != ref["num"] - 1):
                 res["comparaisons"].append(_comparer("mon meilleur tour", "moi", mon_tour,
                                                      {"num": ref["num"] - 1, "zones": temps_ref}, self.zones,
-                                                     moi.freinage.get(mon_tour["num"]), moi.freinage.get(ref["num"] - 1)))
+                                                     mon_tour["freinages"], moi.freinage.get(ref["num"] - 1)))
         res["virages"] = [{"n": i + 1, "nom": self.nom_virage(i + 1), "vitesse_mini": round(z[3])}
                           for i, z in enumerate(self.zones)]
         for c in res["comparaisons"]:
@@ -1821,17 +1822,31 @@ def _temps_zones(cp, cp_vit, zones, vmin=None):
     return res
 
 
-def _dernier_tour_mesure(v, zones, exclure_stands=True):
-    stands = {t["num"] - 1 for t in v.tours if t["stands"]}  # cp indexés par tours complétés au départ
-    for n in sorted(v.cp, reverse=True):
-        if exclure_stands and n in stands:
-            continue
-        if n + 1 > v.tours_vus:  # tour encore en cours
-            continue
-        temps = _temps_zones(v.cp[n], v.cp_vitesse.get(n), zones, v.vmin.get(n))
+def _tour_habituel(v, zones, n=4):
+    """Ce que la voiture fait d'habitude à chaque virage : la médiane de ses derniers tours mesurés (hors stands). Un seul tour
+    trompe : en course à Indianapolis (30 déc. 2026), une faute au virage 2 devenait « tu y perds 1 s 4 »."""
+    stands = {t["num"] - 1 for t in v.tours if t["stands"]}
+    nums, zs = [], []
+    for num in sorted(v.cp, reverse=True):
+        temps = None if num in stands or num + 1 > v.tours_vus else _temps_zones(v.cp[num], v.cp_vitesse.get(num), zones, v.vmin.get(num))
         if temps:
-            return {"num": n, "zones": temps}
-    return None
+            nums.append(num)
+            zs.append(temps)
+            if len(nums) == n:
+                break
+    if not nums:
+        return None
+
+    def mediane(xs):
+        xs = [x for x in xs if x is not None]
+        return statistics.median(xs) if xs else None
+    res = []
+    for i in range(len(zones)):
+        passages = [z[i] for z in zs if z[i]]
+        res.append((mediane([p[0] for p in passages]), mediane([p[1] for p in passages])) if passages else None)
+    fr = [f for f in (v.freinage.get(num) for num in nums) if f and len(f) == len(zones)]
+    freinages = [None if (m := mediane([f[i] for f in fr])) is None else round(m) for i in range(len(zones))] if fr else None
+    return {"num": nums[0], "tours": len(nums), "zones": res, "freinages": freinages}
 
 
 def _diagnostic(perte, mon_fr, son_fr, ma_v, sa_v):

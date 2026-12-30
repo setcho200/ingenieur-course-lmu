@@ -154,7 +154,7 @@ def _tours_restants(a, e):
     st = a.get("strategie", {})
     if st.get("tours_avant_arrivee") is None:
         return None
-    return f"À peu près {round(st['tours_avant_arrivee'])}."
+    return f"À peu près {round(st['tours_avant_arrivee'])} avant la fin."      # « il reste » : dire de quoi on parle
 
 
 def _arrets(a, e):
@@ -219,7 +219,8 @@ MOYENNES = {n: _moyenne(n) for n in (3, 5, 10)}
 # (motifs qui doivent tous être présents, fonction). Le premier qui correspond gagne.
 INTENTIONS = [
     ((r"moyenne",), None),  # remplacé dynamiquement (nombre de tours)
-    ((r"combien de tours", r"(essence|carbu|energie|autonomie|il me reste|reste)"), _autonomie),
+    # « il ME reste combien de tours ? » = l'essence ; « il reste combien de tours ? » = la course
+    ((r"^(?!.*(fin|arrivee))", r"combien de tours", r"(essence|carbu|energie|autonomie|me reste|je peux)"), _autonomie),
     ((r"autonomie",), _autonomie),
     ((r"^(?!.*tours)(?=.*(combien|reste|niveau)).*(essence|carbu|litre|fuel)",), _essence),
     ((r"^(?!.*tours)(?=.*(combien|reste|niveau)).*energie",), _energie),
@@ -228,7 +229,8 @@ INTENTIONS = [
     ((r"ecart", r"devant"), _ecart_devant),
     ((r"ecart", r"derriere"), _ecart_derriere),
     ((r"(temps|combien de temps).*(reste|restant|fin)|reste combien de temps",), _temps_restant),
-    ((r"^(?!.*(essence|carbu|energie|fuel|autonomie))(?=.*(combien de tours.*(fin|arrivee|reste|restant)|tours restants))",),
+    ((r"^(?!.*(essence|carbu|energie|fuel|autonomie|je peux))(?=.*(combien de tours.*(fin|arrivee)|tours restants|"
+      r"^(?!.*me reste).*(reste.*combien de tours|combien de tours.*reste)))",),
      _tours_restants),
     ((r"combien d.arrets",), _arrets),
     ((r"quand.*(box|stand|rentre|arret)",), _quand_box),

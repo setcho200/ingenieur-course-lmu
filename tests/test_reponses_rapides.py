@@ -54,8 +54,7 @@ class TestReponsesRapides(unittest.TestCase):
                   "Compare mon temps avec la voiture devant, secteur par secteur.",
                   "Est-ce qu'il va pleuvoir ?",
                   "ma moyenne sur 7 tours ?",
-                  "test, tu m'entends ?",
-                  "combien de tours il reste ?"):
+                  "test, tu m'entends ?"):
             self.assertIsNone(trouver(q), q)
 
     def test_donnee_absente(self):
