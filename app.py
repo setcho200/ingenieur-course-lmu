@@ -27,7 +27,7 @@ if sys.stdout is None or sys.stderr is None:
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.12.0"
+VERSION = "0.12.1"
 WEBVIEW2 = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"      # l'installeur officiel de Microsoft
 
 
@@ -47,6 +47,20 @@ def verifier_installation(chemin_rapport):
     etape("sounddevice", lambda: __import__("sounddevice").get_portaudio_version()[1])
     etape("pygame", lambda: __import__("pygame").version.ver)
     etape("manettes", lambda: (__import__("ingenieur.manettes", fromlist=["x"]).surveillance().erreur or "ok"))
+    def lire_duckdb():      # un aller-retour dans un vrai fichier : la bibliothèque et son moteur sont dans l'exe
+        import tempfile
+        from pathlib import Path
+
+        import duckdb
+        with tempfile.TemporaryDirectory() as d:
+            f = str(Path(d) / "essai.duckdb")
+            with duckdb.connect(f) as c:
+                c.execute("CREATE TABLE t AS SELECT 42 AS n")
+            with duckdb.connect(f, read_only=True) as c:
+                assert c.execute("SELECT n FROM t").fetchone() == (42,)
+        return duckdb.__version__
+
+    etape("télémétrie enregistrée par LMU (duckdb)", lire_duckdb)
     etape("télémétrie LMU", lambda: diagnostic.DiagnosticLMU().verifier())
 
     def suivi_simulation():

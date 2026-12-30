@@ -908,7 +908,7 @@ class Pont:
         carnets, bruts = envoi.a_nettoyer(config.dossier(), self._carnet and self._carnet.fichier)
         code = self._cfg.get("donnees", "jeton_envoi", fallback="")
         p = {"titre": "Nettoyer mes données", "menus": [],
-             "texte": "J'envoie à la personne qui t'a donné ton code : les calculs, les tableaux affichés, la télémétrie allégée, tes sessions, tes questions, celles de ton équipe et "
+             "texte": "J'envoie à la personne qui t'a donné ton code : les calculs, les tableaux affichés, la télémétrie allégée (la mienne et celle que LMU enregistre), tes sessions, tes questions, celles de ton équipe et "
                       "les réponses, et les noms des pilotes en course. Jamais ta voix ni tes clés.\n\nUne fois l'envoi vérifié, "
                       f"j'efface de ce PC les relevés envoyés ({envoi.taille_mo(carnets):.0f} Mo) et les enregistrements complets "
                       f"({envoi.taille_mo(bruts):.0f} Mo), trop lourds pour être envoyés.\n\nTes courses, tes réglages et ce que l'appli "
