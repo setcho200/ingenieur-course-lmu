@@ -57,3 +57,30 @@ Name: "{autodesktop}\{#Nom}"; Filename: "{app}\{#Code}.exe"; Tasks: bureau
 
 [Run]
 Filename: "{app}\{#Code}.exe"; Description: "Lancer {#Nom}"; Flags: nowait postinstall skipifsilent
+; mise à jour automatique (ingenieur/miseajour.py) : l'appli se rouvre toute seule
+Filename: "{app}\{#Code}.exe"; Flags: nowait; Check: Relancer
+
+[Code]
+function Relancer(): Boolean;
+begin
+  Result := ExpandConstant('{param:RELANCER|0}') = '1';
+end;
+
+// L'appli lance cet installeur puis se ferme : on attend qu'elle soit partie avant de remplacer ses fichiers.
+// Encore ouverte après une minute (deuxième fenêtre) : on ne touche à rien.
+function InitializeSetup(): Boolean;
+var
+  I: Integer;
+begin
+  Result := True;
+  if not Relancer() then
+    Exit;
+  for I := 1 to 120 do
+  begin
+    if not CheckForMutexes('{#Code}-ouverte') then
+      Break;
+    Sleep(500);
+  end;
+  Result := not CheckForMutexes('{#Code}-ouverte');
+  Sleep(1000);
+end;

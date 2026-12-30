@@ -117,6 +117,31 @@ jobs:
           if ($env:EDITION_CODE -ne 'IngenieurCourseIA') { Copy-Item dist\$env:EDITION_CODE-Setup.exe dist\IngenieurCourseIA-Setup.exe }
           Compress-Archive -Path dist\$env:EDITION_CODE -DestinationPath dist\$env:EDITION_CODE-windows.zip
 
+      - name: Tester la mise à jour automatique (vraie installation, puis remplacement par l'installeur)
+        shell: pwsh
+        run: |
+          $code = $env:EDITION_CODE; $setup = "dist\$code-Setup.exe"
+          $appli = "$env:LOCALAPPDATA\Programs\$code"; $maj = "$env:APPDATA\$code\mise_a_jour"
+          Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          Remove-Item "$appli\_internal\fenetre\logo.svg"      # le témoin : il doit revenir avec la mise à jour
+          New-Item -ItemType Directory -Force $maj | Out-Null
+          Copy-Item $setup "$maj\essai.exe"
+          $sha = (Get-FileHash "$maj\essai.exe" -Algorithm SHA256).Hash.ToLower()
+          @{version = "99.0.0"; sha256 = $sha; fichier = "essai.exe"; essayee = $false} | ConvertTo-Json | Set-Content "$maj\etat.json" -Encoding utf8NoBOM
+          $avant = Start-Process "$appli\$code.exe" -PassThru
+          if (-not $avant.WaitForExit(60000)) { throw "L'appli ne s'est pas fermée pour se mettre à jour" }
+          $apres = $null
+          for ($i = 0; $i -lt 90 -and -not $apres; $i++) { Start-Sleep 2; $apres = Get-Process $code -ErrorAction SilentlyContinue }
+          Get-Content "$maj\installation.txt" -Tail 15 -ErrorAction SilentlyContinue
+          if (-not $apres) { throw "L'appli ne s'est pas rouverte" }
+          if (-not (Test-Path "$appli\_internal\fenetre\logo.svg")) { throw "Les fichiers n'ont pas été remplacés" }
+          Start-Sleep 15      # toujours ouverte, sans recommencer l'installation en boucle
+          $ici = @(Get-Process $code -ErrorAction SilentlyContinue)
+          if ($ici.Count -ne 1 -or $ici[0].Id -ne @($apres)[0].Id) { throw "L'appli n'est pas restée ouverte" }
+          Get-Content "$env:APPDATA\$code\journal.txt" -Tail 10 -ErrorAction SilentlyContinue
+          $ici | Stop-Process
+          Write-Host "OK   installée, fermée, remplacée et rouverte toute seule"
+
       - name: Fabriquer des exemples de voix à écouter
         continue-on-error: true
         run: python outils/exemples_voix.py exemples_voix
