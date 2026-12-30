@@ -260,6 +260,23 @@ class TestReprise(unittest.TestCase):
             self.assertEqual(reprise.reprendre(a, b), 0)
             self.assertEqual(self.tours(b), attendu)
 
+    def test_une_table_absente_n_empeche_pas_de_reprendre_les_essais(self):
+        """Premier essai chez l'utilisateur (30 déc. 2026) : « near FROM: syntax error », et aucun essai repris."""
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a", Path(d) / "b"
+            a.mkdir(), b.mkdir()
+            self.memoire(a / "memoire.sqlite", ["s1", "s2"])
+            self.memoire(b / "memoire.sqlite", ["s1"])
+            for table in ("habitudes", "couts_arret", "fichiers", "rivaux", "arrets"):
+                base = sqlite3.connect(a / "memoire.sqlite")
+                base.execute(f"DROP TABLE IF EXISTS {table}")
+                base.commit()
+                base.close()
+            self.assertEqual(reprise._completer(a / "memoire.sqlite", b / "memoire.sqlite"), 1)
+            base = sqlite3.connect(b / "memoire.sqlite")
+            self.assertEqual(base.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], 2)
+            base.close()
+
     def test_copie_ce_qui_manque_sans_toucher_a_l_edition_hors_ligne(self):
         with tempfile.TemporaryDirectory() as d:
             a, b = Path(d) / "IngenieurCourseIA", Path(d) / "equipe"

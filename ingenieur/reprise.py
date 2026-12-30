@@ -95,13 +95,18 @@ def _ajouter(lue, base):
         ids = {i: ou[c] for i, c in lue.execute("SELECT id, cle FROM sessions") if c in ou}
         for table in ("tours", "arrets"):
             noms = colonnes(table)
+            if "session_id" not in noms:    # table absente d'un côté : mémoire d'une autre version, on prend le reste
+                continue
             k = noms.index("session_id")
             lignes = [(*x[:k], ids[x[k]], *x[k + 1:]) for x in lue.execute(f"SELECT {','.join(noms)} FROM {table}") if x[k] in ids]
             copier(table, lignes, noms)
         for table in ("habitudes", "couts_arret", "fichiers"):
             noms = colonnes(table)
+            if not noms:
+                continue
             copier(table, lue.execute(f"SELECT {','.join(noms)} FROM {table}").fetchall(), noms)
         noms = colonnes("rivaux")       # sans clé unique : seulement ceux des sessions nouvelles ici
-        k = noms.index("session_cle")
-        copier("rivaux", [x for x in lue.execute(f"SELECT {','.join(noms)} FROM rivaux") if x[k] not in connues and x[k] in ou], noms)
+        if "session_cle" in noms:
+            k = noms.index("session_cle")
+            copier("rivaux", [x for x in lue.execute(f"SELECT {','.join(noms)} FROM rivaux") if x[k] not in connues and x[k] in ou], noms)
     return base.total_changes > avant
