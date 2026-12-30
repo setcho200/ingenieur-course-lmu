@@ -16,6 +16,7 @@ const VUES = { reglages: pageReglages, depart: pageDepart, donnees: pageDonnees,
 // ---------------------------------------------------------------- navigation
 async function aller(p) {
   if (enModif()) ACT.fini();
+  if (etat?.capture && p !== page) pont().agir('volant', 'annuler_bouton', null);
   if (p === 'course' || (p === 'direct' && E.mode === 'historique')) { E.mode = 'course'; p = 'direct'; } else if (['courses', 'creer', 'preparer'].includes(p)) E.mode = 'courses'; else if (p === 'historique') E.mode = p;
   page = p; R.cle = ''; R.msg = {}; E.sel = null; E.choix = false; E.avant = null; souris = null;
   const ici = PAR_MODE.includes(p) ? E.mode : p, lien = ([k, n, i]) => `<button data-go="${k}" ${k === ici ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`;

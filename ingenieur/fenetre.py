@@ -49,12 +49,12 @@ REGLAGES = (  # (carte de la page Réglages, nom affiché, section, clé, [(vale
     ("micro", "Calculée par", "ecoute", "materiel",
      [("cpu", "Le processeur (conseillé)"), ("cuda", "La carte graphique NVIDIA")],
      "La carte graphique est plus rapide, mais le jeu s'en sert déjà."),
+    ("voix", "Son ton", "ingenieur", "ton", [("energique", "Énergique"), ("calme", "Calme"), ("direct", "Direct")], ""),
     ("voix", "Volume de la voix", "voix", "volume", [(str(v), f"{v} %") for v in (60, 80, 100, 120, 150)], ""),
     ("voix", "Effet radio", "voix", "effet_radio",
      [("0", "Voix propre"), ("35", "Léger"), ("60", "Radio"), ("80", "Radio franche")], ""),
     ("ingenieur", "Longueur des réponses", "ingenieur", "style",
      [("court", "Très courtes"), ("normal", "Normales"), ("detaille", "Détaillées")], ""),
-    ("ingenieur", "Ton", "ingenieur", "ton", [("calme", "Calme"), ("motivant", "Motivant"), ("direct", "Direct")], ""),
     ("ingenieur", "Il parle de lui-même", "annonces", "niveau",
      [("aucune", "Jamais"), ("critiques", "Alertes et « box » seulement"), ("importantes", "Quand ça compte"),
       ("toutes", "Souvent")], ""),
@@ -1145,13 +1145,14 @@ class Pont:
         if self._radio:
             return
         v = dict(self._cfg["voix"])
+        ton = self._cfg.get("ingenieur", "ton", fallback="energique")
         phrase = "Radio check. Les pneus sont chauds, on rentre dans deux tours. Tu m'entends bien ?"
 
         def test():
             from ingenieur.voix import Voix
-            voix = Voix.depuis_config(v)
+            voix = Voix.depuis_config(v, ton=ton)
             voix.dire(phrase)
-            return voix.moteur, voix.dernier_moteur
+            return voix.moteur, voix.dernier_moteur, voix.nom_sortie()
 
         def fin(r):
             if isinstance(r, Exception):
@@ -1159,7 +1160,7 @@ class Pont:
             elif r[0] != r[1]:
                 self._lampe("voix", True, "La voix choisie n'est pas encore prête : tu as entendu celle de secours.")
             else:
-                self._lampe("voix", True, "Tu dois avoir entendu sa voix.")
+                self._lampe("voix", True, f"Il vient de parler dans « {r[2]} ». Rien entendu ? Choisis ton casque dans « Où l'entendre ».")
 
         self._tache("test_voix", test, fin)
 

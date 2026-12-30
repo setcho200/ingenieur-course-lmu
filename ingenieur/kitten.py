@@ -26,6 +26,20 @@ PAUSE_S = 0.15
 DELAI_ESPEAK_S = 5
 FIN = 10  # jeton de fin de phrase du modèle
 
+# Une voix = 256 nombres : les 128 premiers font le timbre, les 128 derniers la façon de parler (hauteur, relief).
+# « Énergique » = le timbre de Julien, avec une partie de l'intonation d'Étienne, plus vive.
+TIMBRE = 128
+ENERGIQUE = "julien_energique"
+PART_VIVE = 0.72
+VITESSE_ENERGIQUE = 1.05
+
+
+def melanger(voix, autre, part):
+    """Le timbre de « voix », avec une part (0 à 1) de la façon de parler de « autre »."""
+    melange = voix.copy()
+    melange[:, TIMBRE:] += part * (autre[:, TIMBRE:] - voix[:, TIMBRE:])
+    return melange
+
 _PONCTUATION = re.compile(r'(\s*[;:,.!?¡¿—…"“”«»(){}\[\]]+\s*)+')
 _AFFRIQUEES = (("a^ɪ", "I"), ("a^ʊ", "W"), ("d^z", "ʣ"), ("d^ʒ", "ʤ"), ("e^ɪ", "A"), ("o^ʊ", "O"), ("s^s", "S"),
                ("t^s", "ʦ"), ("t^ʃ", "ʧ"), ("ɔ^ɪ", "Y"), ("ə^ʊ", "Q"))
@@ -46,6 +60,10 @@ MOTS_COURSE = {
 }
 _MOTS = re.compile(r"(?<!\w)(" + "|".join(map(re.escape, sorted(MOTS_COURSE, key=len, reverse=True))) + r")(?:(?<=°)|(?!\w))",
                    re.IGNORECASE)
+
+# « Allons-y » : eSpeak lit le y comme la lettre (« allons i grec »). « Allons y », sans tiret, est écrit avec d'abord.
+_IMPERATIF_Y = re.compile(r"(?<!\w)(allons|allez|vas)\s*[-\u2010\u2011 ]\s*y(?!\w|['’])", re.IGNORECASE)
+_I_GREC = re.compile(r"(\S*)ziɡʁˈɛk")
 
 
 def dossier_livre(nom):
@@ -87,6 +105,7 @@ def _espeak(segments):
 def phonetique(texte):
     """Phrase française -> phonétique attendue par le modèle (la ponctuation reste en place : elle fait les pauses)."""
     texte = _MOTS.sub(lambda m: MOTS_COURSE[m.group(1).lower()] + (" " if m.group(1).endswith("°") else ""), texte)
+    texte = _IMPERATIF_Y.sub(r"\1-y", texte.replace("\u2011", "-"))
     texte = texte.replace("«", "“").replace("»", "”").replace("(", "«").replace(")", "»").strip()
     morceaux, debut = [], 0
     for m in _PONCTUATION.finditer(texte):
@@ -98,6 +117,7 @@ def phonetique(texte):
         return ""
     dits = iter(_espeak(mots))
     ps = "".join(t if p else (next(dits) if re.search(r"\w", t) else "") for t, p in morceaux)
+    ps = _I_GREC.sub(lambda m: m.group(1).replace("ˈ", "") + "zˈi", ps)
     ps = re.sub(r"\([a-z^-]+\)", "", ps)  # eSpeak signale ainsi les mots lus à l'anglaise
     for ancien, nouveau in _AFFRIQUEES:
         ps = ps.replace(ancien, nouveau)
@@ -130,6 +150,7 @@ class Kitten:
         self.session = ort.InferenceSession(str(dossier / FICHIERS[0]), options, providers=["CPUExecutionProvider"])
         with np.load(dossier / FICHIERS[1]) as z:
             self.styles = {nom: z[nom].astype(np.float32) for nom in z.files}
+        self.styles[ENERGIQUE] = melanger(self.styles["julien"], self.styles["etienne"], PART_VIVE)
         self.vocabulaire = json.loads((dossier / FICHIERS[2]).read_text(encoding="utf-8"))
         self.verrou = threading.Lock()
 
@@ -153,8 +174,9 @@ class Kitten:
             x[-n:] *= np.linspace(1, 0, n, dtype=np.float32)
         return x
 
-    def dire(self, texte, voix="julien", vitesse=1.0):
+    def dire(self, texte, voix="julien", vitesse=None):
         """Phrase -> échantillons float mono à 24 kHz."""
+        vitesse = vitesse or (VITESSE_ENERGIQUE if voix == ENERGIQUE else 1.0)
         style = self.styles[voix]
         sons = []
         for i, ps in enumerate(couper(phonetique(texte))):

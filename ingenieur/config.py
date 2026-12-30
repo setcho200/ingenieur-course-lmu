@@ -38,8 +38,8 @@ DEFAUTS = {
     # max_par_tour : annonces spontanées par tour au plus ; espace_s : secondes entre deux (sauf urgences)
     # ligne_droite : oui = attendre une ligne droite pour parler (sauf urgence) ; non = tout de suite
     "annonces": {"niveau": "critiques", "choix": "2", "max_par_tour": "4", "espace_s": "15", "ligne_droite": "non"},
-    # Personnalité de l'ingénieur : style court / normal / detaille ; ton calme / motivant / direct
-    "ingenieur": {"prenom": "", "style": "normal", "ton": "calme", "pression": "kPa"},
+    # Personnalité de l'ingénieur : style court / normal / detaille ; ton energique (voix et mots plus vifs) / calme / direct
+    "ingenieur": {"prenom": "", "style": "normal", "ton": "energique", "ton_choix": "2", "pression": "kPa"},
     # mode_bouton : maintenir (parler tant qu'on appuie) ou bascule (un appui ouvre, un appui ferme)
     # bouton_strategie : 2e bouton pour parler directement au stratège (-1 = aucun, routage automatique)
     "radio": {"mode_bouton": "maintenir", "auto": "non", "manette_strategie": "", "bouton_strategie": "-1",
@@ -98,6 +98,11 @@ def charger():
         # écrit dans tous les fichiers : on ne peut pas savoir s'il avait été choisi.
         if lu.get("annonces", "niveau", fallback="") == "importantes" and not lu.has_option("annonces", "choix"):
             config.set("annonces", "niveau", DEFAUTS["annonces"]["niveau"])
+        # V0.11 : énergique par défaut. « calme » était l'ancien défaut, écrit dans tous les fichiers ; « motivant »
+        # est devenu « énergique ». Un « calme » choisi après la mise à jour est gardé (ton_choix est alors écrit).
+        ton = lu.get("ingenieur", "ton", fallback="")
+        if ton == "motivant" or (ton == "calme" and not lu.has_option("ingenieur", "ton_choix")):
+            config.set("ingenieur", "ton", "energique")
         migrer_voix(lu, config)
     return config
 
