@@ -181,13 +181,18 @@ def _sous_fcy(suivi, tour):
     return any(a < fin and (b is None or b > debut) for a, b in suivi.periodes_fcy)
 
 
-def pneus(suivi):
-    """(s perdues par tour d'âge, s par litre à bord, âge maxi, d'où ça vient : "course", "essais" ou None)"""
+def tours_pneus(suivi):
+    """Mes tours propres, avec l'âge des pneus et l'essence à bord : c'est sur eux que se mesure l'usure."""
     lignes = [{"temps": t["temps"], "age": t.get("age_pneus"), "carbu": t.get("carbu_fin_l"), "session": 0}
               for t in suivi.tours_joueur if t.get("propre") and t.get("temps") and t.get("age_pneus") is not None]
-    if lignes:
-        ref = min(x["temps"] for x in lignes)
-        lignes = [x for x in lignes if x["temps"] <= ref * 1.03]
+    ref = min((x["temps"] for x in lignes), default=0)
+    return [x for x in lignes if x["temps"] <= ref * 1.03]
+
+
+def pneus(suivi):
+    """LA référence de l'usure : le plan, l'écran et l'IA partent tous de cette pente.
+    (s perdues par tour d'âge, s par litre à bord, âge maxi, d'où ça vient : "course", "essais" ou None)"""
+    lignes = tours_pneus(suivi)
     eff = _estimer_effets(lignes) if len(lignes) >= 6 else {}
     n, b = len(lignes), eff.get("degradation")
     k = eff.get("effet_carburant") or EFFET_CARBURANT_DEFAUT

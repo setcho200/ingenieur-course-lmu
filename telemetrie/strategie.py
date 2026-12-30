@@ -86,7 +86,8 @@ def degradation(suivi):
     if e.get("degradation") is None:
         return {}
     k = e.get("effet_carburant") or EFFET_CARBURANT_DEFAUT
-    res = {"s_par_tour": round(e["degradation"], 3), "effet_essence_s_par_l": round(k, 3),
+    # la même pente que le plan de course et que l'écran
+    res = {"s_par_tour": round(plan_course.pneus(suivi)[0], 3), "effet_essence_s_par_l": round(k, 3),
            "methode": e.get("methode"), "tours": len(lignes)}
     # Rythme « réservoir vide » (corrigé du carburant), pneus de l'âge actuel
     derniers = [t for t in tours[-3:] if t.get("carbu_fin_l") is not None]

@@ -18,7 +18,7 @@ async function aller(p, mode) { // mode : garde la page dans Course (ses trois d
   if (enModif()) ACT.fini();
   if (etat?.capture && p !== page) pont().agir('volant', 'annuler_bouton', null);
   if (mode) E.mode = mode; else if (p === 'course' || (p === 'direct' && E.mode === 'historique')) { E.mode = 'course'; p = 'direct'; } else if (['courses', 'creer', 'preparer'].includes(p)) E.mode = 'courses'; else if (p === 'historique') E.mode = p;
-  page = p; if (etat) ajuster(); R.cle = ''; R.msg = {}; E.sel = null; E.choix = false; E.avant = null; souris = null;
+  page = p; if (etat) ajuster(); R.cle = ''; R.msg = {}; E.sel = E.fiche_v = null; E.choix = false; E.avant = null; souris = null;
   const ici = PAR_MODE.includes(p) ? E.mode : p, lien = ([k, n, i]) => `<button data-go="${k}" ${k === ici ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`;
   $('rail').innerHTML = `<img src="icone.svg" alt="suboptimal">${RAIL.map(lien).join('')}<i></i>${RAIL_BAS.map(lien).join('')}`; cacher($('rail'), p === 'depart');
   cacher($('accueil'), p !== 'accueil'); cacher($('page'), !VUES[p]);
@@ -36,7 +36,8 @@ async function aller(p, mode) { // mode : garde la page dans Course (ses trois d
 function rendre() { // redessine la page en gardant le défilement et le bouton actif
   const P = $('page'), y = P.scrollTop, a = document.activeElement, dans = a && P.contains(a);
   const cle = dans && (a.dataset.a ? `[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v ?? '')}"]` : a.dataset.f ? `[data-f="${a.dataset.f}"]` : a.dataset.k ? `[data-k="${a.dataset.k}"]` : a.id ? '#' + a.id : ''), tableaux = [...P.querySelectorAll('.tl .tw')].map((t) => t.scrollTop), defile = Object.fromEntries(tuiles().map((t) => [t.dataset.k, t.scrollTop]));
-  P.innerHTML = VUES[page](); disposer(); dessiner(); P.scrollTop = y;
+  const vy = P.querySelector('.volet')?.scrollTop;
+  P.innerHTML = VUES[page]() + (page === 'direct' && !enModif() ? volet() : ''); disposer(); if (vy) { const V = P.querySelector('.volet'); if (V) V.scrollTop = vy; } dessiner(); P.scrollTop = y;
   P.querySelectorAll('.tl .tw').forEach((t, i) => { if (tableaux[i]) t.scrollTop = tableaux[i]; });
   tuiles().forEach((t) => { if (defile[t.dataset.k]) t.scrollTop = defile[t.dataset.k]; });
   if (cle) P.querySelector(cle)?.focus({ preventScroll: true });
@@ -63,6 +64,8 @@ async function chargerRapide() {
 async function chargerEssais(P) {
   if (E.prep?.circuit !== P.circuit || E.prep.fraiche !== P.id) { E.prep = null; const p = await pont().preparer(P.circuit, null); if (!p) return; p.fraiche = P.id; E.prep = p; E.ess = [p.essais[0]?.id ?? null, p.essais[1]?.id ?? null]; }
 }
+let toursVus = null;
+async function relireEssais() { const P = plan(); if (!P || !E.prep) return; const p = await pont().preparer(P.circuit, null); if (!p || plan() !== P) return; p.fraiche = E.prep.fraiche; const suivre = E.ess[0] === E.prep.essais[0]?.id; E.prep = p; if (suivre || !E.ess[0]) E.ess = [p.essais[0]?.id ?? null, p.essais.find((e) => e.id !== p.essais[0]?.id && (e.id === E.ess[1] || !E.ess[1]))?.id ?? p.essais[1]?.id ?? null]; if (etat?.suivi) E.direct = await pont().direct(!rapide()); }
 async function assortir(P) { // le planning de la course ouverte : ses tuiles peuvent aller sur le dashboard
   if (!P) { E.assorti = null; return; }
   if (P !== E.rapide) E.i = E.plans.indexOf(P); await chargerEssais(P); E.assorti = P;
@@ -88,9 +91,10 @@ const sauver = () => (rapide() ? null : pont().enregistrer_plans(E.plans));
 // ---------------------------------------------------------------- boutons des tableaux
 const cloner = (x) => JSON.parse(JSON.stringify(x));
 function modifier(f) { const P = plan(), avant = cloner(P); if (f(P) === false) return; E.avant = avant; E.choix = false; sauver(); rendre(); }
-const regler = (k, min, max) => (v) => { const P = plan(), d = +v; P.hyp[k] = +borne(hypotheses(P)[k][0] + d, min, max).toFixed(4); sauver(); rendre(); };
+const BORNES = { tour: [40, 600], conso: [0.3, 40], usure: [0, 1], max: [0.5, 24] };
+const regler = (k) => (v) => { const P = plan(), d = +v; P.hyp[k] = +borne(hypotheses(P)[k][0] + d, ...BORNES[k]).toFixed(4); sauver(); rendre(); };
 const ACT = {
-  ...ACT_TUILES, ...ACT_COURSES, ...ACT_REGLAGES,
+  ...ACT_TUILES, ...ACT_COURSES, ...ACT_VOITURE, ...ACT_REGLAGES,
   retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
   ajouter() { const n = $('nv').value.trim(); if (n && !E.fiche.pil.includes(n)) E.fiche.pil.push(n); rendre(); $('nv')?.focus(); },
   creer() { E.plans.push(nouveauPlan(E.fiche)); E.i = E.plans.length - 1; sauver(); aller('preparer'); },
@@ -106,7 +110,8 @@ const ACT = {
     if (b.dataset.sur !== '1') { b.dataset.sur = '1'; b.textContent = 'Appuie encore pour confirmer'; return; }
     E.plans.splice(E.i, 1); E.i = Math.max(0, E.plans.length - 1); await sauver(); E.onglet = 'venir'; aller('courses');
   },
-  'h-tour': regler('tour', 40, 600), 'h-conso': regler('conso', 0.3, 40), 'h-usure': regler('usure', 0, 1), 'h-max': regler('max', 0.5, 24),
+  'h-tour': regler('tour'), 'h-conso': regler('conso'), 'h-usure': regler('usure'), 'h-max': regler('max'),
+  mesure(v) { delete plan().hyp[v]; sauver(); rendre(); },
   strat(v) { modifier((P) => { P.strat = +v; }); },
   ref(v) { E.ref = v; rendre(); },
   essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
@@ -130,10 +135,16 @@ document.addEventListener('click', (ev) => {
 $('page').addEventListener('keydown', (ev) => {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[data-a]')) { ev.preventDefault(); ev.target.click(); }
   if (ev.key === 'Enter' && ev.target.id === 'nv') ACT.ajouter();
+  if (ev.key === 'Enter' && ev.target.dataset.f?.startsWith('h-')) ev.target.blur(); // « change » part tout seul
 });
 $('page').addEventListener('change', async (ev) => {
   const f = ev.target.dataset.f, v = ev.target.value; if (!f) return;
   if (f === 'duree-rapide') { E.rapideT = +v; E.sel = E.avant = null; chargerRapide().then(rendre); return; }
+  if (f.startsWith('h-')) { // une hypothèse écrite à la main : 1:25,7 ; 85,7 ; 2,45 ; 3 h 30
+    const k = f.slice(2), m = /^\D*(\d+(?:[.,]\d+)?)\s*(?:[:hH]\s*(\d+(?:[.,]\d+)?)?)?/.exec(v), n = (x) => +String(x).replace(',', '.'), P = plan();
+    if (m) { const x = m[2] ? n(m[1]) * (k === 'max' ? 1 : 60) + n(m[2]) / (k === 'max' ? 60 : 1) : n(m[1]); P.hyp[k] = +borne(x, ...BORNES[k]).toFixed(4); sauver(); }
+    ev.target.blur(); rendre(); return;
+  }
   if (f === 'quand') { plan().jour = v; sauver(); return; }
   E.fiche[f] = v; if (ev.target.tagName === 'SELECT') rendre();
 });
@@ -289,6 +300,7 @@ async function boucle() {
     if (!document.hidden) {
       await lire(); await suivreReglages();
       const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste && !RL.geste) { rendre(); garderAffichage(); } }
+      else if (p === 'preparer' && etat.suivi && !enSaisie() && !TU.geste && !RL.geste && !enModif() && toursVus !== (toursVus = etat.essais?.tours ?? toursVus)) { await relireEssais(); if (page === p && !enSaisie() && !RL.geste) rendre(); } // un tour de plus : tout se met à jour
       else if (page !== 'direct') garderAffichage();
     } else if (page === 'direct' && etat?.suivi && Date.now() > prochainAffiche && !enModif()) { // fenêtre cachée par le jeu : on garde quand même ce qu'elle montrerait
       await chargerDirect(); if (page === 'direct') { rendre(); garderAffichage(); }
