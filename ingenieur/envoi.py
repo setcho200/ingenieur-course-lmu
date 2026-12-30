@@ -132,7 +132,7 @@ def nettoyer(version, dossier, code, sauf=None, controle=None, transport=None):
     carnets, bruts = a_nettoyer(dossier, sauf)
     with _client(transport) as client, tempfile.TemporaryDirectory() as tmp:
         verifier_code(client, code)
-        r = D.preparer(version, dossier, sortie=tmp, en_course=True, controle=controle, carnets=carnets)
+        r = D.preparer(version, dossier, sortie=tmp, en_course=True, controle=controle, carnets=carnets, avec_jeu=True)
         envoyer(client, r["leger"], code)
         libere = 0
         for f in [f for f in carnets if f in r["carnets"]] + bruts:

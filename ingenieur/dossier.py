@@ -19,12 +19,14 @@ import zipfile
 from contextlib import closing
 from pathlib import Path
 
-from ingenieur import carnet as C, config, rapport, revue
-from telemetrie.boite_noire import EXTENSION
+from ingenieur import carnet as C, config, rapport, revue, telemetrie_jeu
+from ingenieur.contre_jeu import lire_resultats
+from telemetrie.boite_noire import EXTENSION, lectures
 from telemetrie.memoire_longue import dossier_resultats_lmu
 
 JOURS = 14                 # ce qui a servi il y a plus longtemps n'aide plus à comprendre cette course
 JOUR_S = 86400
+ENREGISTREMENTS = 12       # fichiers de LMU lus au plus, les derniers
 TEXTES = ("courses/*.json", "radio/*.jsonl", "historique/*", "circuits/*.json",
           "pilote.json", "plannings.json")
 MORCEAU = 1 << 20
@@ -45,6 +47,7 @@ carnet/           tout ce que l'appli a calculé, affiché, reçu de l'IA et dit
 courses/          chaque session, tour par tour
 radio/            le journal de la radio
 resultats_lmu/    les résultats officiels écrits par le jeu
+telemetrie_lmu/   la télémétrie que LMU enregistre lui-même (1 valeur sur 5 s), sans nom de pilote
 memoire*.json     ce que l'appli a appris des essais
 reglages.ini, systeme.txt, journal_technique.txt
 """
@@ -104,9 +107,35 @@ def _dernier_jour(dossier):
     return [f for f in tous if f.stat().st_mtime >= fin - JOUR_S]
 
 
-def preparer(version, dossier=None, sortie=None, en_course=False, controle=None, carnets=None):
+def _telemetrie_du_jeu(resultats, carnets, erreurs):
+    """Les enregistrements de LMU des sessions de ces carnets, comparés à nos lectures : (lignes du bilan, fichiers à joindre)."""
+    allegees = [f for f in carnets if f.name.endswith(C.ALLEGEE)]
+    source = telemetrie_jeu.dossier(resultats)
+    if not allegees or source is None:
+        return telemetrie_jeu.en_francais([], {})
+    depuis = min(f.stat().st_mtime for f in allegees) - JOUR_S / 2      # une session finit au plus 12 h après son début
+    fichiers = _recents(source, "*.duckdb", depuis)
+    fichiers = sorted(fichiers, key=lambda f: f.stat().st_mtime)[-ENREGISTREMENTS:]
+    sessions = {}
+    for f in allegees if fichiers else []:
+        try:
+            for flux, _, e in lectures(f):
+                s = e.get("session") if flux == "L" else None
+                if s:
+                    # seulement ce qui est comparé : 8 h de lectures entières prendraient trop de mémoire
+                    sessions.setdefault((s.get("circuit") or "?", s.get("type") or "?", f.name[:19]), []).append(
+                        {"session": {"temps_ecoule_s": s.get("temps_ecoule_s")}, "meteo": dict(e.get("meteo") or {}),
+                         "joueur": {"vitesse_kmh": (e.get("joueur") or {}).get("vitesse_kmh")},
+                         "pneus": {r: dict(p) for r, p in (e.get("pneus") or {}).items()}})
+        except Exception as err:        # un enregistrement coupé par un plantage : ce qui précède reste comparé
+            erreurs.append(f"{f.name} : {type(err).__name__} : {err}")
+    return telemetrie_jeu.en_francais(fichiers, sessions)
+
+
+def preparer(version, dossier=None, sortie=None, en_course=False, controle=None, carnets=None, avec_jeu=None):
     """Crée le dossier. Renvoie {dossier, leger, leger_mo, carnets (ceux qui y sont), complet (ou None), complet_mo}.
-    en_course : sans la boîte noire. carnets : ceux à prendre, à la place des plus récents."""
+    en_course : sans la boîte noire. carnets : ceux à prendre, à la place des plus récents.
+    avec_jeu : lire la télémétrie enregistrée par LMU (plusieurs secondes de calcul, donc pas en roulant)."""
     dossier = Path(dossier or config.dossier())
     cfg = config.charger()
     depuis = time.time() - JOURS * JOUR_S
@@ -129,13 +158,21 @@ def preparer(version, dossier=None, sortie=None, en_course=False, controle=None,
             return None
 
     suffixe = f"-{nom}" if nom else ""       # les fichiers de trois amis arrivent au même endroit
+    resultats = dossier_resultats_lmu(cfg.get("memoire", "dossier_resultats", fallback="").strip() or None)
+    officiels = _recents(resultats, "*.xml", depuis) if resultats else []
     leger = cible / f"1-a-envoyer{suffixe}.zip"
     provisoire = leger.with_suffix(".tmp")
     with zipfile.ZipFile(provisoire, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("LISEZMOI.txt", LISEZMOI.format(date=time.strftime("%Y-%m-%d %H:%M"), pilote=pilote or "inconnu", version=version,
                                                    ia=revue.nom_ia(C.quelle_ia(cfg))))
         comparees = sans_risque("prévisions", lambda: revue.bilans(lignes, dossier)) or []
-        for fichier, contenu in (("bilan.md", lambda: revue.rapport(lignes, comparees)), ("echanges.md", lambda: revue.conversation(lignes)),
+        face_a_lmu, joints = [], {}
+        if avec_jeu if avec_jeu is not None else not en_course:
+            face_a_lmu, joints = sans_risque("télémétrie de LMU", lambda: _telemetrie_du_jeu(resultats, carnets, erreurs)) or ([], {})
+        for nom_joint, texte in joints.items():
+            z.writestr(nom_joint, texte)
+        for fichier, contenu in (("bilan.md", lambda: revue.rapport(lignes, comparees, lire_resultats(officiels), face_a_lmu)),
+                                 ("echanges.md", lambda: revue.conversation(lignes)),
                                  ("previsions.csv", lambda: revue.en_csv(comparees)), ("reglages.ini", rapport.reglages_masques),
                                  ("journal_technique.txt", rapport.fin_journal)):
             texte = sans_risque(fichier, contenu)
@@ -159,8 +196,7 @@ def preparer(version, dossier=None, sortie=None, en_course=False, controle=None,
             texte = memoire_en_texte(f)
             if texte:
                 z.writestr(f"{f.stem}.json", rapport.masquer(texte))
-        resultats = dossier_resultats_lmu(cfg.get("memoire", "dossier_resultats", fallback="").strip() or None)
-        for f in _recents(resultats, "*.xml", depuis) if resultats else []:
+        for f in officiels:
             sans_risque(f.name, lambda f=f: _copier(z, f, f"resultats_lmu/{f.name}", zipfile.ZIP_DEFLATED))
         bruts = _dernier_jour(dossier)
         z.writestr("systeme.txt", rapport.infos_systeme(version) + "\nEnregistrements complets sur ce PC :\n"

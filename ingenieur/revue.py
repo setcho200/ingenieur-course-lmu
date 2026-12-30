@@ -12,7 +12,7 @@ import io
 import json
 import statistics
 
-from ingenieur import affichage
+from ingenieur import affichage, contre_jeu
 from telemetrie.archive import DOSSIER, Archives
 
 SUITE_CONSO = 3        # la conso prévue est comparée à la moyenne des 3 tours suivants
@@ -164,7 +164,7 @@ def nom_ia(ia):
     return f"{nom} ({', '.join(x for x in (ia.get('modele'), mode) if x)})" if ia.get("modele") or mode else nom
 
 
-def rapport(lignes, bilans_):
+def rapport(lignes, bilans_, resultats=(), face_a_lmu=()):
     """bilan.md : ce qui a été bien lu, bien prévu, bien répondu."""
     l = ["# Bilan de l'appli", "", "Calculé par l'appli elle-même, sans IA. Les chiffres complets sont dans previsions.csv."]
     l += ["", "## La télémétrie"]
@@ -185,6 +185,8 @@ def rapport(lignes, bilans_):
         l.append(f"- Moments sans lecture du jeu : {len(coupures)}, le dernier à {coupures[-1]['quand']} ({coupures[-1]['etat']})")
 
     l += [""] + affichage.en_francais(lignes)
+    l += [""] + contre_jeu.en_francais(lignes, [s for s, _ in bilans_], resultats)
+    l += ["", *face_a_lmu] if face_a_lmu else []
 
     l += ["", "## Prévu et réel"]
     for s, comparaisons in bilans_:

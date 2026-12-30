@@ -9,9 +9,7 @@ quelques mots, à partir de la télémétrie de ta voiture en direct. Et il te p
 il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 
 <p align="center">
-  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Setup.exe"><b>⬇️ Télécharger la version hors ligne (Windows)</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/download/equipe-v0.12.0/IngenieurCourseIA-Equipe-Setup.exe"><b>⬇️ Télécharger la version en équipe</b></a>
+  <a href="https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Equipe-Setup.exe"><b>⬇️ Télécharger suboptimal (Windows)</b></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/setcho200/ingenieur-course-lmu/releases"><b>📦 Toutes les versions et nouveautés</b></a>
 </p>
@@ -20,7 +18,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 
 ## Sommaire
 
-- [Quelle version choisir ?](#quelle-version-choisir-)
+- [Seul ou en équipe](#seul-ou-en-équipe)
 - [Ce qu'il sait faire](#ce-quil-sait-faire)
 - [Ce qu'il te faut](#ce-quil-te-faut)
 - [Installation en 3 minutes](#installation-en-3-minutes)
@@ -33,19 +31,15 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 
 ---
 
-## Quelle version choisir ?
+## Seul ou en équipe
 
-| | Version hors ligne | Version en équipe |
-|---|---|---|
-| **Pour qui** | Tout le monde, à commencer par une première course | Un équipage qui veut suivre la même course à plusieurs |
-| **Compte** | Aucun | Connexion avec Discord |
-| **Ingénieur à la radio, essais, tableaux** | ✅ | ✅ |
-| **Salle partagée** : planning et course en direct chez tous les équipiers | ❌ | ✅ |
-| **Télécharger et nettoyer mes données** | ✅ | ✅ |
+La même appli sert aux deux :
 
-Les deux s'installent côte à côte, chacune avec ses réglages. Au premier lancement, la version en équipe reprend les
-réglages et les essais de la version hors ligne. Elle est plus récente et n'a pas encore été essayée en vraie course : garde
-aussi la version hors ligne sous la main.
+- **Seul** : aucun compte à créer. L'ingénieur à la radio, les essais et les tableaux marchent tout de suite.
+- **En équipe** : connecte-toi avec Discord dans la page Équipe pour partager le planning et la course en direct avec tes équipiers.
+
+**Tu avais la version hors ligne ?** Elle n'est plus publiée. Installe celle-ci : au premier lancement, elle reprend tes réglages et
+tes essais. Ouvre-la une première fois avant de désinstaller l'ancienne.
 
 ---
 
@@ -124,18 +118,14 @@ aussi la version hors ligne sous la main.
 
 ## Installation en 3 minutes
 
-1. Clique sur **[⬇️ Télécharger la version hors ligne](https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Setup.exe)** :
-   le fichier `IngenieurCourseIA-Setup.exe` se télécharge.
+1. Clique sur **[⬇️ Télécharger suboptimal](https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Equipe-Setup.exe)** :
+   le fichier `IngenieurCourseIA-Equipe-Setup.exe` se télécharge.
 2. Double-clique dessus et suis l'installation (pas besoin de droits administrateur).
    Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**.
-3. Ouvre **suboptimal** depuis le Bureau.
-
-**Tu avais « Ingénieur de course IA » ?** C'est la même appli, avec son nouveau nom. Installe par-dessus : tes réglages, tes essais et
-tes courses restent.
+3. Ouvre **suboptimal (équipe)** depuis le Bureau.
 
 **Mettre à jour** : télécharge la nouvelle version et installe-la par-dessus l'ancienne. Tes réglages
 sont conservés. Le numéro de version est affiché dans le titre de la fenêtre.
-Pour la version en équipe, le fichier s'appelle `IngenieurCourseIA-Equipe-Setup.exe` et l'installation est la même.
 Les nouveautés de chaque version sont sur la page **[Toutes les versions](https://github.com/setcho200/ingenieur-course-lmu/releases)**.
 
 ---
@@ -205,6 +195,9 @@ Quand tout est prêt, clique sur **Prendre la piste**.
 **Après la course**, « Mes données » (en bas à gauche) puis « Télécharger les données » prépare un dossier dans tes
 Téléchargements. Rien n'est envoyé : c'est toi qui choisis à qui le donner. Pour l'envoyer en ligne et libérer de la
 place sur ton PC, choisis « Nettoyer mes données » (il faut un code d'envoi).
+
+**Pour vérifier la télémétrie** : dans LMU, active « Automatically Record Telemetry » (réglages Gameplay). Le jeu enregistre alors
+lui-même tes pneus et la météo, et l'appli les compare à ce qu'elle a lu dans `bilan.md`.
 
 ---
 
@@ -300,11 +293,11 @@ tes identifiants**). Envoie-le à la personne qui t'a donné l'appli, avec ce qu
 
 ## Confidentialité
 
-- Tes réglages et ta clé API restent **sur ton PC**, dans `%APPDATA%\IngenieurCourseIA\config.ini`.
+- Tes réglages et ta clé API restent **sur ton PC**, dans `%APPDATA%\IngenieurCourseIA-Equipe\config.ini`.
   Ne partage jamais ce fichier.
 - Ta voix est transcrite **sur ton PC** : aucun enregistrement n'est envoyé sur Internet.
 - Seuls le texte de ta question et un résumé de la télémétrie partent vers l'IA que tu as choisie.
-- L'historique de tes tours est enregistré dans `%APPDATA%\IngenieurCourseIA\historique` pour les analyses.
+- L'historique de tes tours est enregistré dans `%APPDATA%\IngenieurCourseIA-Equipe\historique` pour les analyses.
 - **Mes données** (en bas à gauche) : « Télécharger les données » prépare dans Téléchargements un dossier avec tout ce
   que l'appli a lu, calculé, affiché et répondu, pour la vérifier. Il marche pendant la course et après. Il contient les noms des
   pilotes en course et ce que tu as dit à la radio (en texte), mais ni clé, ni jeton, ni ta voix. **Rien n'est envoyé** :
@@ -354,11 +347,11 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 
 ### Publier une version
 
-Chaque modification de `main` refabrique et teste l'installeur, puis le publie dans
-[Releases](https://github.com/setcho200/ingenieur-course-lmu/releases) avec l'étiquette `v<VERSION>`
-(une dizaine de minutes). Pour changer de numéro, modifie le fichier `VERSION`.
-La branche `equipe` fait pareil pour l'édition en équipe, à part (`equipe-v<VERSION>`) : elle s'installe à côté, avec ses
-propres réglages. `edition.py` dit quelle édition une branche fabrique ; ne jamais fusionner `equipe` dans `main`.
+Chaque modification de la branche `equipe` refabrique et teste l'installeur, puis le publie dans
+[Releases](https://github.com/setcho200/ingenieur-course-lmu/releases) avec l'étiquette `equipe-v<VERSION>`
+(une dizaine de minutes). Pour changer de numéro, modifie le fichier `VERSION` et `app.py`.
+`main` porte le code commun et ne publie plus rien (l'édition hors ligne est arrêtée depuis la 0.12.0). On reprend `main` dans
+`equipe`, jamais l'inverse : `edition.py` dit quelle édition une branche fabrique.
 
 La feuille de route est dans [ROADMAP.md](ROADMAP.md).
 

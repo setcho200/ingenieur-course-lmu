@@ -286,7 +286,8 @@ class SuiviCourse:
                 self._memoire_pret = True
                 self._charger_memoire(etat)
             m = etat.get("meteo", {})
-            if m and (not self.meteo_historique or et - self.meteo_historique[-1][0] >= PAS_METEO_S):
+            # À 0 s, le jeu charge encore : sa météo est une valeur par défaut (20 °C), qui ferait croire à une piste qui chauffe.
+            if m and et > 0 and (not self.meteo_historique or et - self.meteo_historique[-1][0] >= PAS_METEO_S):
                 self.meteo_historique.append((et, m.get("pluie_pct"), m.get("humidite_piste_moy_pct"),
                                               m.get("temp_piste_c")))
             ancien = self.dernier
