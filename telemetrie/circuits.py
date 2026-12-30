@@ -271,10 +271,17 @@ CIRCUITS = {
         "longueur": 3925,
         "celebres": (),
         "virages": [
-            (675, "virages 1 et 2", 1), (1080, "virages 3 et 4", 4), (1300, "virages 5 et 6", 5),
-            (2105, "virages 7 et 8", 7), (2440, "virages 9 et 10", 10), (2790, "virage 11", 11),
-            (3110, "virages 12 et 13", 12), (3480, "virage 14", 14),
+            (650, "virage 1", 1), (775, "virage 2", 2), (1050, "virage 4", 4), (1300, "virages 5 et 6", 5),
+            (2070, "virage 7", 7), (2295, "virage 9", 9), (2410, "virage 10", 10), (2790, "virage 11", 11),
+            (3090, "virage 12", 12), (3245, "virage 13", 13), (3480, "virage 14", 14),
         ],
+        # Mesuré dans LMU (trajectoire de 7 tours, 30 déc. 2026) : 14 courbes, dans le sens et l'ordre de la numérotation
+        # officielle (droite, gauche, droite, droite...). Les virages se suivent de trop près pour la détection automatique,
+        # qui appelait « virage 12 » le point lent du 13. Le 3, le 5, le 6, le 8, le 11 et le 14 passent sans vrai ralentissement :
+        # leur temps compte avec le virage qui les commande. (début, fin, point lent, numéro), en m, sur un tour de 3905 m.
+        "zones": [(400, 700, 650, 1), (700, 900, 775, 2), (900, 1900, 1050, 4), (1900, 2150, 2070, 7), (2150, 2350, 2295, 9),
+                  (2350, 2950, 2410, 10), (2950, 3150, 3090, 12), (3150, 3550, 3245, 13)],
+        "longueur_zones": 3905,
         "lignes_droites": [(0, 500, "ligne droite des stands"), (1420, 1950, "ligne droite opposée")],
     },
 }
@@ -453,6 +460,8 @@ class CarteCircuit:
         self.recale = False
         self.virages = self._depuis_reference()
         self._charger()
+        if self.zones_fixes():      # mesurées dans le jeu : elles passent avant une ancienne carte détectée
+            self.recaler([(d, f, a, 0) for d, f, a, _ in self.zones_fixes()])
 
     # ------------------------------------------------------------------ construction
     def _echelle(self):
@@ -461,6 +470,11 @@ class CarteCircuit:
         # Même circuit mais longueur légèrement différente (version du jeu) : on met à l'échelle.
         r = self.longueur / (self.ref["longueur"] or CIRCUITS[self.ref["famille"]]["longueur"])
         return r if 0.9 < r < 1.1 else 1.0
+
+    def zones_fixes(self):
+        """[(début, fin, point lent, numéro)] mesurés dans le jeu pour CE tracé, ou []."""
+        ok = self.ref and abs(self.longueur - self.ref.get("longueur_zones", 0)) <= 10
+        return self.ref["zones"] if ok else []
 
     def _depuis_reference(self):
         if not self.ref:
@@ -485,6 +499,13 @@ class CarteCircuit:
     def recaler(self, zones):
         """Recale les noms sur les virages détectés : zones = [(début, fin, apex, vitesse_mini)]."""
         if not zones:
+            return
+        fixes = self.zones_fixes()
+        if [z[0] for z in zones] == [z[0] for z in fixes]:
+            self.virages = [self._fiche(i, z[2], z[0], z[1], f"virage {f[3]}", f[3], True, z[3])
+                            for i, (z, f) in enumerate(zip(zones, fixes))]
+            self.recale = True
+            self._enregistrer()
             return
         apex = [z[2] for z in zones]
         refs = [v for v in self._depuis_reference()]
