@@ -14,7 +14,7 @@ ANCIEN_NOM = "Ingénieur de course IA (équipe)"   # nom jusqu'à la V0.10 : l'i
 IDENTIFIANT = "B0F4C8D2-3E71-4A9B-8C56-71D2A9E4F03B"    # pour Windows : le même = une mise à jour, un autre = une autre appli
 BRANCHE = "equipe"                    # la seule branche qui publie cette édition
 ETIQUETTE = "equipe-v"                     # versions publiées : v0.10.0
-PRINCIPALE = False                   # affichée comme « dernière version » sur la page de téléchargement
+PRINCIPALE = True                    # affichée comme « dernière version » sur la page de téléchargement
 
 # Le service en ligne de l'équipe (Supabase). Ces deux valeurs sont faites pour être publiques : les règles d'accès de
 # service/supabase.sql protègent les données. Ne JAMAIS mettre ici une clé « secret » ou « service_role ».
