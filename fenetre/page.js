@@ -1,6 +1,7 @@
 // La coque : le rail, l'accueil, le bandeau de la voix, l'assistant, les panneaux. La page demande l'état à Python et l'affiche.
 'use strict';
 const ETATS = { demarrage: 'La radio s\'allume...', ecoute: 'Le pilote parle...', comprehension: 'Compris, un instant...', reflexion: 'Je regarde les chiffres...' };
+const AFFICHE_MS = 20000;         // rythme auquel le texte des tableaux est gardé, pour vérifier qu'il est réel
 const DIRECT_MS = 2000;           // rythme de rafraîchissement du tableau En direct
 let etat = null, page = 'accueil', ouvert = null, derniereReponse = '', depuis = 0, parole = false, roulait = false;
 
@@ -300,12 +301,27 @@ async function lire() {
     controleTournait = tourne;
   }
 }
+// Garde ce que l'utilisateur lit : le texte de chaque tuile, tel qu'il est à l'écran. Python le range dans le carnet.
+let prochainAffiche = 0, dejaAffiche = '';
+function garderAffichage() {
+  if (!MOMENTS[page] || Date.now() < prochainAffiche || enModif() || TU.geste) return;
+  const bandeau = $('page').querySelector('.kp'), T = Object.fromEntries(tuiles().filter((e) => !e.hidden).map((e) => [e.dataset.k, e.innerText]));
+  if (!bandeau) return;
+  T.bandeau = bandeau.innerText;
+  const cle = page + JSON.stringify(T); if (cle === dejaAffiche) return;
+  prochainAffiche = Date.now() + AFFICHE_MS; dejaAffiche = cle;
+  pont().affiche(page, vue(), page === 'direct' ? E.direct?.lu ?? null : null, T);
+}
+
 let prochainDirect = 0;
 async function boucle() {
   try {
     if (!document.hidden) {
       await lire(); await suivreEquipe();
-      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste) rendre(); }
+      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste) { rendre(); garderAffichage(); } }
+      else if (page !== 'direct') garderAffichage();
+    } else if (page === 'direct' && etat?.suivi && Date.now() > prochainAffiche && !enModif()) { // fenêtre cachée par le jeu : on garde quand même ce qu'elle montrerait
+      await chargerDirect(); if (page === 'direct') { rendre(); garderAffichage(); }
     }
   } catch (err) { console.error(err); }
   setTimeout(boucle, 150);

@@ -42,7 +42,7 @@ Il ne contient ni clé, ni mot de passe.
 bilan.md          à lire en premier : télémétrie bien lue ? prévisions justes ? délais des réponses ?
 echanges.md       toutes les questions et réponses
 previsions.csv    chaque prévision à côté de ce qui s'est passé (s'ouvre dans Excel)
-carnet/           tout ce que l'appli a calculé, reçu de l'IA et dit, avec la télémétrie allégée (1 lecture sur 5 s)
+carnet/           tout ce que l'appli a calculé, affiché, reçu de l'IA et dit, avec la télémétrie allégée (1 lecture sur 5 s)
 courses/          chaque session, tour par tour
 radio/            le journal de la radio
 resultats_lmu/    les résultats officiels écrits par le jeu

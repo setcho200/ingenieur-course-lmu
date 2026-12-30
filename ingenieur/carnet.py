@@ -10,6 +10,7 @@ TRAITÉ et ce qui SORT, pour pouvoir vérifier après coup si l'appli avait rais
       echange     une question à l'IA : ce qu'on lui a envoyé, sa réponse brute, ce qui a été dit, les délais, quelle IA
       alerte      chaque alerte produite, même si la radio a choisi de ne pas la dire
       journal     tout ce que la radio a affiché ; lecture : jeu perdu ou retrouvé, erreur de lecture
+      affiche     le texte des tableaux à l'écran et les valeurs du jeu au même moment (ingenieur/affichage.py)
       controle    l'autodiagnostic de la télémétrie, tenu en continu pendant la course
   carnet/<date>.telemetrie.jsonl.gz   la télémétrie allégée (une lecture toutes les 5 s), au format de la boîte noire
 
