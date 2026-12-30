@@ -14,7 +14,7 @@ ANCIEN_NOM = "Ingénieur de course IA"   # nom jusqu'à la V0.10 : l'installeur 
 IDENTIFIANT = "6E2C4B1A-6A55-4C1E-9B7E-2B9F3E1D7A42"    # pour Windows : le même = une mise à jour, un autre = une autre appli
 BRANCHE = "main"                    # la seule branche qui publie cette édition
 ETIQUETTE = "v"                     # versions publiées : v0.10.0
-PRINCIPALE = True                   # affichée comme « dernière version » sur la page de téléchargement
+PRINCIPALE = False                  # affichée comme « dernière version » sur la page de téléchargement
 
 
 if __name__ == "__main__":          # python edition.py >> $GITHUB_ENV
