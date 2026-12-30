@@ -1,15 +1,18 @@
-﻿; Installeur Windows de l'ingénieur de course IA (fabriqué par Inno Setup sur GitHub).
+﻿; Installeur Windows de suboptimal, l'ingénieur de course IA (fabriqué par Inno Setup sur GitHub).
 ; Installe dans le dossier de l'utilisateur : aucun droit administrateur demandé.
 
 #ifndef MyVersion
   #define MyVersion "0.2"
 #endif
-; Édition (edition.py) : la fabrication donne ces trois valeurs
+; Édition (edition.py) : la fabrication donne ces quatre valeurs
 #ifndef Code
   #define Code "IngenieurCourseIA"
 #endif
 #ifndef Nom
-  #define Nom "Ingénieur de course IA"
+  #define Nom "suboptimal"
+#endif
+#ifndef AncienNom
+  #define AncienNom "Ingénieur de course IA"
 #endif
 #ifndef Identifiant
   #define Identifiant "6E2C4B1A-6A55-4C1E-9B7E-2B9F3E1D7A42"
@@ -23,6 +26,9 @@ AppPublisher=setcho200
 DefaultDirName={localappdata}\Programs\{#Code}
 DefaultGroupName={#Nom}
 DisableProgramGroupPage=yes
+UsePreviousGroup=no
+SetupIconFile=suboptimal.ico
+UninstallDisplayIcon={app}\{#Code}.exe
 PrivilegesRequired=lowest
 OutputDir=..\dist
 OutputBaseFilename={#Code}-Setup
@@ -39,6 +45,11 @@ Name: "bureau"; Description: "Créer un raccourci sur le Bureau"; GroupDescripti
 
 [Files]
 Source: "..\dist\{#Code}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+; Les raccourcis au nom d'avant (jusqu'à la V0.10). Le dossier de l'appli et les réglages, eux, ne bougent pas.
+[InstallDelete]
+Type: files; Name: "{autodesktop}\{#AncienNom}.lnk"
+Type: filesandordirs; Name: "{autoprograms}\{#AncienNom}"
 
 [Icons]
 Name: "{group}\{#Nom}"; Filename: "{app}\{#Code}.exe"

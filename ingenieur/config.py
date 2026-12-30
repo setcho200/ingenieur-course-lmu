@@ -12,8 +12,9 @@ from pathlib import Path
 import edition
 
 DEFAUTS = {
+    # manette « Clavier » : bouton = code de la touche, touche = son nom affiché
     # appareil : vide = n'importe quel volant ou boîtier (détection automatique) ; marque : pour l'aide aux pilotes
-    "volant": {"manette": "", "bouton": "-1", "appareil": "", "marque": ""},
+    "volant": {"manette": "", "bouton": "-1", "appareil": "", "marque": "", "touche": ""},
     "micro": {"appareil": ""},
     "ecoute": {"modele": "small", "materiel": "cpu"},
     # choix : la voix des deux agents ("" = Julien, "secours" = Rémy en ligne), voir ingenieur/voix.py
@@ -41,8 +42,10 @@ DEFAUTS = {
     "ingenieur": {"prenom": "", "style": "normal", "ton": "calme", "pression": "kPa"},
     # mode_bouton : maintenir (parler tant qu'on appuie) ou bascule (un appui ouvre, un appui ferme)
     # bouton_strategie : 2e bouton pour parler directement au stratège (-1 = aucun, routage automatique)
-    "radio": {"mode_bouton": "maintenir", "auto": "non", "manette_strategie": "", "bouton_strategie": "-1"},
-    "interface": {"taille": "1.0"},
+    "radio": {"mode_bouton": "maintenir", "auto": "non", "manette_strategie": "", "bouton_strategie": "-1",
+              "touche_strategie": ""},
+    # regle : oui = la page de premier lancement a été passée
+    "interface": {"taille": "1.0", "regle": "non"},
     # Mémoire longue (telemetrie/memoire_longue.py) : ce que l'ingénieur retient d'une session à l'autre.
     # actif : oui / non. dossier_resultats : dossier des fichiers de résultats de LMU
     # (…\Le Mans Ultimate\UserData\Log\Results) ; vide = trouvé tout seul via Steam.

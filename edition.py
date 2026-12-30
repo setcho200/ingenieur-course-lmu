@@ -8,8 +8,9 @@ jamais à l'autre. Ce fichier est le SEUL qui dit laquelle on fabrique ; la bran
 ci-dessous. Il est aussi lu par la fabrication Windows (.github/workflows/exe-windows.yml).
 """
 
-CODE = "IngenieurCourseIA"          # exe, dossier d'installation et dossier des réglages (%APPDATA%)
-NOM = "Ingénieur de course IA"      # menu Démarrer, Bureau, titre de la fenêtre
+CODE = "IngenieurCourseIA"          # exe, dossier d'installation et dossier des réglages (%APPDATA%) : ne jamais changer
+NOM = "suboptimal"                  # menu Démarrer, Bureau, titre de la fenêtre
+ANCIEN_NOM = "Ingénieur de course IA"   # nom jusqu'à la V0.10 : l'installeur retire ses raccourcis
 IDENTIFIANT = "6E2C4B1A-6A55-4C1E-9B7E-2B9F3E1D7A42"    # pour Windows : le même = une mise à jour, un autre = une autre appli
 BRANCHE = "main"                    # la seule branche qui publie cette édition
 ETIQUETTE = "v"                     # versions publiées : v0.10.0
@@ -17,6 +18,6 @@ PRINCIPALE = True                   # affichée comme « dernière version » su
 
 
 if __name__ == "__main__":          # python edition.py >> $GITHUB_ENV
-    for cle in ("CODE", "NOM", "IDENTIFIANT", "BRANCHE", "ETIQUETTE", "PRINCIPALE"):
+    for cle in ("CODE", "NOM", "ANCIEN_NOM", "IDENTIFIANT", "BRANCHE", "ETIQUETTE", "PRINCIPALE"):
         valeur = globals()[cle]
         print(f"EDITION_{cle}={str(valeur).lower() if isinstance(valeur, bool) else valeur}")

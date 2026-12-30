@@ -7,6 +7,7 @@ Un volant branché ou débranché pendant que l'application tourne est pris en c
 """
 
 import os
+import sys
 import threading
 import time
 
@@ -14,6 +15,17 @@ os.environ.setdefault("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1")
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
 import pygame  # noqa: E402
+
+
+# Touches du clavier : lues même quand le jeu est au premier plan (Windows seulement)
+CLAVIER = "Clavier"
+
+
+def touche_appuyee(code):
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    return bool(ctypes.windll.user32.GetAsyncKeyState(code) & 0x8000)
 
 
 # Marques de volants et d'accessoires : (nom affiché, mots du nom de l'appareil, identifiants USB du fabricant,
@@ -113,6 +125,8 @@ class SurveillanceManettes(threading.Thread):
         self.capturer(filtre)
 
     def est_appuye(self, nom, bouton):
+        if nom == CLAVIER:
+            return touche_appuyee(bouton)
         with self._verrou:
             return (nom, bouton) in self._appuyes
 

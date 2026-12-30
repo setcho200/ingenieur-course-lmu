@@ -11,13 +11,12 @@ Pont.etat() et affiche ce qu'elle reçoit ; ses boutons appellent Pont.agir(), P
   l'appli ouverte pendant les essais pour que la course en profite (telemetrie/acquis.py).
 - Endurance : trois tableaux de bord (Préparer, En direct, Revoir), chiffres calculés par ingenieur/tableau.py,
   et un assistant par page (ingenieur/assistant.py).
-- L'ancienne fenêtre (app.py --classique) garde tous les réglages avancés.
+- Tous les réglages sont sur une page (Réglages) ; au premier lancement, la page Départ les fait passer un par un.
 """
 
 import json
 import os
 import re
-import subprocess
 import sys
 import threading
 import time
@@ -28,6 +27,7 @@ from pathlib import Path
 import edition
 from ingenieur import affichage, assistant, config, diagnostic, dossier, envoi, recolte, tableau
 from ingenieur.carnet import Carnet, quelle_ia
+from ingenieur.manettes import CLAVIER, MARQUES
 from telemetrie.archive import DOSSIER, Archives
 from telemetrie.autodiagnostic import Autodiagnostic
 from telemetrie.circuits import identifiant
@@ -40,19 +40,42 @@ CONFIRMER_S = 15           # « Effacer ces données » demande un deuxième cli
 CAPTURE_S = 15             # temps laissé pour appuyer sur le bouton du volant
 GENRES_REPONSE = {"inge": "Ingénieur", "annonce": "Ingénieur", "strategie": "Stratège", "annonce_strategie": "Stratège"}
 
-REGLAGES = (  # (nom affiché, section, clé, [(valeur, libellé), ...])
-    ("Longueur des réponses", "ingenieur", "style",
-     [("court", "Très courtes"), ("normal", "Normales"), ("detaille", "Détaillées")]),
-    ("Ton", "ingenieur", "ton", [("calme", "Calme"), ("motivant", "Motivant"), ("direct", "Direct")]),
-    ("Il parle de lui-même", "annonces", "niveau",
+REGLAGES = (  # (carte de la page Réglages, nom affiché, section, clé, [(valeur, libellé), ...], précision)
+    ("volant", "Façon de parler", "radio", "mode_bouton",
+     [("maintenir", "Maintenir pour parler"), ("bascule", "Un appui ouvre, un appui ferme")], ""),
+    ("micro", "Précision de l'écoute", "ecoute", "modele",
+     [("tiny", "Minimale (75 Mo)"), ("base", "Rapide (145 Mo)"), ("small", "Conseillée (480 Mo)"),
+      ("medium", "Maximale (1,5 Go)")], "Si la compréhension est lente, prends « Rapide »."),
+    ("micro", "Calculée par", "ecoute", "materiel",
+     [("cpu", "Le processeur (conseillé)"), ("cuda", "La carte graphique NVIDIA")],
+     "La carte graphique est plus rapide, mais le jeu s'en sert déjà."),
+    ("voix", "Volume de la voix", "voix", "volume", [(str(v), f"{v} %") for v in (60, 80, 100, 120, 150)], ""),
+    ("voix", "Effet radio", "voix", "effet_radio",
+     [("0", "Voix propre"), ("35", "Léger"), ("60", "Radio"), ("80", "Radio franche")], ""),
+    ("ingenieur", "Longueur des réponses", "ingenieur", "style",
+     [("court", "Très courtes"), ("normal", "Normales"), ("detaille", "Détaillées")], ""),
+    ("ingenieur", "Ton", "ingenieur", "ton", [("calme", "Calme"), ("motivant", "Motivant"), ("direct", "Direct")], ""),
+    ("ingenieur", "Il parle de lui-même", "annonces", "niveau",
      [("aucune", "Jamais"), ("critiques", "Alertes et « box » seulement"), ("importantes", "Quand ça compte"),
-      ("toutes", "Souvent")]),
-    ("Volume de la voix", "voix", "volume", [(str(v), f"{v} %") for v in (60, 80, 100, 120, 150)]),
-    ("Effet radio", "voix", "effet_radio",
-     [("0", "Voix propre"), ("35", "Léger"), ("60", "Radio"), ("80", "Radio franche")]),
-    ("Bouton du volant", "radio", "mode_bouton",
-     [("maintenir", "Maintenir pour parler"), ("bascule", "Un appui ouvre, un appui ferme")]),
+      ("toutes", "Souvent")], ""),
+    ("ingenieur", "Qui te répond", "agents", "mode",
+     [("deux", "L'ingénieur et le stratège"), ("ingenieur_seul", "L'ingénieur seul")],
+     "À deux, ta question va toute seule au bon."),
+    ("ingenieur", "Pressions des pneus", "ingenieur", "pression", [("kPa", "kPa"), ("psi", "psi"), ("bar", "bar")], ""),
+    ("ingenieur", "Analyse continue par l'IA", "veille", "niveau",
+     [("arret", "Arrêt"), ("eco", "Éco"), ("normal", "Normale"), ("intense", "Intense")], ""),
+    ("appli", "Taille de l'affichage", "interface", "taille",
+     [("0.92", "Compact"), ("1.0", "Normal"), ("1.12", "Grand")], ""),
+    ("appli", "Radio à l'ouverture", "radio", "auto",
+     [("non", "Je la lance moi-même"), ("oui", "Dès que tout est prêt")], ""),
 )
+CARTES = ("claude", "volant", "micro", "voix", "jeu", "ingenieur", "appli")     # l'ordre de la page Réglages
+BOUTONS = {  # ce qu'on peut lier : (nom affiché, section et clé de l'appareil, du bouton et de la touche)
+    "radio": ("Parler à l'ingénieur", ("volant", "manette"), ("volant", "bouton"), ("volant", "touche")),
+    "strategie": ("Parler au stratège", ("radio", "manette_strategie"), ("radio", "bouton_strategie"),
+                  ("radio", "touche_strategie")),
+}
+QUESTION_TEST = "Combien de tours je peux encore faire avec mon essence ?"
 
 GARDER = ("Garder mes données pour améliorer l'appli", [("oui", "Oui, sur ce PC seulement"), ("non", "Non")])
 
@@ -98,6 +121,8 @@ class Pont:
         self._erreur = ""
         self._journal = []
         self._capture = 0.0
+        self._capture_pour = "radio"    # le bouton en train d'être choisi (BOUTONS)
+        self._auto_fait = False         # radio lancée toute seule à l'ouverture : une fois par ouverture
         self._effacer_jusqua = 0.0
         self._connexion_jusqua = 0.0
         self._micros, self._sorties = [], []
@@ -142,7 +167,10 @@ class Pont:
                 "question": self._question, "reponse": self._reponse, "qui": self._qui,
                 "erreur": self._erreur, "niveau": round(min(1.0, self._niveau * 2), 2),
                 "lignes": len(self._journal),
-                "capture": self._capture > time.monotonic(),
+                "capture": self._capture_pour if self._capture > time.monotonic() else "",
+                "appui": {quoi: self._appuye(quoi) for quoi in BOUTONS},
+                "regle": self._cfg.get("interface", "regle") == "oui",
+                "taille": self._cfg.get("interface", "taille"),
                 "suivi": self._suivi() is not None,
                 "essais": self._essais,
                 "demande": dict(self._demande) if self._demande else None,
@@ -156,8 +184,8 @@ class Pont:
 
     def panneau(self, cle):
         """Contenu du panneau ouvert en touchant une lampe : un texte, des menus, des boutons."""
-        if cle == "reglages":
-            return self._panneau_reglages()
+        if cle in ("ingenieur", "appli"):
+            return self._panneau_general(cle)
         if cle == "donnees":
             return self._panneau_donnees()
         lampe = self._lampes.get(cle)
@@ -170,8 +198,9 @@ class Pont:
             p["menus"] = [["source", "Que lire ?", self._cfg["telemetrie"]["source"],
                            [["lmu", "Le Mans Ultimate"], ["simulation", "Une fausse course, pour essayer"]]]]
             en_cours = self._controle and self._controle.bilan()["en_cours"]
-            p["boutons"] = [["ne_plus_controler", "Arrêter la vérification"] if en_cours
-                            else ["controler", "Vérifier la télémétrie"], ["lancer_jeu", "Lancer le jeu"]]
+            p["boutons"] = [["lancer_jeu", "Lancer le jeu"], ["ne_plus_controler", "Arrêter la vérification"] if en_cours
+                            else ["controler", "Vérifier la télémétrie"]]
+            p["aide_titre"] = "Le jeu n'envoie rien ?"
             p["aide"] = diagnostic.AIDE_LMU
         elif cle == "micro":
             p["menus"] = [["micro", "Micro", self._trouver(self._cfg["micro"]["appareil"], self._micros),
@@ -186,10 +215,76 @@ class Pont:
                            [["", PAR_DEFAUT]] + [[n, n] for n in self._sorties]]]
             p["boutons"] = [["ecouter", "Écouter"]]
         elif cle == "volant":
-            p["boutons"] = [["choisir_bouton", "Choisir le bouton"]]
-            if self._cfg.getint("volant", "bouton") >= 0:
-                p["boutons"].append(["effacer_bouton", "Oublier ce bouton"])
+            self._panneau_volant(p)
+        p["menus"] += self._menus(cle)
         return p
+
+    def reglages(self):
+        """Toute la page Réglages : une carte par sujet, avec son état."""
+        cartes = []
+        for cle in CARTES:
+            lampe = self._lampes.get(cle)
+            cartes.append({"cle": cle, "ok": lampe is None or lampe["ok"], "attente": bool(lampe and lampe["attente"]),
+                           "lampe": lampe is not None, **self.panneau(cle)})
+        return cartes
+
+    def recu(self):
+        """Ce que l'ingénieur reçoit du jeu avant de répondre : [{titre, lignes, alerte}], ou None si rien n'est suivi."""
+        suivi = self._suivi()
+        if suivi is None:
+            return None
+        from telemetrie.themes import resume_affichage
+        return resume_affichage(suivi)
+
+    def _menus(self, carte):
+        menus = []
+        for c, nom, section, cle, choix, precision in REGLAGES:
+            if c != carte:
+                continue
+            valeur = self._cfg.get(section, cle)
+            if valeur not in [v for v, _ in choix]:  # réglage fait à la main dans config.ini
+                choix = choix + [(valeur, f"{valeur} (réglé à la main)")]
+            if cle == "niveau" and section == "veille":
+                from ingenieur import veille
+                precision = veille.estimation(valeur)["texte"]
+            menus.append([f"{section}.{cle}", nom, valeur, [list(x) for x in choix], precision])
+        return menus
+
+    def _liaison(self, quoi):
+        """(appareil, bouton, nom affiché) du bouton choisi, ou (None, -1, "")."""
+        c, (_, appareil, bouton, touche) = self._cfg, BOUTONS[quoi]
+        try:
+            b = c.getint(*bouton)
+        except ValueError:
+            b = -1
+        if b < 0:
+            return None, -1, ""
+        nom = c.get(*appareil)
+        return nom, b, f"Touche {c.get(*touche) or b}" if nom == CLAVIER else f"{nom}, bouton {b + 1}"
+
+    def _appuye(self, quoi):
+        nom, b, _ = self._liaison(quoi)
+        return nom is not None and self._manettes.est_appuye(nom, b)
+
+    def _panneau_volant(self, p):
+        c = self._cfg
+        p["titre"] = "Tes touches"
+        p["liaisons"] = [[quoi, BOUTONS[quoi][0], self._liaison(quoi)[2], "" if quoi == "radio" else "Facultatif"] for quoi in BOUTONS]
+        appareils = self._manettes.appareils()
+        if appareils:
+            choisi = c.get("volant", "appareil")
+            liste = [["", "N'importe lequel"]] + [[a["nom"], f"{a['marque']}, {a['nom']}"] for a in appareils]
+            if choisi and choisi not in [x for x, _ in liste]:
+                liste.append([choisi, f"{choisi} (débranché)"])
+            p["menus"].append(["appareil", "Appareil à écouter", choisi, liste])
+        else:           # Windows ne voit aucun volant : sa marque dit quel logiciel installer
+            marque = c.get("volant", "marque")
+            fiches = {f[0]: f for f in MARQUES if f[3] != "aucun"}
+            p["menus"].append(["marque", "Marque de ton volant", marque if marque in fiches else "",
+                               [["", "À choisir"]] + [[m, m] for m in fiches]])
+            if marque in fiches:
+                p["boutons"].append(["logiciel_volant", f"Télécharger {fiches[marque][3]}"])
+                p["texte"] += f" Installe {fiches[marque][3]}, puis branche ton volant."
 
     def _nom_ia(self):
         from ingenieur.fournisseurs import nom_court
@@ -223,7 +318,9 @@ class Pont:
             installe = self._module_abonnement()[1]()
             p["boutons"] = [["connecter", "Se connecter" if installe else f"Installer {infos['abonnement']}"],
                             ["verifier", "Vérifier"]]
-        p["boutons"].append(["classique", "Réglages avancés"])
+        if f != "claude" and mode == "api":
+            p["boutons"].append(["lister_modeles", "Actualiser les modèles"])
+        p["boutons"].append(["tester_ia", "Poser une question test"])
         p["aide_titre"], p["aide"] = "Comment faire ?", F.aide(f, mode)
 
     def _changer_ia(self, action, valeur):
@@ -322,12 +419,13 @@ class Pont:
         if suivi:
             suivi.arreter()
 
-    def direct(self):
+    def direct(self, endurance=True):
+        """endurance : False en mode Course, où le planning préparé pour ce circuit ne compte pas."""
         suivi = self._suivi()
         if suivi is None or not suivi.pret():
             return None
         with suivi._verrou:         # l'écran et les valeurs du jeu gardées à côté viennent de la même lecture
-            d = tableau.direct(suivi, self._equipe(suivi))
+            d = tableau.direct(suivi, self._equipe(suivi) if endurance else None)
             return d and {**d, "lu": affichage.lectures(suivi.dernier)}
 
     def affiche(self, page, dashboard, lu, tuiles):
@@ -468,17 +566,35 @@ class Pont:
     def _agir(self, cle, action, valeur):
         if action == "reglage":  # valeur = [section, clé, valeur]
             section, nom, v = valeur
-            permis = next((c for _, s, k, c in REGLAGES if (s, k) == (section, nom)), None)
+            permis = next((c for _, _, s, k, c, _ in REGLAGES if (s, k) == (section, nom)), None)
             if permis is None or v not in [x for x, _ in permis]:
                 return "Réglage inconnu."
             self._modifier(section, nom, v)
             radio = self._radio
             if radio and nom == "effet_radio" and radio.voix is not None:
                 radio.voix.effet_radio = float(v)
+            if radio and section == "veille" and getattr(radio, "veille", None) is not None:
+                radio.veille.changer_niveau(v)
+            if section == "ecoute":
+                self._verifier_micro()
         elif action in ("ia", "mode_ia", "modele_ia", "cle_ia", "page_cle"):
             return self._changer_ia(action, valeur)
-        elif action == "classique":
-            self._ouvrir_classique()
+        elif action == "tester_ia":
+            self._tester_ia()
+        elif action == "lister_modeles":
+            self._lister_modeles()
+        elif action == "prenom":
+            self._modifier("ingenieur", "prenom", " ".join(str(valeur or "").split())[:30])
+        elif action == "regle":         # la page de premier lancement est passée (ou à revoir)
+            self._modifier("interface", "regle", "oui" if valeur else "non")
+        elif action == "ouvrir_dossier":
+            config.dossier().mkdir(parents=True, exist_ok=True)
+            self._ouvrir_fichier(config.dossier())
+        elif action == "ouvrir_journal":
+            journal = config.dossier() / "journal.txt"
+            if not journal.exists():
+                return "Il n'y a pas encore de journal technique."
+            self._ouvrir_fichier(journal)
         elif action == "garder":
             if valeur not in ("oui", "non"):
                 return "Réglage inconnu."
@@ -547,22 +663,37 @@ class Pont:
         elif action == "ecouter":
             self._ecouter()
         elif action == "choisir_bouton":
-            self._capturer()
+            self._capturer(valeur or "radio")
+        elif action == "annuler_bouton":
+            self._fin_capture()
         elif action == "effacer_bouton":
-            self._modifier("volant", "bouton", -1)
+            self._modifier(*BOUTONS[valeur or "radio"][2], -1)
             self._verifier_volant()
+        elif action == "appareil":
+            if valeur and valeur not in [a["nom"] for a in self._manettes.appareils()]:
+                return "Cet appareil n'est pas branché."
+            self._modifier("volant", "appareil", valeur)
+        elif action == "marque":
+            if valeur and valeur not in [f[0] for f in MARQUES]:
+                return "Marque inconnue."
+            self._modifier("volant", "marque", valeur)
+        elif action == "logiciel_volant":
+            page = next((f[4] for f in MARQUES if f[0] == self._cfg.get("volant", "marque")), "")
+            if page:
+                webbrowser.open(page)
         else:
             return "Action inconnue."
 
-    def _panneau_reglages(self):
-        menus = []
-        for nom, section, cle, choix in REGLAGES:
-            valeur = self._cfg.get(section, cle)
-            if valeur not in [v for v, _ in choix]:  # valeur réglée finement dans la fenêtre classique
-                choix = choix + [(valeur, f"{valeur} (réglé à la main)")]
-            menus.append([f"{section}.{cle}", nom, valeur, [list(c) for c in choix]])
-        return {"titre": "Réglages", "texte": "Le volume, le ton et la longueur changent à la prochaine prise de piste.",
-                "menus": menus, "boutons": [["classique", "Tous les réglages"]]}
+    def _panneau_general(self, cle):
+        """Les deux cartes sans lampe : la personnalité de l'ingénieur, et l'appli elle-même."""
+        if cle == "ingenieur":
+            return {"titre": "Ton ingénieur", "texte": "Les changements s'appliquent à la prochaine prise de piste.",
+                    "champs": [["prenom", "Ton prénom", "Il ne le dit que quand c'est utile", "Enregistrer",
+                                self._cfg.get("ingenieur", "prenom")]],
+                    "menus": self._menus(cle), "boutons": []}
+        return {"titre": "L'appli", "texte": f"Version {self._version}.", "menus": self._menus(cle),
+                "boutons": [["revoir_depart", "Refaire le réglage de départ"], ["voir_recu", "Voir ce que l'ingénieur reçoit"],
+                            ["ouvrir_dossier", "Dossier des réglages"], ["ouvrir_journal", "Journal technique"]]}
 
     # ------------------------------------------------------------------ les données de l'utilisateur
     def _panneau_donnees(self):
@@ -690,10 +821,6 @@ class Pont:
         if radio:
             radio.cfg = self._cfg
 
-    def _ouvrir_classique(self):
-        commande = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, sys.argv[0]]
-        subprocess.Popen(commande + ["--classique"])
-
     # ------------------------------------------------------------------ outils
     def _tache(self, nom, fonction, fin=None):
         """fonction() en arrière-plan, une seule à la fois par nom ; puis fin(résultat ou exception)."""
@@ -738,7 +865,7 @@ class Pont:
                 "micro": ("Il manque l'écoute.", "telecharger", "Télécharger") if self._micros and not self._modele_present()
                 else ("Il manque ton micro.", "verifier", "Chercher à nouveau"),
                 "voix": ("Il manque sa voix.", "ecouter", "Essayer"),
-                "volant": ("Il manque ton volant.", "choisir_bouton", "Choisir le bouton"),
+                "volant": ("Il manque ton bouton radio.", "choisir_bouton", "Choisir le bouton"),
             }[cle]
             return {"cle": cle, "titre": titre, "aide": l["texte"], "action": action, "bouton": bouton}
         return None
@@ -751,8 +878,7 @@ class Pont:
                 radio = self._radio
                 if n % 4 == 0:
                     if self._capture and time.monotonic() > self._capture:
-                        self._manettes.annuler_capture()
-                        self._capture = 0.0
+                        self._fin_capture()
                     if not self._capture:
                         self._verifier_volant()
                     if not radio and self._cfg["telemetrie"]["source"] == "lmu":
@@ -760,10 +886,17 @@ class Pont:
                         if self._lampes["jeu"]["ok"] and not self._suivi_refuse:
                             self.suivre()
                     self._essais = self._resumer_essais()
+                    self._lancer_toute_seule()
                 if n % 8 == 0 and time.monotonic() < self._connexion_jusqua and not self._lampes["claude"]["ok"]:
                     self._verifier_claude(discret=True)
             except Exception:
                 traceback.print_exc()
+
+    def _lancer_toute_seule(self):
+        """« Radio à l'ouverture » : une seule fois, quand toutes les lampes sont allumées."""
+        if not self._auto_fait and self._cfg.get("radio", "auto") == "oui" and all(l["ok"] for l in self._lampes.values()):
+            self._auto_fait = True
+            self.rouler()
 
     def _resumer_essais(self):
         """{circuit, course, tours, avant} : les tours propres gardés dans cette session, et ce que les
@@ -831,6 +964,48 @@ class Pont:
                 self._lampe("claude", r[0] in ("vert", "orange"), r[1])
 
         self._tache("claude", verifier, fin)
+
+    def _tester_ia(self):
+        """Une vraie question sur une fausse course, pour vérifier que l'IA répond."""
+        self._lampe("claude", False, f"Je lui demande : « {QUESTION_TEST} »", attente=True)
+        cfg = self._cfg
+
+        def test():
+            from ingenieur.contexte import construire_contexte
+            from ingenieur.moteur import creer_ingenieur
+            from ingenieur.sources import ouvrir_suivi
+            suivi = ouvrir_suivi("simulation", demarrer=False)
+            suivi.source.avance_rapide(suivi.ingerer)
+            ia = creer_ingenieur(cfg)
+            try:
+                debut = time.monotonic()
+                return ia.repondre(QUESTION_TEST, construire_contexte(suivi), au_fil=lambda x: None), time.monotonic() - debut
+            finally:
+                if hasattr(ia, "fermer"):
+                    ia.fermer()
+
+        def fin(r):
+            if isinstance(r, Exception):
+                from ingenieur.cerveau import message_erreur
+                self._lampe("claude", False, f"Pas de réponse. {message_erreur(r)}")
+            else:
+                self._lampe("claude", True, f"Réponse en {r[1]:.1f} s : « {r[0]} »".replace(".", ",", 1))
+
+        self._tache("test_ia", test, fin)
+
+    def _lister_modeles(self):
+        from ingenieur import fournisseurs as F
+        f = F.fournisseur_choisi(self._cfg)
+        cle_api = F.cle(self._cfg, f)
+
+        def fin(r):
+            if isinstance(r, Exception):
+                self._lampe("claude", False, str(r))
+                return
+            self._modifier("cerveau", f"liste_{f}", ",".join(r))
+            self._lampe("claude", True, f"{len(r)} modèles trouvés. Choisis-en un dans la liste.")
+
+        self._tache("modeles", lambda: F.lister_modeles(f, cle_api), fin)
 
     def _connecter(self):
         _, trouver, installer, connecter = self._module_abonnement()
@@ -992,7 +1167,9 @@ class Pont:
         c = self._cfg
         appareils = self._manettes.appareils()
         nom, b = c["volant"]["manette"], c.getint("volant", "bouton")
-        if self._manettes.erreur:
+        if b >= 0 and nom == CLAVIER:
+            self._lampe("volant", True, f"{self._liaison('radio')[2]}, même en jeu.")
+        elif self._manettes.erreur:
             self._lampe("volant", False, f"Lecture du volant impossible : {self._manettes.erreur}")
         elif b >= 0 and nom in [a["nom"] for a in appareils]:
             marque = next(a["marque"] for a in appareils if a["nom"] == nom)
@@ -1002,22 +1179,42 @@ class Pont:
         elif appareils:
             self._lampe("volant", False, f"{appareils[0]['marque']} trouvé. Choisis le bouton qui ouvrira la radio.")
         else:
-            self._lampe("volant", False, "Aucun volant branché. Tu peux parler avec la barre d'espace.")
+            self._lampe("volant", False, "Aucun volant branché. Tu peux choisir une touche du clavier.")
 
-    def _capturer(self):
-        if self._manettes.erreur:
+    def _capturer(self, quoi):
+        """Le prochain bouton du volant, ou la prochaine touche du clavier (touche()), devient ce bouton."""
+        if quoi not in BOUTONS:
             return
-        appareil = self._cfg.get("volant", "appareil", fallback="")
+        self._fin_capture()
+        self._capture_pour = quoi
         self._capture = time.monotonic() + CAPTURE_S
-        self._lampe("volant", False, "Appuie maintenant sur le bouton de ton choix.")
+        if quoi == "radio":
+            self._lampe("volant", False, "Appuie maintenant sur le bouton de ton choix.")
+        if not self._manettes.erreur:
+            self._manettes.capturer_sur(self._cfg.get("volant", "appareil") or None, self._bouton_recu)
 
-        def recu(nom, bouton):
-            self._modifier("volant", "manette", nom)
-            self._modifier("volant", "bouton", bouton)
-            self._capture = 0.0
-            self._verifier_volant()
+    def _bouton_recu(self, nom, bouton, touche=""):
+        quoi = self._capture_pour
+        for autre in BOUTONS:           # un bouton ne sert qu'à une chose : l'ancien usage est oublié
+            if autre != quoi and self._liaison(autre)[:2] == (nom, bouton):
+                self._modifier(*BOUTONS[autre][2], -1)
+        for cle, valeur in zip(BOUTONS[quoi][1:], (nom, bouton, touche)):
+            self._modifier(*cle, valeur)
+        self._fin_capture()
 
-        self._manettes.capturer_sur(appareil or None, recu)
+    def touche(self, code, nom):
+        """Une touche du clavier appuyée dans la page pendant qu'on choisit un bouton. Échap annule."""
+        if self._capture <= time.monotonic() or type(code) is not int or not 8 <= code <= 254:
+            return
+        if code == 27:
+            self._fin_capture()
+        else:
+            self._bouton_recu(CLAVIER, code, str(nom)[:20])
+
+    def _fin_capture(self):
+        self._manettes.annuler_capture()
+        self._capture = 0.0
+        self._verifier_volant()
 
     # ------------------------------------------------------------------ appelé par la radio (autres fils)
     def _recevoir_niveau(self, niveau):
