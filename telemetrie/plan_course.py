@@ -20,6 +20,7 @@ import math
 
 import numpy as np
 
+from .arrets import ENERGIE_S, FIXE_S, PNEUS_S
 from .acquis import ECART_USURE, POIDS_USURE_MAX, TOURS_POUR_JUGER, completer
 from .memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets
 
@@ -31,7 +32,7 @@ PNEUS_FROIDS_S = 1.5           # HYPOTHÈSE : perte du tour de sortie avec des p
 DEGRADATION_DEFAUT = 0.05      # HYPOTHÈSE : s par tour d'âge, tant que rien n'est mesuré
 USURE_MINI_PCT = 25            # on ne prévoit jamais de descendre sous ce reste de gomme
 VOIE_STANDS_DEFAUT_S = 25.0    # HYPOTHÈSE : perte dans la voie des stands, sans l'arrêt
-ARRET_DEFAUT = (10.0, 30.0, 8.0)   # HYPOTHÈSE : fixe, plein complet, quatre pneus (s)
+ARRET_DEFAUT = (FIXE_S, ENERGIE_S, PNEUS_S)   # fixe, plein complet, quatre pneus (s) : relevés dans LMU, voir arrets.py
 FCY_COUT = 0.42                # sous FCY, une seconde aux stands n'en coûte que 0,42 (les autres sont à 80 km/h)
 FCY_COUT_ATTENDU = 0.55        # au moment de décider : il peut finir pendant l'arrêt, qui redevient plus cher
 FCY_DUREE_S = 300.0            # HYPOTHÈSE : passé ce temps, il risque de finir d'une seconde à l'autre
@@ -74,21 +75,13 @@ def _passages(fraction, tour_s, autonomie, relais, perte, jusqua):
     return passages
 
 
-def fin_de_course(suivi, tour_moyen, autonomie=None, relais=None, perte=None):
-    """Tours restants dans une course au temps.
-
-    La course s'arrête quand le LEADER passe la ligne une fois le chrono écoulé ; je termine à mon passage
-    suivant. Compter à mon seul rythme se trompe d'un tour dès que je suis loin derrière lui, et oublier les
-    arrêts à venir annonce des tours qui n'existeront pas."""
+def fin_leader(suivi, relais=None, perte=None):
+    """Dans combien de secondes le leader passera la ligne une fois le chrono écoulé, ou None (inconnu, ou c'est moi)."""
     from .muret import fiche_rival
     e = suivi.dernier
-    chrono = e["session"].get("temps_restant_s")
-    j = e["joueur"]
-    if chrono is None or not tour_moyen:
+    chrono, L, fin = e["session"].get("temps_restant_s"), suivi.longueur or 1.0, None
+    if chrono is None:
         return None
-    L = suivi.longueur or 1.0
-    f = min(1.0, max(0.0, (j.get("distance_tour_m") or 0) / L))
-    fin_leader = None
     tete = next((l for l in e.get("classement", []) if l.get("position") == 1), None)
     if tete and not tete.get("est_joueur"):
         v = suivi.voitures.get(tete["_id"])
@@ -96,16 +89,33 @@ def fin_de_course(suivi, tour_moyen, autonomie=None, relais=None, perte=None):
         son_tour = _mediane(tours) or tete.get("meilleur_tour_s")
         if son_tour:
             fiche = fiche_rival(suivi, tete)
-            fin_leader = _passages(min(1.0, (tete.get("distance_tour_m") or 0) / L), son_tour,
+            fin = _passages(min(1.0, (tete.get("distance_tour_m") or 0) / L), son_tour,
                                    fiche.get("autonomie_tours"), fiche.get("relais_typique_tours") or relais,
                                    fiche.get("perte_stands_s") or perte, chrono)[-1]
+    return fin
+
+
+def fin_de_course(suivi, tour_moyen, autonomie=None, relais=None, perte=None):
+    """Tours restants dans une course au temps.
+
+    La course s'arrête quand le LEADER passe la ligne une fois le chrono écoulé ; je termine à mon passage
+    suivant. Compter à mon seul rythme se trompe d'un tour dès que je suis loin derrière lui, et oublier les
+    arrêts à venir annonce des tours qui n'existeront pas."""
+    e = suivi.dernier
+    chrono = e["session"].get("temps_restant_s")
+    j = e["joueur"]
+    if chrono is None or not tour_moyen:
+        return None
+    L = suivi.longueur or 1.0
+    f = min(1.0, max(0.0, (j.get("distance_tour_m") or 0) / L))
+    fin_tete = fin_leader(suivi, relais, perte)
     if e.get("drapeaux", {}).get("full_course_yellow"):     # au ralenti, il passera moins de tours
         chrono = max(0.0, chrono - FCY_RESTE_S)
-        fin_leader = None if fin_leader is None else max(0.0, fin_leader - FCY_RESTE_S)
+        fin_tete = None if fin_tete is None else max(0.0, fin_tete - FCY_RESTE_S)
     if suivi.drapeau_a_damier:                              # le leader a fini : ce tour est le dernier
         return {"tours_avant_arrivee": 1 - f, "tour_arrivee": j["tours_completes"] + 1,
                 "risque_tour_de_plus": False, "avance_sur_drapeau": 0.5}
-    drapeau = fin_leader if fin_leader is not None else chrono
+    drapeau = fin_tete if fin_tete is not None else chrono
     miens = _passages(f, tour_moyen, autonomie, relais, perte, drapeau)
     n = len(miens)
     return {"tours_avant_arrivee": n - f, "tour_arrivee": j["tours_completes"] + n,
@@ -139,14 +149,11 @@ def cout_arret(suivi):
         coef = np.clip(coef, [0.0, 0.0, 0.0], [120.0, 150.0, 60.0])
     else:
         coef = a_priori
-        estime = suivi.dernier.get("carburant", {}).get("arret_estime_s")
-        if estime:
-            estime -= suivi.dernier.get("degats", {}).get("reparation_estimee_s") or 0     # comptée à part
-        if estime and estime > 0 and not appris:
-            coef = a_priori * min(3.0, max(0.5, estime / a_priori.sum()))
     voie = _mediane(voies)
     if voie is None and appris:
         voie = appris.get("voie_s")
+    if voie is None and suivi.carte:
+        voie = suivi.carte.voie_s()
     return {"voie_s": VOIE_STANDS_DEFAUT_S if voie is None else voie, "fixe_s": float(coef[0]),
             "plein_s": float(coef[1]), "pneus_s": float(coef[2]), "arrets_mesures": len(lignes),
             "voie_mesuree": bool(voies), "des_essais": bool(appris) and appris.get("voie_s") is not None}
@@ -181,13 +188,18 @@ def _sous_fcy(suivi, tour):
     return any(a < fin and (b is None or b > debut) for a, b in suivi.periodes_fcy)
 
 
-def pneus(suivi):
-    """(s perdues par tour d'âge, s par litre à bord, âge maxi, d'où ça vient : "course", "essais" ou None)"""
+def tours_pneus(suivi):
+    """Mes tours propres, avec l'âge des pneus et l'essence à bord : c'est sur eux que se mesure l'usure."""
     lignes = [{"temps": t["temps"], "age": t.get("age_pneus"), "carbu": t.get("carbu_fin_l"), "session": 0}
               for t in suivi.tours_joueur if t.get("propre") and t.get("temps") and t.get("age_pneus") is not None]
-    if lignes:
-        ref = min(x["temps"] for x in lignes)
-        lignes = [x for x in lignes if x["temps"] <= ref * 1.03]
+    ref = min((x["temps"] for x in lignes), default=0)
+    return [x for x in lignes if x["temps"] <= ref * 1.03]
+
+
+def pneus(suivi):
+    """LA référence de l'usure : le plan, l'écran et l'IA partent tous de cette pente.
+    (s perdues par tour d'âge, s par litre à bord, âge maxi, d'où ça vient : "course", "essais" ou None)"""
+    lignes = tours_pneus(suivi)
     eff = _estimer_effets(lignes) if len(lignes) >= 6 else {}
     n, b = len(lignes), eff.get("degradation")
     k = eff.get("effet_carburant") or EFFET_CARBURANT_DEFAUT

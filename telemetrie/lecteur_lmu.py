@@ -276,6 +276,8 @@ class SourceLMU:
             c["energie_virtuelle_max"] = r["energie_virtuelle_max"]
         if "arret_estime_s" in r:
             c["arret_estime_s"] = r["arret_estime_s"]
+        if "arret_detail_s" in r:
+            c["arret_detail_s"] = r["arret_detail_s"]
         if "menu_stands" in r:
             c["menu_stands"] = r["menu_stands"]
 
