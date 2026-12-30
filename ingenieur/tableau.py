@@ -379,7 +379,7 @@ def _records(tours, pilotes):
 
 def _pneus(p):
     return {"age": p.get("tours_sur_ces_pneus") if p.get("age_connu") else None, "compose": p.get("compose"),
-            "roues": [{"u": x.get("usure_restante"), "t": x.get("temp_int_centre_ext"), "o": x.get("temp_optimale"),
+            "roues": [{"u": x.get("usure_restante"), "t": x.get("temp_int_centre_ext"), "o": x.get("temp_optimale"), "c": x.get("temp_interne"),
                        "k": x.get("pression_kpa"), "f": x.get("temp_frein"), "par_tour": x.get("usure_par_tour"),
                        "fin": x.get("usure_fin_relais"), "double": x.get("usure_fin_double_relais"),
                        "creve": x.get("creve")} for x in ((p.get("roues") or {}).get(r) or {} for r in ROUES)]}

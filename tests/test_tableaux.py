@@ -56,6 +56,21 @@ class TestTableaux(CourseRoulee):
         self.assertTrue(c["simulation"])
         self.assertFalse(list((self.dossier / "courses").glob("*.tmp")))
 
+    def test_essais_ecarts_au_chrono_et_relais_jusqu_a_la_panne(self):
+        s = self.suivi.dernier["session"]
+        with mock.patch.dict(s, est_course=False):
+            d = tableau.direct(self.suivi)
+        moi = next(v for v in d["classement"] if v["moi"])
+        autres = [v for v in d["classement"] if v["m"] and not v["moi"]]
+        self.assertTrue(autres)
+        for v in autres:
+            self.assertIsNone(v["g"])
+            self.assertAlmostEqual(v["c"], v["m"] - moi["m"], places=2)
+        self.assertEqual(d["devant"][3], d["classement"][d["classement"].index(moi) - 1]["c"])
+        if d["carburant"]["autonomie"] > 1:
+            self.assertGreater(d["blocs"][-1]["b"], d["ecoule_h"])
+        self.assertEqual([b["etat"] for b in d["blocs"]].count("prévu"), 0)
+
     def test_un_fichier_abime_est_ignore(self):
         d = self.dossier / "abime"
         d.mkdir()
