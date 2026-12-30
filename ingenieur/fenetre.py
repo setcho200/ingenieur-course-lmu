@@ -26,7 +26,7 @@ import webbrowser
 from pathlib import Path
 
 import edition
-from ingenieur import assistant, config, diagnostic, dossier, envoi, recolte, tableau
+from ingenieur import affichage, assistant, config, diagnostic, dossier, envoi, recolte, tableau
 from ingenieur.carnet import Carnet, quelle_ia
 from telemetrie.archive import DOSSIER, Archives
 from telemetrie.autodiagnostic import Autodiagnostic
@@ -326,7 +326,14 @@ class Pont:
         suivi = self._suivi()
         if suivi is None or not suivi.pret():
             return None
-        return tableau.direct(suivi, self._equipe(suivi))
+        with suivi._verrou:         # l'écran et les valeurs du jeu gardées à côté viennent de la même lecture
+            d = tableau.direct(suivi, self._equipe(suivi))
+            return d and {**d, "lu": affichage.lectures(suivi.dernier)}
+
+    def affiche(self, page, dashboard, lu, tuiles):
+        """Le texte que l'utilisateur a sous les yeux, gardé pour vérifier les tableaux (ingenieur/affichage.py)."""
+        if self._carnet and page in affichage.PAGES and isinstance(tuiles, dict) and sum(len(str(t)) for t in tuiles.values()) < affichage.MAXI:
+            self._carnet.noter("affiche", page=page, dashboard=dashboard, lu=lu, tuiles=tuiles)
 
     def sessions(self):
         return tableau.liste_sessions(self._archives.toutes())
@@ -578,7 +585,7 @@ class Pont:
         carnets, bruts = envoi.a_nettoyer(config.dossier(), self._carnet and self._carnet.fichier)
         code = self._cfg.get("donnees", "jeton_envoi", fallback="")
         p = {"titre": "Nettoyer mes données", "menus": [],
-             "texte": "J'envoie à la personne qui t'a donné ton code : les calculs, la télémétrie allégée, tes sessions, tes questions et "
+             "texte": "J'envoie à la personne qui t'a donné ton code : les calculs, les tableaux affichés, la télémétrie allégée, tes sessions, tes questions et "
                       "les réponses, et les noms des pilotes en course. Jamais ta voix ni tes clés.\n\nUne fois l'envoi vérifié, "
                       f"j'efface de ce PC les relevés envoyés ({envoi.taille_mo(carnets):.0f} Mo) et les enregistrements complets "
                       f"({envoi.taille_mo(bruts):.0f} Mo), trop lourds pour être envoyés.\n\nTes courses, tes réglages et ce que l'appli "
