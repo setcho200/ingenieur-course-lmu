@@ -613,7 +613,8 @@ class SuiviCourse:
                     self._evenement(tour["fin_et"], tour["num"], "Meilleur tour personnel.")
                 if len(tour["_trace"]) > 50:
                     self.trace_ref = tour["_trace"]
-                    nouvelles = detecter_virages(self.trace_ref, self.longueur)
+                    nouvelles = (zones_mesurees(self.trace_ref, self.carte.zones_fixes() if self.carte else [])
+                                 or detecter_virages(self.trace_ref, self.longueur))
                     if len(nouvelles) != len(self.zones):
                         for v in self.voitures.values():
                             v.vmin = {}
@@ -1745,6 +1746,11 @@ def _ecart(moi, lui):
     """(écart en secondes, écart en tours). Négatif = il est devant moi."""
     s, tours = ecart(moi, lui)
     return (round(s, 1) if s is not None else None), tours
+
+
+def zones_mesurees(trace, fixes):
+    """Les virages déjà mesurés de ce circuit, avec ma vitesse mini dans chacun."""
+    return [(debut, fin, apex, min((v for d, v in trace if debut <= d <= fin), default=0)) for debut, fin, apex, _ in fixes]
 
 
 def detecter_virages(trace, longueur):
