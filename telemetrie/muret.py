@@ -19,6 +19,7 @@ voitures (c'est ce que lit TinyPedal). Si ce n'est pas le cas, les champs resten
 
 import statistics
 
+from .arrets import deduire_pneus, pneus_changes
 from .ecarts import classe_a_energie, ecart
 
 TOURS_CONSO = 3            # conso d'un rival = médiane de ses 3 derniers tours propres
@@ -73,13 +74,13 @@ def noter_passage(v, ligne):
         v.conso.append(c)
 
 
-def suivre_arret(v, ligne, et):
+def suivre_arret(v, ligne, et, longueur=None):
     """Mesure chaque arrêt d'une voiture : temps dans la voie, temps à l'arrêt, pneus et essence."""
     a = v._arret_en_cours
     if ligne.get("aux_stands"):
         if a is None:
             usure = ligne.get("usure_pneus_pct")
-            v._arret_en_cours = a = {"tour": ligne["tours"], "entree_et": et, "arrete_s": 0.0, "dernier_et": et,
+            v._arret_en_cours = a = {"tour": ligne["tours"], "ou_m": ligne.get("distance_tour_m"), "entree_et": et, "arrete_s": 0.0, "dernier_et": et,
                                      "carbu_avant": ligne.get("carburant_pct"),
                                      "ve_avant": ligne.get("energie_virtuelle_pct"),
                                      "usure_avant": sum(usure) / len(usure) if usure else None,
@@ -101,8 +102,9 @@ def suivre_arret(v, ligne, et):
             return
         # Pneus changés ? Vrai si l'usure est remontée, faux si elle n'a pas bougé ALORS qu'on la voit vivre
         # d'habitude, None sinon : une usure figée à 100 % n'est pas la preuve qu'il a gardé ses pneus.
-        remontee = (a.get("usure_apres") is not None and a.get("usure_avant") is not None
-                    and a["usure_apres"] > a["usure_avant"] + 3)
+        # Après un relais court la gomme n'a perdu que 1 ou 2 % : on compare à ce qu'elle avait perdu.
+        avant, apres = a.get("usure_avant"), a.get("usure_apres")
+        remontee = avant is not None and apres is not None and apres > avant + min(3.0, max(0.8, (100 - avant) / 3))
         pneus = True if remontee or (a.get("compose_apres") != a.get("compose_avant")) else False if v.usure_vue else None
         ajout = None
         if a.get("carbu_apres") is not None and a.get("carbu_avant") is not None:
@@ -113,16 +115,23 @@ def suivre_arret(v, ligne, et):
         if a.get("ve_apres") is not None and a.get("ve_avant") is not None:
             energie = round(a["ve_apres"] - a["ve_avant"], 1)
         plein = next((x for x in (energie, ajout) if x is not None and x > 0.5), None)
-        v.arrets_mesures.append({
+        arret = {
             "tour": a["tour"], "duree_voie_s": round(et - a["entree_et"], 1),
             "duree_arret_s": round(a["arrete_s"], 1), "pneus": pneus,
             "garage": a.get("garage", False),       # essais : retour au garage, pas un arrêt de course
             "reparation": a.get("degats_apres", 0) < a.get("degats_avant", 0),
             "essence_ajoutee_pct": ajout, "plein_ajoute_pct": plein,
             "compose": a.get("compose_apres") if a.get("compose_apres") != a.get("compose_avant") else None,
-        })
-        if pneus is not False:
-            v.tour_pneus_neufs = ligne["tours"] if pneus else None
+            # Tour de rentrée. Sur certains circuits la voie des stands s'ouvre après la ligne : ce tour est déjà compté.
+            "rentree": a["tour"] + (0 if a["tour"] and longueur and (a.get("ou_m") or 0) < longueur / 2 and a.get("ou_m") is not None else 1),
+            "reste_avant_pct": a.get("ve_avant") if a.get("ve_avant") is not None else a.get("carbu_avant") or None,
+        }
+        if pneus is None:                       # le jeu ne montre pas ses pneus : le temps immobile le dit souvent
+            arret["pneus_deduits"] = deduire_pneus(ligne["classe"], arret)
+        v.arrets_mesures.append(arret)
+        change = pneus_changes(arret)[0]
+        if change is not False:
+            v.tour_pneus_neufs = ligne["tours"] if change else None
 
 
 # ====================================================================== analyses
@@ -206,8 +215,11 @@ def fiche_rival(suivi, l, mon_autonomie=None):
     if v.arrets_mesures:
         dernier = v.arrets_mesures[-1]
         f["dernier_arret"] = dernier
-        if dernier["pneus"] is False:
+        change, source = pneus_changes(dernier)
+        if change is False:
             f["pneus_doubles"] = True   # dernier arrêt sans changer les pneus
+        if source == "calcul":
+            f["pneus_probables"] = True     # déduit du temps immobile, pas vu dans le jeu
         f["duree_arret_moy_s"] = _r(_med([a["duree_arret_s"] for a in v.arrets_mesures]), 1)
     perte = perte_stands_voiture(v)
     if perte:

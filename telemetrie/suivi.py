@@ -368,7 +368,7 @@ class SuiviCourse:
             # Arrêts aux stands
             if ligne["aux_stands"]:
                 v.stands_pendant_tour = True
-            muret.suivre_arret(v, ligne, et)
+            muret.suivre_arret(v, ligne, et, L)
             if ligne["aux_stands"] and not v.aux_stands:
                 if v.tour_dernier_arret is not None and ligne["tours"] - v.tour_dernier_arret > 2:
                     v.longueurs_relais.append(ligne["tours"] - v.tour_dernier_arret)
@@ -1450,7 +1450,10 @@ class SuiviCourse:
         a = self.acquis.get("arret") or {}
         if not estime and a.get("voie_s"):
             estime = a["fixe_s"] + a["plein_s"] + a["pneus_s"]
-        return (estime + (a.get("voie_s") or 25), False) if estime else (None, False)
+        # Le jeu estime l'arrêt fait MAINTENANT : 2 s en début de relais, quand rien ne manque. Un vrai arrêt est plus long.
+        if estime:
+            estime = max(estime, sum(plan_course.ARRET_DEFAUT) if not a.get("voie_s") else 0)
+        return (estime + (a.get("voie_s") or (self.carte and self.carte.voie_s()) or plan_course.VOIE_STANDS_DEFAUT_S), False) if estime else (None, False)
 
     def _cout_arret(self, perte):
         """Si je m'arrête maintenant et perds `perte` secondes : places perdues en classe, et où je ressors."""

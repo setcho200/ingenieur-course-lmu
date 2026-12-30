@@ -119,6 +119,12 @@ class Circuits(unittest.TestCase):
 
 
 
+class VoieDesStands(unittest.TestCase):
+    def test_mesuree_seulement_sur_ce_trace(self):
+        self.assertEqual(CarteCircuit("Indianapolis Road Course", 3905).voie_s(), 39.0)
+        self.assertIsNone(CarteCircuit("Spa-Francorchamps", 7004).voie_s())
+
+
 class Numeros(unittest.TestCase):
     """Les numéros écrits sur le plan du circuit."""
 
