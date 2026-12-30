@@ -55,7 +55,7 @@ async function chargerRapide() {
   const D = E.direct, nom = D?.circuit || E.sessions[0]?.circuit, cle = () => E.circuits.find((c) => c[1] === nom)?.[0];
   if (nom && !cle()) E.circuits = await pont().circuits();
   if (!cle()) { E.rapide = null; return; }
-  const T = E.rapideT ?? (D?.course && D.duree_h ? +D.duree_h.toFixed(2) : plansDe(nom).at(-1)?.T ?? 1);
+  const T = E.rapideT ?? (D?.course && D.duree_h ? +D.duree_h.toFixed(2) : plansDe(nom).at(-1)?.T ?? 2);
   await chargerEssais({ circuit: cle(), id: 'r' + Date.now() }); if (!E.prep) return; // relus à chaque ouverture : on vient peut-être de rouler
   if (E.rapide?.circuit !== cle() || E.rapide.T !== T) E.rapide = planRapide(cle(), nom, T, D?.h0 ?? 14, D?.pilote || E.prep.essais[0]?.pilote || 'Toi');
   E.rapide.id = E.prep.fraiche;

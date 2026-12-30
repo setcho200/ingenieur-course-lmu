@@ -7,6 +7,7 @@ const coul = (d) => COUL[d % COUL.length];
 // Tout texte venu du jeu (noms de pilotes, de voitures) passe par esc : n'importe qui peut choisir son nom en ligne.
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const ND = '<span class="nd">n.c.</span>';
+const mix = (a, b, t) => a.map((q, i) => Math.round(q + (b[i] - q) * t)); // entre deux couleurs
 const su = (x, f = (v) => v) => (x == null || Number.isNaN(x) ? ND : f(x));
 const fr = (x, n = 1) => x.toFixed(n).replace('.', ',');
 const sg = (x, n = 1) => { const t = fr(Math.abs(x), n); return (/[1-9]/.test(t) ? (x > 0 ? '+' : '−') : '') + t; };
@@ -94,7 +95,7 @@ function relief(P, V) {
   if (!P || !V || P.length !== V.length) return '';
   const R = tourner(P), N = R.length, large = Math.max(...R.map((p) => Math.abs(p[0]))), k = 560 / large, haut = Math.max(...V), bas = Math.min(...V);
   const pr = ([x, y], z) => { const v = y * k, d = 1500 / (1500 + v * 0.72); return [x * k * d, -v * 0.6 * d - z * d]; }, H = (v) => 8 + (v - bas) / ((haut - bas) || 1) * 92;
-  const mix = (a, b, t) => a.map((q, i) => Math.round(q + (b[i] - q) * t)), w = (p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1), bx = [1e9, -1e9, 1e9, -1e9];
+  const w = (p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1), bx = [1e9, -1e9, 1e9, -1e9];
   const murs = R.map((a, i) => {
     const j = (i + 1) % N, d = R[j], A = pr(a, 0), B = pr(d, 0), C = pr(d, H(V[j])), E = pr(a, H(V[i])), nx = Math.abs((B[0] - A[0]) / (Math.hypot(B[0] - A[0], B[1] - A[1]) || 1));
     bx[0] = Math.min(bx[0], A[0]); bx[1] = Math.max(bx[1], A[0]); bx[2] = Math.min(bx[2], E[1]); bx[3] = Math.max(bx[3], A[1]);

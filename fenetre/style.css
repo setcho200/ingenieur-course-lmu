@@ -27,7 +27,7 @@ main{overflow-y:auto;display:flex;flex-direction:column;scrollbar-color:#2c6356 
 .kp div{flex:1 0 auto;border:1px solid var(--bord);border-radius:7px;background:linear-gradient(#0f211e,#0a1513);padding:7px 11px 8px;white-space:nowrap;overflow:hidden}
 .kp span{display:block;color:var(--doux);font-size:12px}
 .kp b{font-size:23px;line-height:1.1;font-weight:700}.kp b small{font-size:13px;font-weight:500;color:var(--doux);margin-left:5px}
-.kp .ti{flex:0 1 auto;background:none;border-color:transparent;padding-left:6px}.kp .ti select{max-width:500px;text-overflow:ellipsis}.kp .ti b{font-size:25px;line-height:1.2;color:var(--acte);font-stretch:108%}
+.kp .ti{flex:0 1 auto;background:none;border-color:transparent;padding-left:6px}.kp select[data-f]{font-size:18px;min-height:0;height:28px;padding:0 4px}.kp .ti select{max-width:500px;text-overflow:ellipsis}.kp .ti b{font-size:25px;line-height:1.2;color:var(--acte);font-stretch:108%}
 .grand .kp{flex-wrap:nowrap}.grand .kp .ti{flex-shrink:1;min-width:0}.grand .kp .ti b{overflow:hidden;text-overflow:ellipsis}.kp .ti .long{display:inline;color:inherit;font-size:21px}
 .kp .ps b{font-size:34px;line-height:.86;font-stretch:112%;font-weight:800}
 .kp .av b{color:var(--alerte)}.kp .ac b{color:var(--acte)}

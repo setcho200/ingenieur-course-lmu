@@ -78,7 +78,7 @@ def _comparer(x):
     rangs = {}
     for ligne in t.get("Classement", "").split("\n"):
         c = ligne.split("\t")
-        if len(c) >= 9 and c[0].strip().isdigit():
+        if len(c) >= 8 and c[0].strip().isdigit():
             rangs[c[1].strip()] = c
     essais = "\tMeilleur\t" in t.get("Classement", "")      # hors course : « Meilleur » en plus, « Arrêts » en moins
     numeros = [v["num"] for v in lu["voitures"]]
