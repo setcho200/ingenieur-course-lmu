@@ -51,7 +51,7 @@ ROUGE_DOUX_SURVOL = "#9c4540"
 SECONDAIRE = {"fg_color": "#2a313a", "hover_color": "#353e49", "text_color": TEXTE}
 TAILLES = {"Normal": 1.0, "Grand": 1.12, "Compact": 0.92}
 STYLES = {"Très court": "court", "Normal (conseillé)": "normal", "Détaillé": "detaille"}
-TONS = {"Calme et précis (conseillé)": "calme", "Motivant": "motivant", "Direct, sans fioritures": "direct"}
+TONS = {"Énergique (conseillé)": "energique", "Calme et précis": "calme", "Direct, sans fioritures": "direct"}
 PRESSIONS = {"kPa": "kPa", "psi": "psi", "bar": "bar"}
 MODES_BOUTON = {"Maintenir pour parler": "maintenir", "Appuyer pour parler, rappuyer pour envoyer": "bascule"}
 VOLUMES = ["60 %", "80 %", "100 %", "120 %", "150 %"]
@@ -937,7 +937,7 @@ class Application(ctk.CTk):
         z = self.reglage(s, "Longueur des réponses")
         self.menu_reglage(z, STYLES, "ingenieur", "style", "normal")
         z = self.reglage(s, "Ton")
-        self.menu_reglage(z, TONS, "ingenieur", "ton", "calme")
+        self.menu_reglage(z, TONS, "ingenieur", "ton", "energique")
         z = self.reglage(s, "Annonces spontanées", "Il parle de lui-même : carburant bas, drapeaux, dégâts, "
                                                    "rivaux qui reviennent...")
         self.menu_reglage(z, ANNONCES, "annonces", "niveau", "critiques")
@@ -1062,7 +1062,7 @@ class Application(ctk.CTk):
 
         def test():
             from ingenieur.voix import Voix
-            voix = Voix.depuis_config(v)
+            voix = Voix.depuis_config(v, ton=self.cfg.get("ingenieur", "ton", fallback="energique"))
             voix.bip(aigu=True)
             voix.dire(phrase)
             voix.bip(aigu=False)

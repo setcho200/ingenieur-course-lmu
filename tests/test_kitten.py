@@ -24,6 +24,14 @@ class TestDecoupe(unittest.TestCase):
             self.assertEqual("".join(morceaux).replace(" ", ""), texte.replace(" ", ""))
 
 
+class TestStyleEnergique(unittest.TestCase):
+    def test_timbre_garde_et_intonation_melangee(self):
+        import numpy as np
+        a, b = np.zeros((3, 256), np.float32), np.ones((3, 256), np.float32)
+        m = K.melanger(a, b, 0.5)
+        self.assertEqual((m[:, :128].max(), m[:, 128:].min(), a.max()), (0, 0.5, 0))
+
+
 class TestEspeakAPart(unittest.TestCase):
     def test_plantage_d_espeak_devient_une_erreur(self):
         """eSpeak NG est un autre programme : s'il plante, l'appli reçoit une erreur et prend la voix de secours."""
@@ -50,6 +58,13 @@ class TestPhonetique(unittest.TestCase):
         self.assertEqual(K.phonetique("On fait l'Undercut."), "ɔ̃ fˈɛ løndœʁkˈœt.")
         self.assertIn("nymeʁˈo", K.phonetique("La n° sept."))
         self.assertEqual(K.phonetique("Ford"), K.phonetique("forde"))
+
+    def test_allons_y_n_est_pas_i_grec(self):
+        for texte, attendu in {"Allons-y.": "alɔ̃zˈi.", "Allons y !": "alɔ̃zˈi !", "Allons\u2011y, box.": "alɔ̃zˈi, bˈɒks.",
+                               "Vas-y": "vazˈi", "Allez-y": "alezˈi", "Penses-y": "pɑ̃szˈi"}.items():
+            self.assertEqual(K.phonetique(texte), attendu)
+        self.assertEqual(K.phonetique("On y va"), "ɔ̃n i vˈa")
+        self.assertTrue(K.phonetique("Le virage Y").endswith("iɡʁˈɛk"))  # là, c'est bien la lettre
 
 
 @unittest.skipUnless(K.disponible(), "modèle Kitten absent (outils/preparer_kitten.py)")

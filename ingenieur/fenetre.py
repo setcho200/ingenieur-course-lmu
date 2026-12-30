@@ -43,7 +43,7 @@ GENRES_REPONSE = {"inge": "Ingénieur", "annonce": "Ingénieur", "strategie": "S
 REGLAGES = (  # (nom affiché, section, clé, [(valeur, libellé), ...])
     ("Longueur des réponses", "ingenieur", "style",
      [("court", "Très courtes"), ("normal", "Normales"), ("detaille", "Détaillées")]),
-    ("Ton", "ingenieur", "ton", [("calme", "Calme"), ("motivant", "Motivant"), ("direct", "Direct")]),
+    ("Ton", "ingenieur", "ton", [("energique", "Énergique"), ("calme", "Calme"), ("direct", "Direct")]),
     ("Il parle de lui-même", "annonces", "niveau",
      [("aucune", "Jamais"), ("critiques", "Alertes et « box » seulement"), ("importantes", "Quand ça compte"),
       ("toutes", "Souvent")]),
@@ -970,13 +970,14 @@ class Pont:
         if self._radio:
             return
         v = dict(self._cfg["voix"])
+        ton = self._cfg.get("ingenieur", "ton", fallback="energique")
         phrase = "Radio check. Les pneus sont chauds, on rentre dans deux tours. Tu m'entends bien ?"
 
         def test():
             from ingenieur.voix import Voix
-            voix = Voix.depuis_config(v)
+            voix = Voix.depuis_config(v, ton=ton)
             voix.dire(phrase)
-            return voix.moteur, voix.dernier_moteur
+            return voix.moteur, voix.dernier_moteur, voix.nom_sortie()
 
         def fin(r):
             if isinstance(r, Exception):
@@ -984,7 +985,7 @@ class Pont:
             elif r[0] != r[1]:
                 self._lampe("voix", True, "La voix choisie n'est pas encore prête : tu as entendu celle de secours.")
             else:
-                self._lampe("voix", True, "Tu dois avoir entendu sa voix.")
+                self._lampe("voix", True, f"Il vient de parler dans « {r[2]} ». Rien entendu ? Choisis ton casque dans « Où l'entendre ».")
 
         self._tache("test_voix", test, fin)
 
