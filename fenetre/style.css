@@ -232,3 +232,9 @@ html:not(.grand) .pn{grid-column:span 12}html:not(.grand) .pn.lar{grid-column:sp
 .lig2.pist{margin-top:0;margin-bottom:9px}
 .deux{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;margin-top:8px}.deux.un{grid-template-columns:1fr}
 .hyc.seul{border-width:1px;min-width:0;width:64px;margin-left:auto}.hyc.seul input{width:48px}
+
+/* le salon d'une endurance */
+#salon{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:8px 8px 0;padding:8px 14px;border:1px solid var(--trait);border-left:4px solid #6fe3a6;border-radius:7px;background:#0d1f1a}#salon>b{color:#6fe3a6;font-size:15px}#salon>span{font-weight:600;font-size:15px;display:flex;gap:16px}#salon small{color:var(--doux);font-size:13px}#salon .bt{margin-left:auto;min-height:32px}
+#salon .pt{display:inline-block;width:8px;height:8px;border-radius:50%;background:#6fe3a6;margin-right:7px}
+.bt.plein{background:var(--champ);border-color:#7fcdb0}
+#salon em{font-style:normal}

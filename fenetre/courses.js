@@ -6,6 +6,7 @@ const depart = (P) => (P.jour ? new Date(`${P.jour}T${String(P.h0).padStart(2, '
 const finie = (P) => P.jour && depart(P) + P.T * 3.6e6 < Date.now();
 const ceJour = (P, t) => t > depart(P) - 4.32e7 && t < depart(P) + P.T * 3.6e6;         // du matin du départ à l'arrivée
 const enCours = (P) => !!memeCourse(P) && plansDe(E.direct.circuit).at(-1) === P && (!P.jour || ceJour(P, Date.now())); // le même choix que Python : le plus récent
+const solo = (P) => !!P.solo;
 const plansDe = (circuit) => E.plans.filter((P) => nomCircuit(P.circuit) === circuit);
 const quand = (s) => new Date((s.date || '').replace(' ', 'T')).getTime();
 const planDe = (s) => plansDe(s.circuit).filter((P) => P.jour && ceJour(P, quand(s))).at(-1); // roulée ce jour-là
@@ -16,6 +17,20 @@ const ligneS = (s) => { const P = s.course && planDe(s); return `<tr tabindex="0
 function pageHistorique() {
   const C = E.sessions.filter((s) => s.course), A = E.sessions.filter((s) => !s.course), liste = (icone, nom, L) => (L.length ? pn(24, icone, nom, 'touche une ligne pour ouvrir ses dashboards', dt(TS, L.map(ligneS), 'd6'), '', true) : '');
   return `<div class="gr">${liste('podium', 'Historique des courses', C) + liste('courbe', 'Essais et qualifications', A) || pn(24, 'revoir', 'Historique des courses', '', vide('Aucune course enregistrée.<br>Chaque session roulée avec l\'appli allumée apparaîtra ici, tour par tour.'), '', true)}</div>`;
+}
+// Courses, en solo : partir tout de suite, préparer une course comme un projet, revoir les anciennes. Tout sur une page.
+const TP_ = ['<Course', '<Jour', 'Départ', 'Durée'];
+const lignePlan = (P, fin = '') => `<tr tabindex="0" data-a="ouvrir-plan" data-v="${esc(P.id)}"><td class="l"><b>${esc(P.nom)}</b></td>${td(P.jour ? JOUR(P.jour) : 'À fixer', 'l')}${td(hh(P.h0, 0))}${td(P.T + ' h')}${fin}</tr>`;
+const tri = (L) => [...L].sort((a, b) => (depart(a) ?? 1e15) - (depart(b) ?? 1e15));
+const porte = (icone, titre, dit, bouton) => pn(12, icone, titre, '', `<p class="nt grand">${dit}</p><div class="lig2">${bouton}</div>`);
+function pageSolo() {
+  const venir = tri(E.plans.filter((P) => solo(P) && !finie(P))), equipe = (s) => { const P = planDe(s); return P && !solo(P); };
+  const C = E.sessions.filter((s) => s.course && !equipe(s)), A = E.sessions.filter((s) => !s.course);
+  return `<div class="gr">${porte('direct', 'Rouler maintenant', 'Pars tout de suite, sans rien préparer. Chaque tour est enregistré, et la course se range en bas de cette page.', '<button class="go" data-a="rouler">Prendre la piste</button>')}
+    ${porte('plan', 'Préparer une course', 'Choisis le circuit, la durée et le jour. Le plan reste ici comme un projet : tu y reviens quand tu veux, et tes essais le mettent à jour.', '<button class="go" data-a="creer-solo">Créer un plan</button>')}
+    ${pn(24, 'plan', 'Mes courses en préparation', 'touche une course pour ouvrir son plan', venir.length ? dt([...TP_, '<Voiture'], venir.map((P) => lignePlan(P, `<td class="l lib">${esc(P.voiture) || ND}</td>`)), 'd6') : vide('Aucune course en préparation.'), '', true)}
+    ${pn(24, 'podium', 'Mes courses passées', 'touche une course pour la revoir tour par tour', C.length ? dt(TS, C.map(ligneS), 'd6') : vide('Aucune course enregistrée.'), '', true)}
+    ${A.length ? pn(24, 'courbe', 'Mes essais', 'ils servent à calculer tes plans', dt(TS.slice(0, -1), A.map((s) => ligneS(s).replace(/<td[^>]*>(?:(?!<td).)*<\/tr>$/, '</tr>')), 'd6'), '', true) : ''}</div>`;
 }
 function pageCourses() {
   const venir = E.plans.filter((P) => !finie(P) && !enCours(P)).sort((a, b) => (depart(a) ?? 1e15) - (depart(b) ?? 1e15));
@@ -38,8 +53,9 @@ async function chargerCourses() {
   E.onglet ??= E.direct ? 'cours' : 'venir';
 }
 const ACT_COURSES = {
+  'creer-solo'() { E.solo = true; aller('creer'); },
   onglet(v) { E.onglet = v; $('page').scrollTop = 0; rendre(); },
-  'ouvrir-plan'(id) { E.i = E.plans.findIndex((P) => P.id === id); aller('preparer'); },
+  'ouvrir-plan'(id) { E.i = E.plans.findIndex((P) => P.id === id); E.salon = !solo(E.plans[E.i]); E.mode = E.salon ? 'equipe' : 'solo'; aller('preparer', E.mode); },
   'ouvrir-direct'() { aller('direct'); },
   'ouvrir-session'(id) { if (id !== E.revId) { E.revId = id; E.rev = null; E.foc = 0; E.filtre = null; } aller('revoir'); },
 };

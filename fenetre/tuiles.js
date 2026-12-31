@@ -132,7 +132,7 @@ function onglets() {
   cacher(z, !MOMENTS[page]); if (z.hidden) return;
   const attend = page === 'direct' && !E.direct, regle = !perso() && !!TU.pages[vue()], cle = JSON.stringify([page, vue(), L, enModif(), E.mode, attend, regle]); if (z.dataset.cle === cle) return; z.dataset.cle = cle;
   const f = enModif() ? 'disabled' : '';
-  const retour = { courses: 'Endurance', historique: 'Historique' }[E.mode];
+  const retour = { courses: 'Endurance', historique: 'Historique', equipe: 'Endurance et équipe', solo: 'Courses' }[E.mode];
   z.innerHTML = `${retour ? `<button class="bt" data-go="${E.mode}">‹ ${retour}</button>` : ''}<span class="tg ${attend || page === 'revoir' ? 'st' : page === 'direct' ? '' : 'eau'}">${attend ? 'En attente' : rapide() && page === 'preparer' ? 'Ta stratégie' : rapide() && page === 'revoir' ? 'Dernière session' : MOMENTS[page][0]}</span>`
     + `<div class="ong">${L.map(([id, n, a = 'dashboard']) => `<button data-a="${a}" data-v="${id}" ${id === vue() ? 'aria-current="page"' : ''} ${f}>${esc(n)}</button>`).join('')}</div>`
     + `<button class="bt" data-a="nouveau-dash" ${f}>+ Nouveau dashboard</button>${regle && !enModif() ? '<button class="bt fin" data-a="complet" title="Tous les tableaux, rangés par thème. Ta disposition actuelle reste dans un onglet.">Voir le dashboard complet</button>' : ''}<button class="bt ${regle && !enModif() ? '' : 'fin'}" data-a="modifier" ${f}>Modifier mon dashboard</button>`;
