@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from ingenieur import lecture, pretraitement  # noqa: E402
 from ingenieur.contexte import construire_contexte  # noqa: E402
 from ingenieur.veille import NIVEAUX, Veille, estimation, lire_reponse  # noqa: E402
 from telemetrie.circuits import CarteCircuit, aligner, trouver_circuit  # noqa: E402
@@ -119,6 +120,39 @@ class TestTelemetrieRangee(unittest.TestCase):
         meteo = construire_contexte(self.suivi, "il va pleuvoir ?")
         self.assertIn("(de 40 à 60 % de la session)", meteo)
         self.assertRegex(meteo, r"dans 1 h \d\d \(de 40 à 60 %")
+
+    def test_pneus_pluie_deja_montes_et_prevision_fausse(self):
+        """31 déc. 2026, essais en ligne : 5 % de pluie, 40 % d'eau, pneus pluie montés, et le jeu annonçait 0 % de risque. L'IA
+        disait « les slicks tiennent encore », puis « bruine dans sept minutes » alors qu'il bruinait depuis vingt minutes."""
+        s, e = self.suivi, self.suivi.dernier
+        garde = {k: dict(e["meteo"]) if k == "meteo" else e["pneus"]["AVG"]["compose"] for k in ("meteo", "compose")}
+        historique = list(s.meteo_historique)
+        try:
+            e["meteo"].update(pluie_pct=5, humidite_piste_moy_pct=40)
+            for x in e["meteo"]["previsions"]:
+                x["risque_pluie_pct"] = 99 if x["debut"] >= 0.8 else 0
+            e["pneus"]["AVG"]["compose"] = "pluie"
+            s.meteo_historique.clear()
+            s.meteo_historique.extend((s.dernier_et - 30 * i, 5, 40, 19.0) for i in range(5, 0, -1))
+            s._memo = {}
+            a = s.analyse()
+            self.assertEqual(a["meteo"]["pluie_stable_min"], 2)
+            self.assertEqual(a["meteo"]["prevision_dementie"], {"risque_annonce_pct": 0})
+            _, importance, phrase = lecture._meteo(a, e)
+            self.assertEqual(importance, 0)
+            self.assertNotIn("slicks", phrase)
+            self.assertIn("GARDE LES PNEUS PLUIE", pretraitement.f_pluie(a, e, "")[0])
+            t = construire_contexte(s, "la pluie va s'arrêter ?")
+            self.assertIn("PRÉVISION DU JEU DÉMENTIE", t)
+            self.assertNotIn("99 %", t)
+            self.assertNotIn("slicks tiennent", t)
+        finally:
+            e["meteo"].clear()
+            e["meteo"].update(garde["meteo"])
+            e["pneus"]["AVG"]["compose"] = garde["compose"]
+            s.meteo_historique.clear()
+            s.meteo_historique.extend(historique)
+            s._memo = {}
 
     def test_themes(self):
         p = paquets(self.suivi)

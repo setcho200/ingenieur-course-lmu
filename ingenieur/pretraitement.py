@@ -261,11 +261,18 @@ def f_pluie(a, e, q):
     if m.get("tendance_humidite_10min"):
         txt += f" ; humidité {'+' if m['tendance_humidite_10min'] > 0 else ''}{nombre(m['tendance_humidite_10min'], 0)} points en 10 minutes"
     prev = [p for p in m.get("previsions") or [] if ((p.get("dans_s") or 0) > 0 or p.get("en_cours")) and p.get("risque_pluie_pct")]
-    if prev:
+    if m.get("pluie_stable_min"):
+        txt += f" ; pluie et piste inchangées depuis {m['pluie_stable_min']} minutes"
+    if m.get("prevision_dementie"):
+        txt += " ; prévision du jeu DÉMENTIE par la pluie mesurée : ne donner aucune heure ni aucun risque à venir"
+    elif prev:
         p = max(prev[:2], key=lambda p: p["risque_pluie_pct"])
         txt += f" ; prévision : {p['risque_pluie_pct']} pour cent de risque de pluie {'en ce moment' if p.get('en_cours') else 'dans ' + duree(p['dans_s'])}"
     seuil = m.get("seuil_pneus_pluie_pct", 5)
     h = m["humidite_piste_moy_pct"]
+    if m.get("compose_monte") == "pluie":
+        sec = h < seuil and (m.get("pluie_pct") or 0) < 3
+        return txt + " ; pneus pluie DÉJÀ MONTÉS ; DÉCISION : " + ("BOX SLICKS" if sec else "GARDE LES PNEUS PLUIE"), None
     txt += " ; DÉCISION : " + ("BOX PNEUS PLUIE" if h >= seuil else "PAS ENCORE, reste en slicks"
                                + (" mais prépare le box, ça monte" if (m.get("tendance_humidite_10min") or 0) > 0 else ""))
     return txt, None

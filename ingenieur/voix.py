@@ -41,10 +41,21 @@ TAMPON_SORTIE = 2048  # ≈ 46 ms : plus de marge quand le PC est chargé (sinon
 
 DELAI_EDGE_S = 6
 PAUSE_EDGE_S = 120  # après deux échecs de suite, on laisse la voix en ligne de côté pendant 2 min
+CHARGEMENT_KITTEN_S = 12  # au démarrage de la radio, on attend que Julien soit chargé plutôt que de changer de voix
 ATTENTE_KITTEN_S = 4  # en radio, Kitten occupée (chargement, autre agent) plus longtemps : voix de secours
 PAUSE_KITTEN_S = 300  # Kitten en panne ou trop lente : mise de côté 5 min
 LENTEUR_KITTEN = 1.5  # calcul plus de 1,5 fois plus long que la phrase = trop lente pour ce PC
 DELAI_WINDOWS_S = 15
+
+# Les voix laissent environ 0,3 s de silence avant chaque morceau et 0,5 s après : presque une seconde de trou entre
+# deux morceaux. On le retire, et la pause est celle qu'un humain ferait selon la ponctuation.
+PAUSE_PHRASE_S = 0.22  # après un point
+PAUSE_VIRGULE_S = 0.10  # après une virgule ou un deux-points, quand la phrase est dite en deux morceaux
+PAUSE_MAX_S = 0.16     # silence le plus long laissé à l'intérieur d'un morceau
+SEUIL_SILENCE = 0.02   # part du volume maximal sous laquelle on considère qu'il n'y a pas de parole
+SEUIL_BORD = 0.003     # le même au début et à la fin, bien plus bas : le « t » de « quarante » est très faible
+MARGE_S = 0.03         # gardée autour de la parole : ne jamais rogner une consonne douce
+LONGUE_PHRASE = 60     # au-delà, la phrase est calculée en deux morceaux pour ne pas faire attendre la suite
 
 INACTIVITE_S = 3       # sans parler depuis ce temps, la sortie audio est rouverte avant la réponse suivante
 SOUFFLE_S = 60         # durée du souffle inaudible qui garde le casque éveillé pendant une réponse
@@ -77,11 +88,11 @@ def decouper_phrases(texte):
     return [m for m in morceaux[:-1] if m.strip()], morceaux[-1]
 
 
-MOTS_AVANT_COUPE = 3
+MOTS_AVANT_COUPE = 4
 
 
 def couper_debut(texte):
-    """Coupe le texte à la première virgule ou au premier deux-points précédé d'au moins 3 mots.
+    """Coupe le texte à la première virgule ou au premier deux-points précédé d'au moins 4 mots.
 
     Renvoie (morceau à dire tout de suite, reste) ; ("", texte) si pas encore de coupe possible.
     Les nombres comme « 6,9 » ne sont pas coupés (virgule suivie d'un chiffre ou fin du texte reçu).
@@ -91,6 +102,41 @@ def couper_debut(texte):
         if len(avant.split()) >= MOTS_AVANT_COUPE:
             return avant.strip(), texte[m.end():].lstrip()
     return "", texte
+
+
+def couper_longue(phrase):
+    """Une longue phrase en deux morceaux, à la virgule ou au deux-points le plus proche du milieu."""
+    if len(phrase) <= LONGUE_PHRASE:
+        return [phrase]
+    coupes = [m.end() for m in re.finditer(r"[,:;](?=\s)", phrase)
+              if min(len(phrase[:m.end()].split()), len(phrase[m.end():].split())) >= MOTS_AVANT_COUPE]
+    if not coupes:
+        return [phrase]
+    c = min(coupes, key=lambda i: abs(i - len(phrase) / 2))
+    return [phrase[:c], phrase[c:].strip()]
+
+
+def resserrer(x, sr, texte):
+    """Retire les silences du début et de la fin, raccourcit les trous, puis ajoute la pause voulue par la ponctuation."""
+    n = max(1, int(0.01 * sr))
+    if len(x) < 10 * n:
+        return x
+    trames = np.sqrt((x[:len(x) // n * n].reshape(-1, n) ** 2).mean(axis=1))
+    parle = np.where(trames > trames.max() * SEUIL_SILENCE)[0]
+    bords = np.where(trames > trames.max() * SEUIL_BORD)[0]
+    if trames.max() < 1e-3 or not len(parle):
+        return x
+    marge = int(round(MARGE_S / 0.01))
+    garder = np.zeros(len(trames), dtype=bool)
+    garder[max(0, bords[0] - marge):bords[-1] + 1 + marge] = True
+    maxi = int(round(PAUSE_MAX_S / 0.01))
+    for a, b in zip(parle, parle[1:]):
+        trou = b - a - 1
+        if trou > maxi:  # on enlève le milieu du trou : ses bords gardent la fin et le début des mots
+            garder[a + 1 + maxi // 2:b - (maxi - maxi // 2)] = False
+    y = x[:len(trames) * n][np.repeat(garder, n)]
+    pause = PAUSE_VIRGULE_S if texte.rstrip().endswith((",", ":", ";")) else PAUSE_PHRASE_S
+    return np.concatenate([y, np.zeros(int(pause * sr), dtype=y.dtype)])
 
 
 # ---------------------------------------------------------------------- le menu
@@ -417,6 +463,7 @@ class Voix:
     def synthetiser(self, texte):
         """Fabrique la phrase, applique l'effet radio, et renvoie un son prêt à jouer."""
         echantillons, sr = self.synthetiser_brut(texte)
+        echantillons = resserrer(np.asarray(echantillons, dtype=np.float32), sr, texte)
         return self.preparer(echantillons, sr, effet=True)
 
     def synthetiser_brut(self, texte):
@@ -433,7 +480,7 @@ class Voix:
                     if not kitten.disponible():
                         raise RuntimeError("fichiers de la voix Kitten absents")
                     debut = time.monotonic()
-                    son = synthese_kitten(texte, getattr(self, "style", JULIEN), attente=ATTENTE_KITTEN_S)
+                    son = synthese_kitten(texte, getattr(self, "style", JULIEN), attente=ATTENTE_KITTEN_S if _kitten.get("modele") else CHARGEMENT_KITTEN_S)
                     self.echecs_kitten = 0
                     self._noter_vitesse_kitten(time.monotonic() - debut, len(son[0]) / son[1])
                 else:
@@ -597,11 +644,14 @@ class Parole:
             if phrase is None or self.annule:
                 self.sons.put(None)
                 return
-            try:
-                self.sons.put(self.voix.synthetiser(phrase))
-            except Exception as err:
-                self.erreur = err
-                self.sons.put(("erreur", err))
+            for morceau in couper_longue(phrase):
+                if self.annule:
+                    break
+                try:
+                    self.sons.put(self.voix.synthetiser(morceau))
+                except Exception as err:
+                    self.erreur = err
+                    self.sons.put(("erreur", err))
 
     def attendre(self, interrompre=None):
         """Joue les phrases au fur et à mesure. Renvoie True si le pilote a coupé la parole."""

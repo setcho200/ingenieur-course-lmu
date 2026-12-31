@@ -50,6 +50,16 @@ class Resultats(unittest.TestCase):
                        (session(debut="2026-12-30 12:00:00"), "2026_12_30_13_47_55-90P1.xml"), (session(), "2026_12_30_13_20_00-90P1.xml")):
             self.assertIsNone(contre_jeu.comparer(s, self.lire(nom)))
 
+    def test_en_ligne_tous_les_humains_sont_joueurs(self):
+        """31 déc. 2026 : isPlayer valait 1 pour les 14 voitures, et mes tours étaient comparés à ceux d'une Hypercar."""
+        r = {"voitures": [{"pilote": p, "numero": n, "joueur": True, "tours": []} for p, n in (("A", "12"), ("Moi", "397"), ("B", "397"))]}
+        moi = {"id": 66, "voitures": {"66": {"nom": "Huracan #397"}}, "tours": [{"pilote": "Moi"}]}
+        self.assertEqual(contre_jeu._moi(moi, r)["pilote"], "Moi")
+        moi["tours"] = [{"pilote": "Coéquipier"}]
+        self.assertIsNone(contre_jeu._moi(moi, r))                    # deux voitures 397 : on ne devine pas
+        r["voitures"].pop()
+        self.assertEqual(contre_jeu._moi(moi, r)["pilote"], "Moi")
+
     def test_ecarts_avec_les_rivaux(self):
         """Premier essai en course : 8,3 s annoncées au premier tour, 1,49 s d'après LMU."""
         def voiture(num, joueur, debut):

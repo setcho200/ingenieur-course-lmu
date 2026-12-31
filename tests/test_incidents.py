@@ -50,16 +50,25 @@ def scenario(arretee, moi_d=1000, jaunes=(2,), fcy=False):
 class TestIncidents(unittest.TestCase):
     def test_noms(self):
         self.assertEqual(numero("Porsche 963 #5"), "5")
-        self.assertEqual(nom_parle({"voiture": "Porsche 963 #5"}), "la Porsche 963 numéro 5")
+        self.assertEqual(nom_parle({"voiture": "Porsche 963 #5"}), "voiture")
+        self.assertEqual(nom_parle({"voiture": "Lexus RCF LMGT3 #78", "classe": "LMGT3"}), "GT3")
 
     def test_ma_classe_details_et_lieu(self):
         a = [x for x in scenario(1) if x.texte]
-        self.assertIn("Porsche 963 numéro 5", a[0].texte)
-        self.assertIn("rival direct", a[0].texte)
-        self.assertIn("dans Arnage", a[0].texte)
+        self.assertEqual(a[0].texte, "Hypercar arrêtée, dans Arnage.")      # ni modèle, ni numéro ; pas de « rival » en essais
         jaune = [x for x in a if x.cle[0] == "jaune"][0]
         self.assertIn("dans Arnage", jaune.texte)
-        self.assertIn("Porsche", jaune.texte)
+
+    def test_jaune_qui_clignote(self):
+        """31 déc. 2026 : « Jaune secteur 1. » dit deux fois en quelques secondes."""
+        s, carte = SurveillanceIncidents(), CarteFactice()
+        base = [voiture(0, "Alpine A424 #36", "Hypercar", 5, 1000, joueur=True)]
+        dits, avant = [], etat(base)
+        for t, jaunes in ((1, (1,)), (3, ()), (8, (1,)), (10, ()), (120, (1,))):
+            e = etat(base, jaunes)
+            dits += [(t, a.texte) for a in s.observer(e, avant, 100 + t, carte) if a.texte]
+            avant = e
+        self.assertEqual(dits, [(1, "Jaune secteur 1."), (120, "Jaune secteur 1.")])
 
     def test_autre_classe_juste_le_lieu(self):
         a = [x for x in scenario(2) if x.texte]

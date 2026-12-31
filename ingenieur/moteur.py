@@ -4,6 +4,7 @@ Tourne dans un fil d'exécution à part pour que la fenêtre reste réactive.
 L'application reçoit ce qui se passe par des fonctions de rappel (journal, niveau du micro...).
 """
 
+import collections
 import queue
 import threading
 import time
@@ -80,6 +81,7 @@ class Radio(threading.Thread):
         self.dernier_agent = None
         self.bouton_strategie_utilise = False
         self.au_fil_ecran = None        # au_fil_ecran(agent, morceau) : la fenêtre écrit la réponse pendant qu'il parle
+        self.questions = collections.deque(maxlen=5)    # ses dernières phrases, pour savoir de qui il parle (« et lui ? »)
         self.derniers = {}              # agent -> (question, réponse) : chacun sait ce que l'autre a dit
         self.memoire = None             # ce que le pilote a demandé (ingenieur/memoire_pilote.py)
         self.radio_ecrite = None        # journal de la session, relu après coup (ingenieur/apprentissage.py)
@@ -292,6 +294,7 @@ class Radio(threading.Thread):
             self.journal(f"{question}   [{time.monotonic() - debut:.1f} s]", "pilote")
 
             self.noter("pilote", question)
+            self.questions.append(question)
             # « Parle moins », « pas besoin de me dire... » : appliqué dans la seconde, sans IA, en piste ou au garage
             reaction = self.memoire.entendre(question, veille_active=self.veille is not None)
             if reaction and reaction.silence:
@@ -562,6 +565,8 @@ class Radio(threading.Thread):
         maintenant = time.monotonic()
         if maintenant - getattr(self, "_derniere_parole", maintenant) > MEMOIRE_CONVERSATION_S:
             self.derniers.clear()
+            while len(self.questions) > 1:      # la dernière est celle qu'il vient de poser
+                self.questions.popleft()
             for c in self.cerveaux.values():
                 getattr(c, "echanges", []).clear()
         self._derniere_parole = maintenant
@@ -585,7 +590,8 @@ class Radio(threading.Thread):
             nom = agents.STRATEGIE if agent == agents.INGENIEUR else agents.INGENIEUR
             if nom in self.derniers:
                 autre = (agents.NOMS[nom], *self.derniers[nom])
-        return preparation.tableau(suivi, question, agent, memoire=self.memoire, cfg=self.cfg, autre=autre)
+        return preparation.tableau(suivi, question, agent, memoire=self.memoire, cfg=self.cfg, autre=autre,
+                                   precedents=[x for x in self.questions if x != question])
 
     def _repondre(self, question, etat, voix, cerveau=None, agent=None, mots_max=None):
         """Claude écrit la réponse pendant que la voix lit les phrases déjà finies.

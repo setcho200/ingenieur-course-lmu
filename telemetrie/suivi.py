@@ -43,6 +43,8 @@ TOURS_CP_GARDES = 4         # points de passage gardés par voiture (derniers to
 TOURS_VOITURE_GARDES = 40   # tours gardés par voiture adverse
 FENETRES_MOYENNE = (3, 5, 10)   # moyennes sur N tours propres données à l'IA
 PAS_METEO_S = 30            # un point d'historique météo toutes les 30 s
+TROU_METEO_S = 120             # plus long sans relevé : les anciens ne servent plus à mesurer une tendance
+RISQUE_NUL_PCT = 10            # il pleut dans un bloc annoncé à ce risque ou moins : la prévision du jeu est fausse
 
 
 def _tourner(tour, *phrases):
@@ -291,6 +293,8 @@ class SuiviCourse:
                 self._charger_memoire(etat)
             m = etat.get("meteo", {})
             # À 0 s, le jeu charge encore : sa météo est une valeur par défaut (20 °C), qui ferait croire à une piste qui chauffe.
+            if self.meteo_historique and not 0 <= et - self.meteo_historique[-1][0] <= TROU_METEO_S:
+                self.meteo_historique.clear()   # session rejointe ou lecture coupée : comparer à avant inventerait une tendance
             if m and et > 0 and (not self.meteo_historique or et - self.meteo_historique[-1][0] >= PAS_METEO_S):
                 self.meteo_historique.append((et, m.get("pluie_pct"), m.get("humidite_piste_moy_pct"),
                                               m.get("temp_piste_c")))
@@ -866,7 +870,9 @@ class SuiviCourse:
         m, am = etat.get("meteo", {}), (ancien.get("meteo", {}) if ancien else {})
         if m.get("pluie_pct", 0) >= 5 > am.get("pluie_pct", 0):
             self._evenement(et, tour, "La pluie commence.")
-            self._alerte(("pluie", round(et / 300)), 2, "meteo", "Il pleut, la piste tient encore.")
+            mouillee = (m.get("humidite_piste_moy_pct") or 0) >= self.seuil_pluie_pct
+            self._alerte(("pluie", round(et / 300)), 2, "meteo",
+                         "Il pleut, la piste est déjà mouillée." if mouillee else "Il pleut, la piste tient encore.")
         if am.get("pluie_pct", 0) >= 5 > m.get("pluie_pct", 0):
             self._evenement(et, tour, "La pluie s'arrête.")
         # Rivaux proches (même classe) : arrêts aux stands
@@ -1093,7 +1099,21 @@ class SuiviCourse:
                 y["dans_s"] = round(frac * s["duree_totale_s"] - ecoule)    # < 0 : bloc déjà commencé
                 y["fini"] = (frac + 0.2) * s["duree_totale_s"] <= ecoule
                 y["en_cours"] = y["dans_s"] <= 0 and not y["fini"]
+                debut = et - (ecoule - frac * s["duree_totale_s"])          # ce bloc, à l'horloge de la session
+                if (y.get("risque_pluie_pct") or 0) <= RISQUE_NUL_PCT:
+                    sous_pluie = [x for x in self.meteo_historique if debut <= x[0] < debut + 0.2 * s["duree_totale_s"]
+                                  and (x[1] or 0) >= 3]
+                    if len(sous_pluie) >= 3:
+                        res["prevision_dementie"] = {"risque_annonce_pct": y.get("risque_pluie_pct") or 0}
             prev.append(y)
+        # Depuis quand la pluie et l'eau sur la piste n'ont pas bougé : ce qu'on peut dire quand la prévision ne vaut rien
+        if (m.get("pluie_pct") or 0) >= 3 and self.meteo_historique:
+            stable = et
+            for x in reversed(self.meteo_historique):
+                if x[1] != m.get("pluie_pct") or x[2] != m.get("humidite_piste_moy_pct"):
+                    break
+                stable = x[0]
+            res["pluie_stable_min"] = int((et - stable) / 60)
         if prev:
             res["previsions"] = prev
             futur = [x for x in prev if not x.get("fini")]

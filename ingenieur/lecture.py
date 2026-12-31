@@ -167,10 +167,16 @@ def _meteo(a, e):
         if h >= seuil:
             return "météo", 3, "la piste est assez mouillée pour les pneus pluie : il perd du temps en slicks"
         return "météo", 2, "la piste sèche : les slicks redeviennent plus rapides"
+    if mt.get("compose_monte") == "pluie":      # avis_pneus vide : les pneus pluie sont montés et ils sont les bons
+        if h >= seuil:
+            return "météo", 0, f"piste mouillée{', il pleut' if pluie >= 3 else ', il ne pleut plus'} : les pneus pluie montés sont les bons"
+        return "météo", 1, "il pleut mais la piste n'est presque pas mouillée : ses pneus pluie peuvent chauffer"
     if pluie >= 5:
         if h >= seuil - 2:
             return "météo", 2, f"il pleut, les slicks tiennent encore mais plus pour longtemps : pneus pluie dès {seuil:g} pour cent d'humidité"
         return "météo", 1, "il commence à pleuvoir, la piste tient encore en slicks"
+    if mt.get("prevision_dementie"):
+        return "météo", 0, "sec pour l'instant, et la prévision du jeu s'est déjà trompée dans cette session"
     # la prochaine pluie sérieuse, si elle est dans l'heure
     if any(p.get("en_cours") and (p.get("risque_pluie_pct") or 0) >= 50 for p in mt.get("previsions") or []):
         return "météo", 1, "sec pour l'instant, mais la pluie peut arriver d'un moment à l'autre"
