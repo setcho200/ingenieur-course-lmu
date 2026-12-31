@@ -123,7 +123,7 @@ def comparer(moi, lui, zones, longueur, exclus=()):
     return {"n": [len(miens), len(siens)], "g": gains, "net": nets}
 
 
-def _lieux(liste):
+def lieux(liste):
     """« au virage 7 et aux virages 10 et 11 » """
     mots = [("dans " if z[3].startswith("la ") else "aux " if z[3].startswith("virages") else "au " if z[3].startswith("virage")
              else "à ") + z[3] for z in liste]
@@ -138,10 +138,10 @@ def phrase(zones, c):
     if not perd and not gagne:
         return "Aucun écart net entre vous pour l'instant."
     if not perd:
-        return f"Tu gagnes surtout {_lieux(gagne)}."
+        return f"Tu gagnes surtout {lieux(gagne)}."
     if not gagne:
-        return f"Tu perds surtout {_lieux(perd)}."
-    return f"Tu gagnes surtout {_lieux(gagne)}. Tu perds surtout {_lieux(perd)}."
+        return f"Tu perds surtout {lieux(perd)}."
+    return f"Tu gagnes surtout {lieux(gagne)}. Tu perds surtout {lieux(perd)}."
 
 
 def classe(suivi, devant, derriere, course):

@@ -32,6 +32,7 @@ from pathlib import Path
 from . import acquis, archive, muret, plan_course, strategie
 from .circuits import CarteCircuit, identifiant, rang
 from .coach import Coach
+from .depassements import Depassements
 from .ecarts import classe_a_energie, ecart
 from .force_majeure import FORCE_CHOC, Urgence
 from .incidents import SurveillanceIncidents
@@ -150,6 +151,7 @@ class SuiviCourse:
         self.temps_ref_zones = None
         self.dernier_et = None
         self.debut_et = None        # temps de course à la première lecture
+        self.depassements = Depassements()
         self.periodes_fcy = []      # [début, fin (None = en cours)] des full course yellow
         self.drapeau_a_damier = False
         self._plan_vu = None            # dernier moment où le plan de course a été calculé pour la radio
@@ -312,6 +314,7 @@ class SuiviCourse:
             self._suivre_damier(etat)
             self._memo = {}
             self._suivre_voitures(etat, et)
+            self.depassements.suivre(etat, et, self.longueur)
             if etat.get("joueur"):
                 self._suivre_joueur(etat, ancien, et)
                 self._suivre_evenements(etat, ancien, et)
@@ -354,6 +357,14 @@ class SuiviCourse:
             self.periodes_fcy[-1][1] = et
 
     # ------------------------------------------------------------------ toutes les voitures
+    def _passage_ligne(self, v, ligne, et):
+        """L'instant où elle a coupé la ligne, entre deux lectures : au cinquième de seconde près, un écart ne vaudrait rien."""
+        L = self.longueur
+        c, but = ligne["tours"] * L + ligne["distance_tour_m"], ligne["tours"] * L
+        if v.dernier_c is None or not v.dernier_c <= but <= c or c - v.dernier_c > L / 4:
+            return et
+        return v.dernier_t + (but - v.dernier_c) / max(1e-6, c - v.dernier_c) * (et - v.dernier_t)
+
     def _suivre_voitures(self, etat, et):
         L = self.longueur
         nb_cp = max(1, int(L // PAS_CP_M))
@@ -365,6 +376,7 @@ class SuiviCourse:
             # Tour terminé ?
             if ligne["tours"] > v.tours_vus:
                 muret.noter_passage(v, ligne)
+                v.passages[-1]["et"] = self._passage_ligne(v, ligne, et)
                 if ligne["tours"] == v.tours_vus + 1:
                     v.attente = {"num": ligne["tours"], "et": et, "ancien_temps": ligne["dernier_tour_s"],
                                  "stands": v.stands_pendant_tour, "vmax": v.vmax_tour.get(ligne["tours"] - 1), "courbe": v.courbe}
