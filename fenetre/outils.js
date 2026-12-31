@@ -125,11 +125,11 @@ let souris = null; // dernière position de la souris : après un rafraîchissem
 function survol(ev) {
   document.querySelectorAll('.cur,.tip').forEach((x) => { x.style.display = 'none'; });
   const g = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.gf'), S = g && GS[g.dataset.g]; if (!S) return;
-  const R = g.getBoundingClientRect(), c = S.c, v = c.x[0] + (ev.clientX - R.left - c.ml) / (R.width - c.ml - c.mr) * (c.x[1] - c.x[0]);
+  const R = g.getBoundingClientRect(), W = g.clientWidth, c = S.c, v = c.x[0] + ((ev.clientX - R.left) * W / R.width - c.ml) / (W - c.ml - c.mr) * (c.x[1] - c.x[0]); // W : la page peut être réduite
   if (v < c.x[0] || v > c.x[1]) return;
   document.querySelectorAll('.gf').forEach((q) => { const s = GS[q.dataset.g]; if (!s || (q !== g && (!S.sy || s.sy !== S.sy))) return; const k = q.querySelector('.cur'); k.style.display = 'block'; k.style.left = s.c.X(v) + 'px'; });
   S.suivre?.(v);
   const t = S.tip?.(v); if (!t) return;
   const b = g.querySelector('.tip'), x = c.X(v); b.innerHTML = t; b.style.display = 'block';
-  b.style.left = (x + 12 + b.offsetWidth > R.width ? x - 12 - b.offsetWidth : x + 12) + 'px';
+  b.style.left = (x + 12 + b.offsetWidth > W ? x - 12 - b.offsetWidth : x + 12) + 'px';
 }

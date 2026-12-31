@@ -22,7 +22,7 @@ import numpy as np
 
 from .arrets import ENERGIE_S, FIXE_S, PNEUS_S
 from .acquis import ECART_USURE, POIDS_USURE_MAX, TOURS_POUR_JUGER, completer
-from .memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets
+from .memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets, sans_anomalies, tour_mouille
 
 PAS = 0.125                    # l'autonomie est comptée par huitièmes de tour
 MARGE_RELAIS = 0.2             # tours gardés en réserve pour rejoindre les stands
@@ -190,10 +190,11 @@ def _sous_fcy(suivi, tour):
 
 def tours_pneus(suivi):
     """Mes tours propres, avec l'âge des pneus et l'essence à bord : c'est sur eux que se mesure l'usure."""
-    lignes = [{"temps": t["temps"], "age": t.get("age_pneus"), "carbu": t.get("carbu_fin_l"), "session": 0}
-              for t in suivi.tours_joueur if t.get("propre") and t.get("temps") and t.get("age_pneus") is not None]
-    ref = min((x["temps"] for x in lignes), default=0)
-    return [x for x in lignes if x["temps"] <= ref * 1.03]
+    tours = [t for t in suivi.tours_joueur if t.get("propre") and t.get("temps") and t.get("age_pneus") is not None]
+    # une piste mouillée ou qui sèche change bien plus vite que les pneus : dès qu'il y a des tours au sec, eux seuls comptent
+    tours = [t for t in tours if not (t.get("pluie_pct") or 0) > 0 and not tour_mouille(t)] or tours
+    lignes = [{"temps": t["temps"], "age": t["age_pneus"], "carbu": t.get("carbu_fin_l"), "session": 0} for t in tours]
+    return sans_anomalies(lignes)
 
 
 def pneus(suivi):

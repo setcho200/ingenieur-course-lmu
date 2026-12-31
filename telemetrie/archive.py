@@ -11,6 +11,7 @@ import json
 import os
 
 from telemetrie import ecarts, plan_course
+from telemetrie.memoire_longue import mouille, tour_mouille  # noqa: F401  (relus par le suivi et les tableaux)
 
 DOSSIER = "courses"
 PASSAGES = 150        # points de passage gardés par tour, pour retrouver le temps perdu virage par virage
@@ -39,15 +40,15 @@ def reechantillonner(points, longueur, n=POINTS):
     return res
 
 
-def courbe(num, temps, points, longueur):
-    """{tour, temps, v : vitesses à distances régulières}, ou None si le tour n'a pas été vu en entier."""
+def courbe(num, temps, points, longueur, eau=False):
+    """{tour, temps, v : vitesses à distances régulières, mouille}, ou None si le tour n'a pas été vu en entier."""
     v = reechantillonner(points, longueur)
-    return {"tour": num, "temps": temps, "v": [x[0] for x in v]} if v and temps else None
+    return {"tour": num, "temps": temps, "v": [x[0] for x in v], "mouille": eau} if v and temps else None
 
 
 def comparaison(suivi):
     """Mon dernier tour, et ce à quoi on le compare : mon meilleur autre tour, et le meilleur tour du premier de ma classe
-    (du deuxième si c'est moi le premier). None tant que je n'ai pas fait un tour complet hors des stands."""
+    (du deuxième si c'est moi le premier), faits sur la même piste : sec avec sec, pluie avec pluie. None tant que je n'ai pas fait un tour complet hors des stands."""
     d = suivi.courbe_derniere
     if d is None:
         return None
@@ -55,9 +56,9 @@ def comparaison(suivi):
     lignes = sorted((l for l in e.get("classement", []) if l.get("classe") == e["joueur"].get("classe") and not l.get("est_joueur")),
                     key=lambda l: l.get("position_classe") or 999)
     lui = suivi.voitures.get(lignes[0]["_id"]) if lignes else None
-    return {"dernier": d, "meilleur": next((c for c in suivi.mes_meilleures if c["tour"] != d["tour"]), None),
-            "premier": {**lui.meilleure_courbe, "nom": lui.voiture, "place": lignes[0].get("position_classe")}
-            if lui and lui.meilleure_courbe else None}
+    sien = lui.meilleures_courbes.get(d["mouille"]) if lui else None
+    return {"dernier": d, "meilleur": next((c for c in suivi.mes_meilleures if c["tour"] != d["tour"] and c["mouille"] == d["mouille"]), None),
+            "premier": {**sien, "nom": lui.voiture, "place": lignes[0].get("position_classe")} if sien else None}
 
 
 def _combler(cp, trou_max=3):
