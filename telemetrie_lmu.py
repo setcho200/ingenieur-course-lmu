@@ -3,7 +3,6 @@ Lecteur de télémétrie LMU : point d'entrée.
 
   python telemetrie_lmu.py affichage   -> affiche l'état de la course dans la console
   python telemetrie_lmu.py serveur     -> démarre le serveur local (http://localhost:8765)
-  python telemetrie_lmu.py demo        -> imite le jeu avec de fausses données (pour tester sans LMU)
   python telemetrie_lmu.py json        -> affiche une seule fois l'état complet en JSON
 """
 
@@ -31,7 +30,7 @@ def affichage():
 
 def main():
     parser = argparse.ArgumentParser(description="Lecteur de télémétrie Le Mans Ultimate")
-    parser.add_argument("mode", choices=["affichage", "serveur", "demo", "json"], nargs="?", default="affichage")
+    parser.add_argument("mode", choices=["affichage", "serveur", "json"], nargs="?", default="affichage")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
 
@@ -40,9 +39,6 @@ def main():
     elif args.mode == "serveur":
         from telemetrie.serveur import lancer_serveur
         lancer_serveur(args.port)
-    elif args.mode == "demo":
-        from telemetrie.demo import lancer_demo
-        lancer_demo()
     else:
         print(json.dumps(SourceLMU().lire(), ensure_ascii=False, indent=2))
 

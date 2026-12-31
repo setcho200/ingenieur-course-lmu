@@ -105,16 +105,24 @@ async function chargerRelief() {
   if (page === 'accueil') $('relief-accueil').innerHTML = r ? relief(r.trace, r.v) : '';
 }
 const sauver = () => (rapide() ? null : pont().enregistrer_plans(E.plans));
+// Ses valeurs pour ce circuit : le mode Course, qui n'a pas de planning, les retrouve, et l'usure donnée sert au plan en direct.
+function garderHyp() {
+  const P = plan(), net = (o) => Object.fromEntries(['tour', 'conso', 'usure'].filter((k) => o?.[k] != null).map((k) => [k, o[k]])), v = { hyp: net(P.hyp), hypEau: net(P.hypEau) };
+  if (E.prep?.pneus) E.prep.pneus.regle = { ...E.prep.pneus.regle, ...v };
+  sauver(); return agir(P.circuit, 'pneus', v);
+}
 
 // ---------------------------------------------------------------- boutons des tableaux
 const cloner = (x) => JSON.parse(JSON.stringify(x));
 function modifier(f) { const P = plan(), avant = cloner(P); if (f(P) === false) return; E.avant = avant; E.choix = false; sauver(); rendre(); }
+const DUREES_D = { voie_s: [5, 180], pneus_s: [1, 120], change_s: [1, 300], froid_s: [0.1, 30] }; // les mêmes que stock_pneus.LIMITES
 const BORNES = { tour: [40, 600], conso: [0.3, 40], usure: [0, 1], max: [0.5, 24] };
-const regler = (k) => (v) => { const P = plan(), d = +v; reglagesDe(P, k)[k] = +borne(hypotheses(P)[k][0] + d, ...BORNES[k]).toFixed(4); sauver(); rendre(); };
+const regler = (k) => (v) => { const P = plan(), d = +v; if (hypotheses(P)[k][0] == null) return; reglagesDe(P, k)[k] = +borne(hypotheses(P)[k][0] + d, ...BORNES[k]).toFixed(4); garderHyp(); rendre(); };
 // Le nombre de pneus vaut pour ce circuit : la préparation et la course en cours lisent le même.
-async function reglerPneus(k, v) {
-  const D = E.direct, c = page === 'direct' && D ? D.stock.circuit : plan()?.circuit; if (!c) return;
-  await agir(c, 'pneus', { [k]: v });
+const circuitRegle = () => (page === 'direct' && E.direct?.stock ? E.direct.stock.circuit : plan()?.circuit);
+async function reglerPneus(valeurs) {
+  const D = E.direct, c = circuitRegle(); if (!c) return;
+  await agir(c, 'pneus', valeurs);
   if (E.prep?.circuit === c) E.prep.pneus = (await pont().preparer(c, null))?.pneus ?? E.prep.pneus;
   if (D) E.direct = await pont().direct(E.mode !== 'course');
   rendre();
@@ -139,9 +147,10 @@ const ACT = {
   'h-tour': regler('tour'), 'h-conso': regler('conso'), 'h-usure': regler('usure'), 'h-max': regler('max'),
   caler() { modifier((P) => { calerPleins(P); }); E.sel = null; rendre(); },
   piste(v) { plan().piste = v; const L = essaisDe(plan()); E.ess = [L[0]?.id ?? null, L[1]?.id ?? null]; sauver(); rendre(); },
-  mesure(v) { delete reglagesDe(plan(), v)[v]; sauver(); rendre(); },
+  mesure(v) { delete reglagesDe(plan(), v)[v]; garderHyp(); rendre(); },
   strat(v) { modifier((P) => { P.strat = +v; }); },
-  'pneus-jeu'() { reglerPneus('total', null); },
+  'pneus-jeu'() { reglerPneus({ total: null }); },
+  'duree-mesure'(k) { reglerPneus({ [k]: null }); },
   zoom(v) { E.zoom = +v; rendre(); },
   essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
   async suivre() { await pont().suivre(); if (page !== 'direct' && page !== 'preparer') aller('direct'); },
@@ -151,7 +160,7 @@ const ACT = {
   dire() { E.tb.msg++; afficher(); },
   arret(v) { E.tb.releve = +v[0]; E.tb.neufs = +v[1]; rendre(); },
   niveau(v) { E.tb.niveau = borne(Math.round(niveauVise(E.direct)) + +v, 5, Math.round(E.direct.carburant.plein || 100)); rendre(); },
-  change(v) { E.tb.change = borne(E.tb.change + +v, 0, 120); rendre(); },
+  change(v) { reglerPneus({ change_s: borne(changeS(E.direct) + +v, 5, 300) }); },
   pluie(v) { E.tb.pluie = v; rendre(); },
   cible(v) { E.tb.cible = borne((E.tb.cible ?? cibleDepart(E.direct)) + +v, 1, 60); rendre(); },
   perte(v) { E.foc = +v; rendre(); },
@@ -171,10 +180,10 @@ $('page').addEventListener('change', async (ev) => {
   const f = ev.target.dataset.f, v = ev.target.value; if (!f) return;
   if (f === 'ref') { E.ref = v; ev.target.blur(); rendre(); return; }
   if (f === 'duree-rapide') { E.rapideT = +v; E.sel = E.avant = null; chargerRapide().then(rendre); return; }
-  if (f.startsWith('pneus-')) { const n = parseInt(v, 10); await reglerPneus(f.slice(6), Number.isFinite(n) ? borne(n, 0, 200) : null); return; }
+  if (f.startsWith('pneus-')) { const k = f.slice(6), n = k in DUREES_D ? parseFloat(v.replace(',', '.')) : parseInt(v, 10); ev.target.blur(); await reglerPneus({ [k]: Number.isFinite(n) ? borne(n, ...(DUREES_D[k] || [0, 200])) : null }); return; }
   if (f.startsWith('h-')) { // une hypothèse écrite à la main : 1:25,7 ; 85,7 ; 2,45 ; 3 h 30
     const k = f.slice(2), m = /^\D*(\d+(?:[.,]\d+)?)\s*(?:[:hH]\s*(\d+(?:[.,]\d+)?)?)?/.exec(v), n = (x) => +String(x).replace(',', '.'), P = plan();
-    if (m) { const x = m[2] ? n(m[1]) * (k === 'max' ? 1 : 60) + n(m[2]) / (k === 'max' ? 60 : 1) : n(m[1]); reglagesDe(P, k)[k] = +borne(x, ...BORNES[k]).toFixed(4); sauver(); }
+    if (m) { const x = m[2] ? n(m[1]) * (k === 'max' ? 1 : 60) + n(m[2]) / (k === 'max' ? 60 : 1) : n(m[1]); reglagesDe(P, k)[k] = +borne(x, ...BORNES[k]).toFixed(4); garderHyp(); }
     ev.target.blur(); rendre(); return;
   }
   if (f === 'quand') { plan().jour = v; sauver(); return; }
@@ -193,24 +202,51 @@ const TITRES = { preparer: ['Stratège, préparation', 'Il voit ton planning, te
 const fils = { preparer: [], direct: [], revoir: [] }; // {q: 'u' | 'a' | 'p', t, fait, action}
 let attendue = null; // demande en cours : {id, page, m}
 const proposition = (a) => { // ce que l'assistant propose, en clair, ou null s'il ne colle pas au planning
-  const P = plan(); if (!P) return null;
+  const P = plan(); if (!P && !a.donnees) return null;
   if (a.echange) { const [i, j] = a.echange.map((x) => P.blocs[x - 1]); return i && j ? `Échanger les relais ${a.echange[0]} (${P.pil[i[0]]}) et ${a.echange[1]} (${P.pil[j[0]]})` : null; }
   if (a.pilote) { const b = P.blocs[a.pilote[0] - 1]; return b && P.pil.includes(a.pilote[1]) ? `Mettre ${a.pilote[1]} sur le relais ${a.pilote[0]}, à la place de ${P.pil[b[0]]}` : null; }
+  if (a.donnees) return donnable(a.donnees) ? 'Régler : ' + direDonnees(a.donnees) : null;
   const n = { tour: ['Tour moyen', (v) => tps(v)], conso: ['Énergie par tour', (v) => fr(v, 2)], usure: ['Usure par tour', (v) => fr(v, 3) + ' s'] };
   return 'Régler : ' + Object.entries(a.hypothese).map(([k, v]) => `${n[k][0]} ${n[k][1](v)}`).join(', ');
 };
 function appliquer(a) {
+  if (a.donnees) return void donner_(a.donnees).then((r) => { const m = fils[page].findLast((x) => x.action === a); if (m) { m.retour = r; discussion(); } });
   modifier((P) => {
     if (a.echange) { const [i, j] = a.echange; [P.blocs[i - 1][0], P.blocs[j - 1][0]] = [P.blocs[j - 1][0], P.blocs[i - 1][0]]; }
     else if (a.pilote) P.blocs[a.pilote[0] - 1][0] = P.pil.indexOf(a.pilote[1]);
     else Object.entries(a.hypothese).forEach(([k, v]) => { reglagesDe(P, k)[k] = v; });
   });
+  if (a.hypothese) garderHyp();
+}
+// Ce que l'utilisateur vient de donner à l'assistant : l'écran change aussitôt. Renvoie ce qu'il y avait avant, pour « Annuler ».
+const DONNEES = { tour: ['Tour moyen', (v) => tps(v)], conso: ['Énergie par tour', (v) => fr(v, 2)], usure: ['Usure par tour', (v) => fr(v, 3) + ' s'], max: ['Volant maximum', (v) => duree(v)],
+  total: ['Pneus pour la course', String], avant: ['Pneus montés avant la course', String], voie_s: ['Voie des stands', (v) => fr(v) + ' s'], pneus_s: ['Changer quatre pneus', (v) => fr(v) + ' s'], change_s: ['Changer de pilote', (v) => fr(v) + ' s'], froid_s: ['Pneus froids', (v) => fr(v) + ' s'] };
+const surPlan = (d) => Object.keys(d).some((k) => k in BORNES);
+const direDonnees = (d, P = plan()) => Object.entries(d).filter(([k]) => k !== 'piste').map(([k, v]) => `${DONNEES[k][0]}${k in BORNES && k !== 'max' ? ((d.piste || P?.piste) === 'pluie' ? ' sous la pluie' : ' au sec') : ''} : ${v == null ? 'effacé' : DONNEES[k][1](v)}`).join(', ');
+async function donner_(d) {
+  const P = plan(), eau = (d.piste || P?.piste) === 'pluie', regles = {}, avant = {}, connus = reglesDe(page === 'direct' ? E.direct : null);
+  for (const [k, v] of Object.entries(d)) {
+    if (k === 'piste') continue;
+    if (k in BORNES) { const R_ = k === 'max' || !eau ? P.hyp : (P.hypEau ??= {}); avant[k] = R_[k] ?? null; if (v == null) delete R_[k]; else R_[k] = v; } else { avant[k] = connus[k] ?? null; regles[k] = v; }
+  }
+  if (surPlan(d)) { avant.piste = eau ? 'pluie' : 'sec'; if ((P.piste === 'pluie') !== eau) { P.piste = avant.piste; const L = essaisDe(P); E.ess = [L[0]?.id ?? null, L[1]?.id ?? null]; } await garderHyp(); }
+  if (Object.keys(regles).length) await reglerPneus(regles); else rendre();
+  return { d: avant, plan: surPlan(d) ? P.id : null, circuit: circuitRegle() };
+}
+const donnable = (d) => (surPlan(d) ? !!plan() && !!E.prep : !!circuitRegle());
+async function noter(F, action) { // dit par l'utilisateur : fait tout de suite ; sinon l'assistant propose
+  const m = { q: 'p', t: direDonnees(action.donnees), fait: 'C\'est à l\'écran.' }; m.retour = await donner_(action.donnees); F.push(m); discussion();
+}
+async function annulerDonnees(m) {
+  const r = m.retour; m.retour = null;
+  if (r.circuit !== circuitRegle() || (r.plan && r.plan !== plan()?.id)) m.fait = 'Rouvre cette course pour l\'annuler à la main.'; else { await donner_(r.d); m.fait = 'Annulé.'; }
+  discussion();
 }
 function discussion() {
   const F = fils[page], z = $('fil'); [$('ti').textContent, $('vu').textContent] = TITRES[page];
-  z.replaceChildren(...(F.length ? F : [{ q: 'a', t: 'Pose-moi une question sur ce que tu vois.' }]).map((m) => {
+  z.replaceChildren(...(F.length ? F : [{ q: 'a', t: page === 'revoir' ? 'Pose-moi une question sur ce que tu vois.' : 'Pose-moi une question, ou donne-moi une donnée qui manque : ton nombre de pneus, ton temps au tour, ton énergie par tour... Je la mets à l\'écran.' }]).map((m) => {
     const e = document.createElement('div');
-    if (m.q === 'p') { e.className = 'p' + (m.fait ? ' fini' : ''); const b = document.createElement('b'); b.textContent = m.t; e.append(b); if (m.fait) e.append(m.fait); else for (const [t, v] of [['Appliquer', '1'], ['Non merci', '0']]) { const x = document.createElement('button'); x.textContent = t; x.dataset.rep = v; e.append(x); } }
+    if (m.q === 'p') { e.className = 'p' + (m.fait ? ' fini' : ''); const b = document.createElement('b'); b.textContent = m.t; e.append(b); if (m.fait) { e.append(m.fait); if (m.retour) { const x = document.createElement('button'); x.textContent = 'Annuler'; x.onclick = () => annulerDonnees(m); e.append(' ', x); } } else for (const [t, v] of [['Appliquer', '1'], ['Non merci', '0']]) { const x = document.createElement('button'); x.textContent = t; x.dataset.rep = v; e.append(x); } }
     else { e.className = m.q === 'u' ? 'u' : m.rate ? 'err' : ''; e.textContent = m.t || 'Je regarde...'; }
     return e;
   }));
@@ -220,14 +256,14 @@ function discussion() {
 async function demander(q) {
   if (attendue || !fils[page]) return;
   const p = page, F = fils[p]; F.forEach((m) => { if (m.q === 'p' && !m.fait) m.fait = 'Laissé de côté.'; });
-  const m = { q: 'a', t: '' }; F.push({ q: 'u', t: q }, m); attendue = { id: -1, page: p, m }; discussion();
-  const id = await pont().demander(p, q, p === 'preparer' ? resumePreparer() : p === 'direct' ? resumeDirect() : '');
+  const avant = F.filter((x) => x.t && x.q !== 'p').slice(-4).map((x) => `${x.q === 'u' ? 'Lui' : 'Toi'} : ${x.t}`).join('\n'), m = { q: 'a', t: '' }; F.push({ q: 'u', t: q }, m); attendue = { id: -1, page: p, m }; discussion();
+  const id = await pont().demander(p, q, (p === 'preparer' ? resumePreparer() : p === 'direct' ? resumeDirect() : '') + (avant ? '\n\nVOS DERNIERS MESSAGES :\n' + avant : ''));
   if (id == null) { m.t = 'Je finis déjà une autre réponse. Redemande dans un instant.'; attendue = null; discussion(); } else attendue.id = id;
 }
 function suivreReponse() {
   const d = etat.demande; if (!attendue || !d || d.id !== attendue.id) return;
   const { m, page: p } = attendue, change = m.t !== d.texte || d.fini; m.t = d.texte; m.rate = d.erreur;
-  if (d.fini) { attendue = null; const t = d.action && proposition(d.action); if (t) fils[p].push({ q: 'p', t, action: d.action }); }
+  if (d.fini) { attendue = null; const la = page === p, t = d.action && la && proposition(d.action); if (d.action?.donnees && !t) fils[p].push({ q: 'a', rate: true, t: 'Je n\'ai rien changé : ouvre d\'abord la course concernée, puis redis-le-moi.' }); else if (t && d.dite) noter(fils[p], d.action); else if (t) fils[p].push({ q: 'p', t, action: d.action }); }
   if (change && page === p) discussion();
 }
 function repondre(oui) { const m = fils[page].find((x) => x.q === 'p' && !x.fait); if (!m) return; m.fait = oui ? 'C\'est fait.' : 'Laissé de côté.'; if (oui && proposition(m.action)) appliquer(m.action); discussion(); }

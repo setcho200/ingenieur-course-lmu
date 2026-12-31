@@ -36,7 +36,7 @@ function etiquetteGeste(g, ev, t) {
   g.bulle ??= document.body.appendChild(Object.assign(document.createElement('div'), { className: 'bulle' })); g.bulle.innerHTML = t;
   const z = +document.documentElement.style.zoom || 1; g.bulle.style.left = Math.min(ev.clientX / z + 14, innerWidth / z - g.bulle.offsetWidth - 8) + 'px'; g.bulle.style.top = (ev.clientY / z + 18) + 'px';
 }
-const direRelais = (P, b, K) => `<b>${esc(P.pil[b[0]])}</b> ${hh(P.h0, b[1])} à ${hh(P.h0, b[2])}<br>${duree(b[2] - b[1])}, ${Math.max(1, Math.round((b[2] - b[1]) / P.T * K.NT))} tours`;
+const direRelais = (P, b, K) => `<b>${esc(P.pil[b[0]])}</b> ${hh(P.h0, b[1])} à ${hh(P.h0, b[2])}<br>${duree(b[2] - b[1])}${K ? `, ${Math.max(1, Math.round((b[2] - b[1]) / P.T * K.NT))} tours` : ''}`;
 const remplacer = (P) => { if (rapide()) E.rapide = P; else E.plans[E.i] = P; };
 
 $('page').addEventListener('pointerdown', (ev) => {

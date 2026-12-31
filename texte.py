@@ -23,7 +23,7 @@ Sinon, tape ta question (ex : « combien de tours avec l'essence ? »)."""
 def main():
     cfg = config.charger()
     memoire = MemoirePilote(config.dossier() / "pilote.json")
-    source_nom = cfg.get("telemetrie", "source", fallback="simulation")
+    source_nom = cfg.get("telemetrie", "source", fallback="lmu")
     print("Démarrage du suivi de course...")
     suivi = ouvrir_suivi(source_nom)
     try:
@@ -32,7 +32,7 @@ def main():
         print(message_erreur(err))
         return
     mode = "abonnement" if getattr(ingenieur, "abonnement", False) else "clé API"
-    print(f"Ingénieur de course IA ({'LMU en direct' if source_nom == 'lmu' else 'données SIMULÉES'}, "
+    print(f"Ingénieur de course IA ({'LMU en direct' if source_nom == 'lmu' else 'course enregistrée'}, "
           f"{ingenieur.modele}, {mode})")
     print(AIDE)
 
