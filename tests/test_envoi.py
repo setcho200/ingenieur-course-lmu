@@ -14,7 +14,10 @@ from unittest import mock
 
 import httpx
 
-from ingenieur import carnet, config, envoi, fenetre
+from ingenieur import carnet, config, envoi, fenetre, recolte
+from telemetrie import acquis
+from telemetrie.archive import Archives
+from telemetrie.memoire_longue import HORS_GARAGE, MemoireLongue
 
 CODE = "ABCDEF012345"
 
@@ -75,6 +78,46 @@ class Envoi(Base):
         (nom, contenu), = espace.fichiers.items()
         self.assertTrue(nom.startswith(f"{CODE}/") and nom.endswith("1-a-envoyer-Zoe-Elan.zip"), nom)
         self.assertLessEqual(set(self.jetables[:2]), set(zipfile.ZipFile(BytesIO(contenu)).namelist()))
+
+    def test_le_retour_sur_un_circuit_sait_encore_tout(self):
+        """Demande du pilote : après un nettoyage, ses temps et ses arrêts sur chaque circuit servent toujours."""
+        base = self.d / "memoire.sqlite"
+        base.unlink()
+        circuits = {"Indianapolis Road Course": 3905, "Circuit de la Sarthe": 13626}
+        meteos = {"medium": {"humidite_piste_pct": 0, "temp_piste_c": 25}, "pluie": {"humidite_piste_pct": 40, "temp_piste_c": 18}}
+
+        def contexte(circuit, session):
+            return {"circuit": circuit, "cle_circuit": circuit, "longueur_m": circuits[circuit], "voiture": "Lamborghini Huracan LMGT3 Evo",
+                    "classe": "GT3", "type_session": "course 1", "capacite_l": 120, "session": session}
+
+        with MemoireLongue(base) as m:
+            for circuit in circuits:
+                for n, (gomme, meteo) in enumerate(meteos.items()):
+                    ctx = {**contexte(circuit, f"{circuit} {gomme}"), **meteo}
+                    for num in range(1, 9):
+                        m.enregistrer_tour(ctx, {
+                            "num": num, "temps": 85 + 8 * n + 0.05 * num, "secteurs": [28, 32, 25], "conso_l": 2.8 - n / 10,
+                            "conso_ve_pct": 2.4 - n / 10, "carbu_fin_l": 100 - 3 * num, "age_pneus": num, "compose": gomme,
+                            "usure_pct": dict.fromkeys(("AVG", "AVD", "ARG", "ARD"), 0.8), "propre": num > 1, "sortie_stands": num == 1})
+                    m.enregistrer_arret(ctx, {"tour": 8, "perte_s": 61.0, "pneus": True, "details": HORS_GARAGE})
+                    m.enregistrer_cout_arret(ctx, {"arrets_mesures": 1, "voie_mesuree": True, "voie_s": 39, "fixe_s": 2.1, "plein_s": 35.5, "pneus_s": 12})
+        course = {"v": 1, "circuit": "Indianapolis Road Course", "tours": [{"num": 1, "temps": 97.1, "sortie_stands": True, "genre": "sortie", "perte_s": 12.0}],
+                  "arrets": [{"tour": 8, "duree_arret_s": 30.2, "plein_ajoute_pct": 60, "pneus": True}]}
+        (self.d / "courses/c.json").write_text(json.dumps(course), encoding="utf-8")
+
+        def au_retour():
+            with MemoireLongue(base) as m:
+                return ({(c, g): acquis.charger(m, contexte(c, "retour"), meteo, g) for c in circuits for g, meteo in meteos.items()},
+                        Archives(self.d / "courses").toutes())
+        avant = au_retour()
+        for (_, gomme), x in avant[0].items():
+            self.assertEqual((x["compose"], x["perte_arret"], x["arret"]["voie_s"]), (gomme, 61.0, 39))
+            self.assertTrue(all(x[k] for k in ("tour_s", "conso_l", "conso_ve", "usure", "degradation")), x)
+        self.nettoyer(Espace())
+        self.assertEqual(self.presents(self.jetables), [])
+        self.assertEqual(au_retour(), avant)
+        recolte.effacer(self.d)                  # l'autre bouton, « Effacer ces données »
+        self.assertEqual(au_retour(), avant)
 
     def test_rien_d_efface_si_l_envoi_echoue(self):
         for espace in (Espace(abime=True), Espace(panne=True), Espace(code="code"), Espace(code="plein")):

@@ -754,7 +754,7 @@ class Pont:
         if x.get("chemin"):
             boutons.append(["ouvrir_export", "Ouvrir le dossier"])
         boutons += [["voir_donnees", "Voir mes remarques"],
-                    ["effacer_donnees", "Confirmer : tout effacer" if time.monotonic() < self._effacer_jusqua else "Effacer ces données"]]
+                    ["effacer_donnees", "Confirmer (temps et arrêts gardés)" if time.monotonic() < self._effacer_jusqua else "Effacer ces données"]]
         return {"titre": "Mes données", "texte": x.get("texte") or (
                     "Tout ce que l'appli a lu, calculé et répondu, dans un dossier à envoyer pour la vérifier. "
                     "Il marche pendant la course et après."),
@@ -769,8 +769,9 @@ class Pont:
              "texte": "J'envoie à la personne qui t'a donné ton code : les calculs, les tableaux affichés, la télémétrie allégée (la mienne et celle que LMU enregistre), tes sessions, tes questions et "
                       "les réponses, et les noms des pilotes en course. Jamais ta voix ni tes clés.\n\nUne fois l'envoi vérifié, "
                       f"j'efface de ce PC les relevés envoyés ({envoi.taille_mo(carnets):.0f} Mo) et les enregistrements complets "
-                      f"({envoi.taille_mo(bruts):.0f} Mo), trop lourds pour être envoyés.\n\nTes courses, tes réglages et ce que l'appli "
-                      "a appris de tes essais restent.",
+                      f"({envoi.taille_mo(bruts):.0f} Mo), trop lourds pour être envoyés.\n\nPour chaque circuit, je garde tout ce qui sert "
+                      "à ton retour : tes temps, tes arrêts, ta consommation, l'usure de tes pneus, au sec et sous la pluie. "
+                      "Tes courses et tes réglages restent aussi.",
              "champs": [["code_envoi", "Ton code d'envoi", f"Code enregistré (…{code[-3:]})" if code else "Colle ton code ici", "Enregistrer"]],
              "boutons": [["ne_pas_nettoyer", "Annuler"]]}
         if code:
