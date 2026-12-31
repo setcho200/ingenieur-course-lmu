@@ -31,7 +31,7 @@ FIN = 10  # jeton de fin de phrase du modèle
 TIMBRE = 128
 ENERGIQUE = "julien_energique"
 PART_VIVE = 0.72
-VITESSE_ENERGIQUE = 1.05
+VITESSE_ENERGIQUE = 1.15
 
 
 def melanger(voix, autre, part):

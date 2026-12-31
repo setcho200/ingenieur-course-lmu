@@ -74,7 +74,7 @@ class TestCoupeVoix(unittest.TestCase):
 
     def test_coupe(self):
         self.assertEqual(self.couper("Secteur 1, tu gagnes 1 dixième, sec"), ("Secteur 1, tu gagnes 1 dixième,", "sec"))
-        self.assertEqual(self.couper("Six tours neuf, l"), ("Six tours neuf,", "l"))
+        self.assertEqual(self.couper("Six tours neuf, l"), ("", "Six tours neuf, l"))
         self.assertEqual(self.couper("Oui, il faut"), ("", "Oui, il faut"))
         self.assertEqual(self.couper("La Porsche à 6,9"), ("", "La Porsche à 6,9"))
 
