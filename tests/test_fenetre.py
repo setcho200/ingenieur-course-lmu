@@ -187,7 +187,7 @@ class TestFenetre(unittest.TestCase):
         fiche.write_text("{}", encoding="utf-8")
         self.assertIsNone(self.pont.agir("donnees", "effacer_donnees"))
         self.assertTrue(fiche.exists())
-        self.assertIn(["effacer_donnees", "Confirmer : tout effacer"], self.pont.panneau("donnees")["boutons"])
+        self.assertIn(["effacer_donnees", "Confirmer (temps et arrêts gardés)"], self.pont.panneau("donnees")["boutons"])
         self.assertIsNone(self.pont.agir("donnees", "effacer_donnees"))
         self.assertFalse(fiche.exists())
         self.assertIn(["effacer_donnees", "Effacer ces données"], self.pont.panneau("donnees")["boutons"])
