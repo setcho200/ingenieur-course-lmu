@@ -8,7 +8,7 @@ pas par l'IA).
 """
 
 from ingenieur import tableaux_ia
-from telemetrie import archive, plan_course
+from telemetrie import archive, arret_precis, plan_course, stock_pneus
 from telemetrie.lecteur_lmu import format_duree
 
 NOMS_ROUES = {"AVG": "AVG", "AVD": "AVD", "ARG": "ARG", "ARD": "ARD"}
@@ -417,6 +417,7 @@ def sections(suivi):
             if x.get("creve"):
                 ligne += " ; CREVÉ"
             bloc.append(ligne)
+        bloc.append("  " + stock_pneus.lignes(a.get("stock_pneus")))
         R.rubrique = "pneus"
         L.append("\n".join(bloc))
     fr = a.get("freins") or {}
@@ -613,6 +614,10 @@ def _rubriques_v07_v10(R, a):
         R.rubrique = "strategie_av"
         L.append("PLAN DE COURSE (le meilleur calculé jusqu'à l'arrivée ; en cas de désaccord, il prime sur le reste) :\n"
                  + "\n".join("  " + x for x in plan))
+    fiche = arret_precis.lignes(a.get("prochain_arret"))
+    if fiche:
+        R.rubrique = "strategie_av"
+        L.append("PROCHAIN ARRÊT (déjà calculé, à dire tel quel) :\n" + "\n".join("  " + x for x in fiche))
     lignes = []
     if sa.get("perte_arret_s"):
         lignes.append(f"un arrêt coûte {sa['perte_arret_s']:.0f} s ({sa.get('perte_arret_source')}), "

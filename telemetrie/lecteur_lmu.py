@@ -278,6 +278,9 @@ class SourceLMU:
             c["arret_estime_s"] = r["arret_estime_s"]
         if "arret_detail_s" in r:
             c["arret_detail_s"] = r["arret_detail_s"]
+        for cle in ("pneus_total", "pneus_inventaire"):
+            if cle in r:
+                etat[cle] = r[cle]
         if "menu_stands" in r:
             c["menu_stands"] = r["menu_stands"]
 

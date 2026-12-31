@@ -30,6 +30,8 @@ from collections import deque
 from pathlib import Path
 
 from . import acquis, archive, muret, plan_course, strategie
+from . import stock_pneus
+from . import tours as tours_tri
 from .circuits import CarteCircuit, identifiant, rang
 from .coach import Coach
 from .depassements import Depassements
@@ -129,6 +131,7 @@ class SuiviCourse:
         self._arret = threading.Event()
         self._fil = None
         self.erreur = None
+        self.pneus_regles = {}              # {circuit: {total, avant}} réglés par le pilote (telemetrie/stock_pneus.py)
         self.alertes = deque(maxlen=20)     # (priorité, catégorie, texte) à dire à la radio
         self.annonces_faites = deque(maxlen=8)
         self.seuil_pluie_pct = SEUIL_PNEUS_PLUIE_PCT
@@ -166,6 +169,7 @@ class SuiviCourse:
         self._memo = {}
         self._fichier = None
         self.usure_debut_pneus = None
+        self.pneus_montes, self.pneus_comptes, self._gomme_vue = 0, False, None     # telemetrie/stock_pneus.py
         self.age_pneus_connu = True
         self.tour_debut_pneus = 0
         self.freins_mm_neufs = None
@@ -186,6 +190,7 @@ class SuiviCourse:
         self.mes_meilleures = []         # mes deux meilleurs tours propres au sec, et sous la pluie : le dernier se compare au meilleur des AUTRES
         self._debut_session = None       # habitudes / références de la mémoire longue chargées ?
         self._refs_memoire = None
+        self._chauffe = {}               # pneus froids, par piste : revu à chaque tour bouclé
         self.acquis = {}                 # ce que les essais ont appris (telemetrie/acquis.py), {} sans mémoire
         self._compose_acquis = None
 
@@ -472,6 +477,7 @@ class SuiviCourse:
         usure = {r: p[r]["usure_restante_pct"] for r in ROUES if r in p}
         if None in usure.values():   # valeur illisible un instant : on ne touche à rien
             usure = {}
+        stock_pneus.compter(self, j["tours_completes"], (p.get("AVG") or {}).get("compose"), list(usure.values()))
 
         # Pneus neufs ? (l'usure restante remonte)
         if usure and (self.usure_debut_pneus is None or
@@ -637,7 +643,24 @@ class SuiviCourse:
                 tour["secteurs"] = par_num[tour["num"]]["secteurs"]
                 tour["propre"] = (tour["complet"] and not tour["sortie_stands"] and not tour["entree_stands"]
                                   and not tour["jaune"] and not tour["invalide"] and not tour["choc"])
+                self._trier_tours()
                 self._apres_tour(tour)
+
+    def _trier_tours(self):
+        """Le genre de chaque tour (telemetrie/tours.py), revu à chaque passage : un tour lent se comprend avec ceux d'après."""
+        chronos = [t for t in self.tours_joueur if t.get("temps")]
+        for t, r in zip(chronos, tours_tri.classer(chronos, pente=self.acquis.get("degradation"))):
+            t.update(genre=r["genre"], perte_s=r["perte_s"])
+        self._chauffe = {}
+
+    def chauffe_pneus(self, eau=None):
+        """Ce que coûte un train neuf sur la piste du moment (tours.chauffe) : cette session d'abord, puis les sessions gardées."""
+        eau = self.piste_mouillee() if eau is None else eau
+        if eau not in self._chauffe:
+            ici = tours_tri.chauffe([self.tours_joueur], eau, pente=self.acquis.get("degradation"))
+            avant = (self.acquis.get("chauffe") or {}).get("pluie" if eau else "sec") or {}
+            self._chauffe[eau] = ici if ici.get("sortie_vue") or not avant else {**avant, "des_essais": True}
+        return self._chauffe[eau]
 
     def _apres_tour(self, tour):
         """Un tour du pilote est complet (temps connu) : référence virages, record, disque."""
@@ -718,6 +741,9 @@ class SuiviCourse:
         """Ce que les essais disent pour la gomme montée et la piste du moment (relu si l'une ou l'autre change)."""
         self._compose_acquis = etat.get("pneus", {}).get("AVG", {}).get("compose")
         self.acquis = acquis.charger(self.memoire, self.contexte_memoire(etat), etat.get("meteo"), self._compose_acquis)
+        if self.dossier_historique:
+            self._chauffe = {}
+            self.acquis["chauffe"] = archive.chauffes(self.dossier_historique.parent / archive.DOSSIER, etat)
 
     def _memoriser(self, tour):
         """Chaque tour terminé part dans la base locale (et l'arrêt mesuré, les habitudes, la conso des rivaux)."""
@@ -1003,6 +1029,8 @@ class SuiviCourse:
                 "virages": self.analyse_virages(),
                 "muret": muret.analyse_muret(self),
                 "strategie_avancee": strategie.analyse(self),
+                "prochain_arret": plan_course.fiche_arret(self),
+                "stock_pneus": stock_pneus.stock(self),
                 "coach": self.analyse_coach(),
                 "memoire": self._refs_memoire,
                 "acquis": self.acquis,
@@ -1193,6 +1221,11 @@ class SuiviCourse:
                 "moy5_av": _arrondi(_moyenne([t["frein_av_max_c"] for t in cinq]), 0),
                 "moy5_ar": _arrondi(_moyenne([t.get("frein_ar_max_c") for t in cinq]), 0)}
 
+    def regler_pneus(self, regles):
+        with self._verrou:
+            self.pneus_regles = regles
+            self._memo.clear()
+
     def piste_mouillee(self):
         """Mon dernier tour chronométré était-il sous la pluie ?"""
         return next((archive.tour_mouille(t) for t in reversed(self.tours_joueur) if t.get("temps")), False)
@@ -1213,6 +1246,7 @@ class SuiviCourse:
         if tours:  # on écarte les tours très lents (trafic, faute) : > 107 % du meilleur
             ref = min(t["temps"] for t in tours)
             tours = [t for t in tours if t["temps"] <= ref * 1.07]
+            tours = [t for t in tours if t.get("genre") not in ("chauffe", "erreur")] or tours   # pneus froids, sortie de piste
         return tours[-n:] if n else tours
 
     def analyse_rythme(self):
@@ -1323,6 +1357,9 @@ class SuiviCourse:
                    and not t["entree_stands"] and not t["jaune"]]
         valides_ve = [t for t in self.tours_joueur if t.get("conso_ve_pct") and t["complet"] and not t["sortie_stands"]
                       and not t["entree_stands"] and not t["jaune"]]
+        # Sous la pluie on brûle moins, et pas dans les mêmes proportions : dès qu'un tour existe sur la piste du moment, eux seuls comptent
+        eau = self.piste_mouillee()
+        valides, valides_ve = ([t for t in v if archive.tour_mouille(t) == eau] or v for v in (valides, valides_ve))
         conso = [t["conso_l"] for t in valides[-5:]]
         conso_ve = [t["conso_ve_pct"] for t in valides_ve[-5:]]
         moy, essais_l = acquis.completer(conso, self.acquis.get("conso_l"), acquis.ECART_CONSO)
@@ -1358,6 +1395,8 @@ class SuiviCourse:
             "conso_ve_moy": _arrondi(moy_ve, 2),
             "conso_ve_derniers": [_arrondi(x, 2) for x in conso_ve],
             "estimation_provisoire": estime,
+            "ratio_consomme": tours_tri.ratio_consomme(valides_ve[-20:])      # litres brûlés pour 1 % d'énergie
+            or (round(self.acquis["conso_l"] / self.acquis["conso_ve"], 4) if self.acquis.get("conso_l") and self.acquis.get("conso_ve") else None),
             "conso_des_essais": essais_l or essais_ve,      # moins de trois tours mesurés : les essais complètent
             "tours_restants_essence": _arrondi(t_carbu),
             "tours_restants_ve": _arrondi(t_ve),

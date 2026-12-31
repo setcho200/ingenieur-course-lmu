@@ -17,12 +17,12 @@ const venue = (k) => Object.keys(VENUES).find((p) => k.startsWith(VENUES[p][0]))
 const DEFAUT = {
   direct: [
     ['La course', [['Relais', 14], ['Bilan des relais', 10], ['Classement', 15], ['Piste', 9], ['Prochains arrêts', 24], ['Face à ton rival', 12], ['Ce que prépare ton rival', 12], ['Temps au tour', 24]]],
-    ['Ton prochain arrêt', [['Ta situation', 12], ['Dans trois tours', 12], ['Arrêt au stand', 13], ['Énergie', 11], ['Pneus', 8], ['Âge des pneus', 10], ['Météo', 6]]],
+    ['Ton prochain arrêt', [['Ta situation', 12], ['Dans trois tours', 12], ['Prochain arrêt', 10], ['Arrêt au stand', 14], ['Énergie', 8], ['Pneus', 9], ['Pneus disponibles', 7], ['Âge des pneus', 14], ['Météo', 10]]],
     ['Tes tours', [['Tour par tour', 13], ['Mes meilleurs tours', 11], ['Ton dernier relais', 24], ['Toi ou la piste', 12], ['Où ça passe', 12], ['Préparation : Vitesse sur un tour', 16], ['Préparation : Plan du circuit', 8]]],
     ['Ta stratégie et tes essais', [['Préparation : Hypothèses', 7], ['Préparation : Stratégies de pneus', 17], ['Préparation : Essais', 14], ['Préparation : Comparaison', 10], ['Préparation : Tour par tour', 24]]],
     ['Ce qui s\'est passé', [['Journal', 24]]]],
   preparer: [
-    ['Ton plan de course', [['Planning des relais', 24], ['Hypothèses', 7], ['Stratégies de pneus', 17], ['Feuille de relais', 13], ['Pilotes', 11]]],
+    ['Ton plan de course', [['Planning des relais', 13], ['Prochain arrêt', 11], ['À chaque arrêt', 24], ['Pneus disponibles', 7], ['Stratégies de pneus', 17], ['Hypothèses', 7], ['Pilotes', 17], ['Feuille de relais', 24]]],
     ['Les pneus et la météo', [['Âge des pneus', 14], ['Météo de la course', 10]]],
     ['Tes essais', [['Essais', 14], ['Comparaison', 10], ['Tour par tour', 10], ['Mes meilleurs tours', 14]]],
     ['Où tu gagnes du temps', [['Vitesse sur un tour', 16], ['Plan du circuit', 8]]],

@@ -28,6 +28,7 @@ import edition
 from ingenieur import affichage, assistant, config, diagnostic, dossier, envoi, miseajour, recolte, tableau, tableaux_ia
 from ingenieur.carnet import Carnet, quelle_ia
 from ingenieur.manettes import CLAVIER, MARQUES
+from telemetrie import stock_pneus
 from telemetrie.archive import DOSSIER, Archives
 from telemetrie.autodiagnostic import Autodiagnostic
 from telemetrie.circuits import identifiant
@@ -131,14 +132,16 @@ class Pont:
         self._ferme = threading.Event()
         self._suivi_seul = None         # course suivie sans la voix (l'équipe au muret)
         self._suivi_refuse = False      # il a arrêté l'enregistrement : on ne le relance pas tout seul
+        self._prepa = None              # (circuit, texte) : la course préparée, telle que la page la calcule, pour la voix
         self._essais = None             # ce que la session en cours a déjà rangé, pour l'accueil
+        self._lu = ""                   # repère du dernier tour rangé
         self._cerveau = None            # IA de l'assistant écrit, ouverte à la première question
         self._cerveau_cfg = None
         self._lecteur = tableaux_ia.Lecteur(self._ouvrir_lecteur)     # les tableaux lus par l'IA, à l'écran En direct
         self._lecteur_cfg = None
         self._rival_choisi = None       # la voiture choisie à l'écran : la lecture automatique la suit aussi
         self._demande = {}              # {id, page, texte, action, fini, erreur}
-        self._archives = Archives(config.dossier() / DOSSIER)
+        self._archives = Archives(config.dossier() / DOSSIER, simulees=False)
         self._session_vue = None        # dernière session ouverte sur Revoir, pour l'assistant
         self._diag = diagnostic.DiagnosticLMU()
         self._carnet = None             # tout ce que l'appli calcule et répond (ingenieur/carnet.py)
@@ -180,7 +183,7 @@ class Pont:
                 "regle": self._cfg.get("interface", "regle") == "oui",
                 "taille": self._cfg.get("interface", "taille"),
                 "suivi": self._suivi() is not None,
-                "essais": self._essais,
+                "essais": self._essais, "lu": self._lu,
                 "demande": dict(self._demande) if self._demande else None,
                 "lecture": {**self._lecteur.etat(), "auto": self._cfg.get("tableaux_ia", "auto") == "oui",
                             "ia": self._lampes["claude"]["ok"], "nom": self._nom_ia()},
@@ -206,8 +209,6 @@ class Pont:
         if cle == "claude":
             self._panneau_ia(p)
         elif cle == "jeu":
-            p["menus"] = [["source", "Que lire ?", self._cfg["telemetrie"]["source"],
-                           [["lmu", "Le Mans Ultimate"], ["simulation", "Une fausse course, pour essayer"]]]]
             en_cours = self._controle and self._controle.bilan()["en_cours"]
             p["boutons"] = [["lancer_jeu", "Lancer le jeu"], ["ne_plus_controler", "Arrêter la vérification"] if en_cours
                             else ["controler", "Vérifier la télémétrie"]]
@@ -464,7 +465,12 @@ class Pont:
     def preparer(self, circuit, voiture=None):
         if circuit not in [c for c, _, _ in self.circuits()]:
             return None
-        return tableau.preparer(self._archives.toutes(), circuit, voiture or None)
+        p = tableau.preparer(self._archives.toutes(), circuit, voiture or None)
+        return {**p, "pneus": {"jeu": p["pneus_jeu"], "regle": stock_pneus.reglages(config.dossier()).get(circuit)}}
+
+    def preparation(self, circuit, texte):
+        """Le plan de la course préparée, relu par la page à chaque tour : l'ingénieur le connaît à la radio pendant les essais."""
+        self._prepa = (circuit, str(texte)[:20000]) if circuit and texte else None
 
     def plans(self):
         """Les plannings enregistrés, dans l'ordre où ils ont été créés."""
@@ -525,7 +531,7 @@ class Pont:
             if self._demande and not self._demande["fini"]:
                 return None
             numero = self._demande.get("id", 0) + 1
-            self._demande = {"id": numero, "page": page, "texte": "", "action": None, "fini": False, "erreur": False}
+            self._demande = {"id": numero, "page": page, "texte": "", "action": None, "dite": False, "fini": False, "erreur": False}
 
         def au_fil(morceau):
             with self._verrou:
@@ -540,8 +546,8 @@ class Pont:
             rate = isinstance(r, Exception)
             t, action = (str(r), None) if rate else assistant.separer(r or brut[0])
             with self._verrou:
-                self._demande.update(texte=t or "Je n'ai pas de réponse.", action=action if page == "preparer" else None,
-                                     erreur=rate, fini=True)
+                self._demande.update(texte=t or "Je n'ai pas de réponse.", action=action if assistant.permis(page, action) else None,
+                                     dite=assistant.dite(question, action), erreur=rate, fini=True)
             if self._carnet:
                 self._carnet.noter("echange", ou=page, question=question, tableau=envoye[0], brut=brut[0] or r, dit=None if rate else t,
                                    erreur=t if rate else None, ia=quelle_ia(self._cfg), duree_s=round(time.monotonic() - debut, 1))
@@ -620,6 +626,16 @@ class Pont:
             return self._changer_ia(action, valeur)
         elif action == "tester_ia":
             self._tester_ia()
+        elif action == "pneus":         # cle = le circuit, valeur = {nom : nombre, None pour effacer}, voir stock_pneus.LIMITES
+            regles = stock_pneus.reglages(config.dossier())
+            refus = stock_pneus.refuser(valeur or {})
+            if refus:
+                return refus
+            regles[cle] = {k: v for k, v in {**regles.get(cle, {}), **(valeur or {})}.items() if v}
+            self._ranger(stock_pneus.FICHIER, regles)
+            suivi = self._suivi()
+            if suivi is not None:
+                suivi.regler_pneus(regles)
         elif action == "lister_modeles":
             self._lister_modeles()
         elif action == "prenom":
@@ -679,13 +695,6 @@ class Pont:
             {"claude": self._verifier_claude, "micro": self._verifier_micro}[cle]()
         elif action == "connecter":
             self._connecter()
-        elif action == "source":
-            if valeur not in ("lmu", "simulation"):
-                return "Source inconnue."
-            self._modifier("telemetrie", "source", valeur)
-            self._ne_plus_controler()
-            self._controle = None       # ce résultat parlait de l'autre source
-            self._verifier_jeu()
         elif action == "controler":
             self._controler()
         elif action == "ne_plus_controler":
@@ -770,7 +779,7 @@ class Pont:
         if x.get("chemin"):
             boutons.append(["ouvrir_export", "Ouvrir le dossier"])
         boutons += [["voir_donnees", "Voir mes remarques"],
-                    ["effacer_donnees", "Confirmer : tout effacer" if time.monotonic() < self._effacer_jusqua else "Effacer ces données"]]
+                    ["effacer_donnees", "Confirmer (temps et arrêts gardés)" if time.monotonic() < self._effacer_jusqua else "Effacer ces données"]]
         return {"titre": "Mes données", "texte": x.get("texte") or (
                     "Tout ce que l'appli a lu, calculé et répondu, dans un dossier à envoyer pour la vérifier. "
                     "Il marche pendant la course et après."),
@@ -785,8 +794,9 @@ class Pont:
              "texte": "J'envoie à la personne qui t'a donné ton code : les calculs, les tableaux affichés, la télémétrie allégée (la mienne et celle que LMU enregistre), tes sessions, tes questions et "
                       "les réponses, et les noms des pilotes en course. Jamais ta voix ni tes clés.\n\nUne fois l'envoi vérifié, "
                       f"j'efface de ce PC les relevés envoyés ({envoi.taille_mo(carnets):.0f} Mo) et les enregistrements complets "
-                      f"({envoi.taille_mo(bruts):.0f} Mo), trop lourds pour être envoyés.\n\nTes courses, tes réglages et ce que l'appli "
-                      "a appris de tes essais restent.",
+                      f"({envoi.taille_mo(bruts):.0f} Mo), trop lourds pour être envoyés.\n\nPour chaque circuit, je garde tout ce qui sert "
+                      "à ton retour : tes temps, tes arrêts, ta consommation, l'usure de tes pneus, au sec et sous la pluie. "
+                      "Tes courses et tes réglages restent aussi.",
              "champs": [["code_envoi", "Ton code d'envoi", f"Code enregistré (…{code[-3:]})" if code else "Colle ton code ici", "Enregistrer"]],
              "boutons": [["ne_pas_nettoyer", "Annuler"]]}
         if code:
@@ -951,7 +961,9 @@ class Pont:
                         self._verifier_jeu()
                         if self._lampes["jeu"]["ok"] and not self._suivi_refuse:
                             self.suivre()
-                    self._essais = self._resumer_essais()
+                    self._essais, self._lu = self._resumer_essais(), self._archives.version()
+                    if suivi := self._suivi():
+                        suivi.preparation = self._prepa
                     self._lancer_toute_seule()
                     self._lire_toute_seule()
                 if n % 8 == 0 and time.monotonic() < self._connexion_jusqua and not self._lampes["claude"]["ok"]:
@@ -966,7 +978,7 @@ class Pont:
             self.rouler()
 
     def _resumer_essais(self):
-        """{circuit, course, tours, avant} : les tours propres gardés dans cette session, et ce que les
+        """{circuit, course, qualif, tours, avant} : les tours propres gardés dans cette session, et ce que les
         sessions passées ont déjà appris sur ce circuit avec cette voiture. None si rien n'est suivi."""
         suivi = self._suivi()
         if suivi is None or suivi.memoire is None or not suivi.pret():
@@ -974,7 +986,7 @@ class Pont:
         with suivi._verrou:
             s, connu = suivi.dernier["session"], suivi.acquis
             return {"circuit": tableau.nom_court(s.get("circuit"), s.get("longueur_circuit_m")),
-                    "course": bool(s.get("est_course")), "tours": sum(bool(t.get("propre")) for t in suivi.tours_joueur),
+                    "course": bool(s.get("est_course")), "qualif": tableau.en_qualif(s.get("type")), "tours": sum(bool(t.get("propre")) for t in suivi.tours_joueur),
                     "avant": connu.get("tours", 0)}
 
     # ------------------------------------------------------------------ vérifications
@@ -1087,7 +1099,7 @@ class Pont:
 
     def _verifier_jeu(self):
         if self._cfg["telemetrie"]["source"] != "lmu":
-            self._lampe("jeu", True, "Fausse course : parfait pour essayer sans le jeu.")
+            self._lampe("jeu", True, "Course enregistrée, relue sans le jeu.")
             return
 
         def fin(r):

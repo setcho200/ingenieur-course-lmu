@@ -26,10 +26,10 @@ DEFAUTS = {
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)
     "cerveau": {"mode": "abonnement", "modele": "claude-haiku-5-5", "effort": "low", "cle_api": ""},
     # seuil_pluie_pct : humidité moyenne de la piste (%) à partir de laquelle les pneus pluie sont plus rapides
-    # source : simulation (fausse course), lmu (le vrai jeu) ou rejeu (une course enregistrée, fichier dans rejeu)
+    # source : lmu (le vrai jeu) ou rejeu (une course enregistrée, fichier dans rejeu)
     # boite_noire : oui = chaque session du vrai jeu est enregistrée en entier dans le dossier boite_noire des
     # réglages (telemetrie/boite_noire.py ; 2 Go au plus, les plus vieilles sont effacées)
-    "telemetrie": {"source": "simulation", "seuil_pluie_pct": "5", "boite_noire": "oui", "rejeu": ""},
+    "telemetrie": {"source": "lmu", "seuil_pluie_pct": "5", "boite_noire": "oui", "rejeu": ""},
     # Tableaux lus par l'IA (ingenieur/tableaux_ia.py). auto : non = seulement avec le bouton « Actualiser »,
     # oui = aussi toute seule, à chaque tour bouclé.
     "tableaux_ia": {"auto": "non"},
@@ -105,6 +105,9 @@ def charger():
             config.set("ingenieur", "ton", "energique")
         # V0.14 : l'analyse continue est remplacée par les tableaux lus par l'IA. L'ancien réglage ne lance plus rien.
         config.remove_section("veille")
+        # V0.13.7 : la fausse course n'est plus dans l'appli. Elle était la source par défaut, écrite dans les vieux fichiers.
+        if lu.get("telemetrie", "source", fallback="") == "simulation":
+            config.set("telemetrie", "source", "lmu")
         migrer_voix(lu, config)
     return config
 

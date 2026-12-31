@@ -18,7 +18,6 @@ AIDE_LMU = """Pour que l'ingénieur lise la télémétrie de Le Mans Ultimate :
 
 Si ça ne marche toujours pas :
 • Ne lance ni le jeu ni cette application « en tant qu'administrateur » (ou les deux, mais pas un seul).
-• Ferme la démo de télémétrie (lmu_demo) si elle tourne : elle écrase les données du jeu.
 • Après une grosse mise à jour de LMU, le format des données peut changer : signale-le à Claude."""
 
 

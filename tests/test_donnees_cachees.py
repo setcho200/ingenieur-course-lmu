@@ -23,7 +23,7 @@ def voiture(id_, temps, classe="GT3", arrets=(), base=0.0):
 
 
 def suivi(voitures, est_course=True):
-    return N(voitures={v.id: v for v in voitures}, dernier={"joueur": {"_id": 0}, "session": {"est_course": est_course}},
+    return N(voitures={v.id: v for v in voitures}, tours_joueur=[], dernier={"joueur": {"_id": 0}, "session": {"est_course": est_course}},
              dernier_et=max(v.tours[-1]["fin_et"] for v in voitures), drapeau_a_damier=False)
 
 

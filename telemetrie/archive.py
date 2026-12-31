@@ -10,7 +10,7 @@ Le fichier est réécrit à chaque tour, en entier et d'un coup : une coupure de
 import json
 import os
 
-from telemetrie import ecarts, plan_course
+from telemetrie import ecarts, plan_course, tours
 from telemetrie.memoire_longue import mouille, tour_mouille  # noqa: F401  (relus par le suivi et les tableaux)
 
 DOSSIER = "courses"
@@ -132,7 +132,7 @@ def contenu(suivi):
     moi = suivi.voitures.get(j["_id"])
     lignes = [l for l in e.get("classement", []) if l.get("classe") == j.get("classe")]
     try:
-        cout = plan_course.cout_arret(suivi)
+        cout = plan_course.cout_arret(suivi, avec_main=False)
     except Exception:   # rien de mesuré : l'écran dira « n.c. »
         cout = None
     return {
@@ -145,6 +145,7 @@ def contenu(suivi):
         "tours": [{k: v for k, v in t.items() if not k.startswith("_")} for t in suivi.tours_joueur if t.get("temps")],
         "arrets": list(moi.arrets_mesures) if moi else [], "cout_arret": cout,
         "voitures": {str(l["_id"]): {"nom": l.get("voiture"), "position": l.get("position_classe")} for l in lignes},
+        "pneus_total": e.get("pneus_total"), "pneus_inventaire": e.get("pneus_inventaire"), "pneus_montes": suivi.pneus_montes,
         "capacite_l": (e.get("carburant") or {}).get("capacite_l"),
         "virages": [{"nom": suivi.nom_virage(i + 1), "d": round(z[2]), "debut": round(z[0]), "fin": round(z[1])} for i, z in enumerate(suivi.zones)],
         "numeros": suivi.carte.numeros() if suivi.carte else [],
@@ -174,12 +175,32 @@ def lire(chemin):
         return None
 
 
+def chauffes(dossier, etat, n=8):
+    """Ce que les dernières sessions sur ce circuit, avec cette voiture, disent des pneus froids : {"sec": ..., "pluie": ...}."""
+    s, j, sessions = etat.get("session") or {}, etat.get("joueur") or {}, []
+    circuit = "".join(x for x in str(s.get("circuit")).replace(" ", "_") if x.isalnum() or x in "_-")
+    for chemin in sorted(dossier.glob(f"*_{circuit}_*.json"), reverse=True) if dossier.is_dir() else []:
+        c = lire(chemin)
+        if c and str(c.get("voiture")).split("#")[0] == str(j.get("voiture")).split("#")[0] and bool(c.get("simulation")) == bool(etat.get("simulation")):
+            sessions.append(c["tours"])
+            if len(sessions) >= n:
+                break
+    return tours.par_piste(sessions) if sessions else {}
+
+
 class Archives:
     """Les sessions enregistrées, de la plus récente à la plus ancienne. Un fichier n'est relu que s'il a changé."""
 
-    def __init__(self, dossier):
-        self.dossier = dossier
+    def __init__(self, dossier, simulees=True):
+        self.dossier, self.simulees = dossier, simulees     # l'appli ne montre plus les fausses courses roulées avant la 0.13.7
         self._lues = {}   # nom -> (date du fichier, contenu)
+
+    def version(self):
+        """Change dès qu'un tour est rangé : la page relit alors les essais."""
+        try:
+            return max((f"{x.stat().st_mtime_ns}" for x in self.dossier.glob("*.json")), default="")
+        except OSError:                 # un fichier vient d'être remplacé : on relira dans 2 s
+            return ""
 
     def toutes(self):
         res = []
@@ -190,7 +211,8 @@ class Archives:
                 continue
             if self._lues.get(chemin.stem, (None,))[0] != date:
                 self._lues[chemin.stem] = (date, lire(chemin))
-            if self._lues[chemin.stem][1]:
-                res.append((chemin.stem, self._lues[chemin.stem][1]))
+            c = self._lues[chemin.stem][1]
+            if c and (self.simulees or not c.get("simulation")):
+                res.append((chemin.stem, c))
         return res
 

@@ -265,7 +265,7 @@ class TestMenuStands(unittest.TestCase):
                 mock.patch.object(s, "analyse_carburant", lambda: cb), \
                 mock.patch.object(s, "rythme_prevu", lambda: 100.0), \
                 mock.patch.object(s, "autonomie_precise", lambda: 3.3), \
-                mock.patch.object(plan_course, "optimiser", lambda *a: plan):
+                mock.patch.object(plan_course, "optimiser", lambda *a, **k: plan):
             a = plan_course._analyse(s)["arrets"]
         self.assertEqual([x["niveau_energie_pct"] for x in a], [65, 41])   # 65 - 7 tours x 6 = 23, + 18
 

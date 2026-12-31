@@ -300,7 +300,7 @@ class Radio(threading.Thread):
                 message = suivi.erreur or suivi.instantane().get("message", "Pas encore en piste.")
                 self.journal(f"Télémétrie : {message}", "info")
                 agent = self.choisir_agent(question)
-                tableau = preparation.hors_piste(question, self.memoire, agent if deux else None, self.dernier_debrief)
+                tableau = preparation.hors_piste(question, self.memoire, agent if deux else None, self.dernier_debrief, suivi)
                 self.etat("reflexion")
                 self.jetons = estimer_jetons(tableau) + estimer_jetons(getattr(self.cerveaux[agent], "consignes", ""))
                 deja_appuye = self._repondre(question, tableau, self.voix_de(agent), self.cerveaux[agent],

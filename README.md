@@ -100,7 +100,7 @@ tes essais. Ouvre-la une première fois avant de désinstaller l'ancienne.
 - **Course** : ton dashboard prêt à rouler. **Endurance** : des courses longues à préparer, à suivre et à revoir : relais, arrêts, énergie, pneus, météo, classement.
 - **Mes données** : tout ce que l'appli a lu, calculé, affiché et répondu dans un dossier à télécharger, et un bouton pour l'envoyer
   puis libérer la place sur ton PC.
-- Une **fausse course** intégrée pour tout essayer sans lancer le jeu.
+- **Aucun chiffre inventé** : sans mesure, l'écran écrit « Données manquantes ». Roule, écris la valeur dans sa case, ou dis-la à l'assistant de droite.
 
 ---
 
@@ -188,7 +188,6 @@ avec « Refaire le réglage de départ » dans Réglages.
 4. **Sa voix** : choisis ton casque et son ton (énergique au départ), puis **Écouter**. L'appli te dit dans quel appareil il vient
    de parler. La voix est livrée avec l'appli, rien à télécharger.
 5. **Le jeu** : dans LMU, Réglages > Gameplay > **Enable Plugins** = ON, puis quitte et relance complètement le jeu.
-   Pour essayer sans le jeu, choisis **Une fausse course, pour essayer**.
 6. **Ton ingénieur** : ton prénom, la longueur de ses réponses, quand il parle de lui-même.
 
 Quand tout est prêt, clique sur **Prendre la piste**.

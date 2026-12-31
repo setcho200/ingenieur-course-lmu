@@ -146,9 +146,8 @@ def texte_relais(suivi, num):
     if avant:
         t.append(f"Relais d'avant : {ligne(avant)}.")
     t.append("Tour par tour : " + " ; ".join(
-        f"tour {x['num']} {paris.chrono(x['temps'])}" + "".join(f" ({m})" for k, m in (
-            ("sortie_stands", "sortie des stands"), ("entree_stands", "rentrée"), ("jaune", "drapeau jaune"), ("invalide", "invalidé"), ("choc", "choc"))
-            if x.get(k)) + (f" ({x['trafic_s']:.0f} s dans le trafic)" if (x.get("trafic_s") or 0) >= 5 else "") for x in tours[-40:]))
+        f"tour {x['num']} {paris.chrono(x['temps'])}" + (f" ({x['genre']})" if x.get("genre") not in (None, "normal", "trafic") else "")
+        + (f" ({x['trafic_s']:.0f} s dans le trafic)" if (x.get("trafic_s") or 0) >= 5 else "") for x in tours[-40:]))
     places = [x["position_classe"] for x in tours if x.get("position_classe")]
     if places:
         t.append(f"Place en classe : P{places[0]} au début, P{places[-1]} à la fin.")

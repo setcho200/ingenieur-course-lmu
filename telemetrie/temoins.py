@@ -8,6 +8,8 @@ Une voiture qui s'est arrêtée depuis la référence ne compte plus : pneus neu
 
 from statistics import median
 
+from .face_a_face import tours_a_part
+
 REFERENCE = 3        # premiers tours propres de mon relais
 TEMOINS_MINI = 4     # en dessous, une seule voiture gênée ferait « la piste »
 LENT = 1.04          # au-delà de la médiane de la voiture : trafic, faute, jaune
@@ -48,12 +50,12 @@ def verdict(moi, eux):
     return f"Tout le monde gagne {_s(eux)} par tour. " + ("Pas toi." if moi > -NET_S else f"Toi, seulement {_s(moi)}.")
 
 
-def analyser(suivi, exclus=()):
+def analyser(suivi):
     """{"l": [[tour, moi, eux, nombre de témoins]], "moi", "eux", "de", "a", "dit"} ou None. Secondes par tour, 0 = début du relais."""
     moi = suivi.voitures.get(suivi.dernier["joueur"]["_id"])
     if moi is None or not moi.tours:
         return None
-    eau = moi.tours[-1].get("mouille")
+    eau, exclus = moi.tours[-1].get("mouille"), tours_a_part(suivi)
     miens = _propres(moi, eau)
     dernier_arret = max((i for i, t in enumerate(miens) if t["stands"]), default=-1)
     miens = [t for t in miens[dernier_arret + 1:] if t["num"] not in exclus]

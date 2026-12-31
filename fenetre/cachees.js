@@ -8,7 +8,7 @@ const nomme = (R) => (R ? `n° ${esc(R.v.num || '–')} ${esc(R.v.nom)}${R.cote 
 // ================================================================ calculés
 function toiOuPiste(D) {
   const T = D.temoins, seul = T && T.eux == null;
-  return pn(12, 'courbe', 'Toi ou la piste', T ? `ton rythme depuis le début du relais, face aux autres voitures` : '', !T ? vide('Il faut quatre tours propres dans ton relais : les autres voitures serviront de témoins.')
+  return pn(12, 'courbe', 'Toi ou la piste', T ? `ton rythme depuis le début du relais, face aux autres voitures` : '', !T ? manque('Il faut quatre tours propres dans ton relais : les autres voitures serviront de témoins.')
     : `<p class="fdit">${esc(T.dit)}</p>${gf('l-temoins', 190, 'Secondes perdues ou gagnées par tour, toi et les autres')}<p class="nt">Zéro : la moyenne des tours ${T.de} à ${T.a}. Plus haut : plus lent.${seul ? '' : ' Les autres : des voitures parties en même temps que toi, sans arrêt depuis.'}</p>`,
     T ? lg(KE[0], 'toi') + (T.l.some((x) => x[2] != null) ? lg(KE[1], 'les autres') : '') : '');
 }
@@ -20,13 +20,13 @@ function ouCaPasse(D) {
     duel = i == null ? `Face à la n° ${esc(R.v.num)} : aucun endroit où ça passe ne te donne ${avant ? 'l\'avantage' : 'du souci'}.`
       : avant ? `Pour passer la n° ${esc(R.v.num)} : ${ou(R.z[i][3])}, tu y gagnes ${fr(R.g[i], 2)} s par tour.` : `Méfie-toi de la n° ${esc(R.v.num)} ${ou(R.z[i][3])} : elle y gagne ${fr(-R.g[i], 2)} s par tour.`;
   }
-  return pn(12, 'piste', 'Où ça passe', S?.n ? `${nb(S.n, 'dépassement')} dans ta classe, en piste` : '', !D.trace || !S ? vide('Le tracé s\'enregistre pendant ton premier tour complet.')
+  return pn(12, 'piste', 'Où ça passe', S?.n ? `${nb(S.n, 'dépassement')} dans ta classe, en piste` : '', !D.trace || !S ? manque('Le tracé s\'enregistre pendant ton premier tour complet.')
     : `<p class="fdit">${esc(S.dit)}${duel ? `<br><span class="duel">${duel}</span>` : ''}</p>${gf('l-passe', 300, 'Où les voitures de ta classe se dépassent')}<p class="nt">Un point : une place prise en piste, jamais pendant un arrêt.${S.moi[0] + S.moi[1] ? ` Toi : ${nb(S.moi[0], 'réussi')}, ${nb(S.moi[1], 'subi')}.` : ''}</p>`);
 }
 function dansTrois(D) {
   if (!D.course) return '';
   const S = D.dans3, R = leRival(D), V = R && S?.v[R.v.id], [bons, faits] = S?.juste || [0, 0];
-  const corps = !S || !R ? vide('Il faut un tour complet derrière toi.') : R.v.tours || !V ? vide('Pas d\'écart à suivre avec cette voiture : elle n\'est pas dans ton tour.')
+  const corps = !S || !R ? manque('Il faut un tour complet derrière toi.') : R.v.tours || !V ? vide('Pas d\'écart à suivre avec cette voiture : elle n\'est pas dans ton tour.')
     : `<p class="fdit">${V.b ? esc(V.dit) : `La marge arrive bientôt : ${S.cas} cas observés sur les ${S.mini} qu'il faut.`}</p>${gf('l-dans3', 190, 'Écart avec cette voiture et fourchette à trois tours')}<p class="nt">Si personne ne s'arrête. La zone claire : 8 cas sur 10, d'après ${S.cas} écarts vus dans cette course.${faits ? ` Vérifié : ${bons} de mes ${faits} prévisions passées étaient bonnes.` : ''}</p>`;
   return pn(12, 'direct', 'Dans trois tours', nomme(R), `<div class="lig2">${choixRival(D)}</div>${corps}`);
 }

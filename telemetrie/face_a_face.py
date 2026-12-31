@@ -62,6 +62,11 @@ def morceaux(carte):
     return res
 
 
+def tours_a_part(suivi):
+    """Mes tours qui ne disent rien de mon rythme (sortie, chauffe, erreur, jaune...) : le tri commun de telemetrie/tours.py."""
+    return {t["num"] for t in suivi.tours_joueur if t.get("genre") not in (None, "normal", "trafic")}
+
+
 def tours_lances(v, longueur, exclus=(), mouille=None):
     """Heures de passage des derniers tours lancés, sans stands ni tour nettement trop lent, tous sur la même piste
     (mouille : celle de mon dernier tour). Le dernier point est la ligne."""
@@ -152,7 +157,7 @@ def classe(suivi, devant, derriere, course):
     zones = morceaux(suivi.carte)
     if moi is None or not zones:
         return None
-    exclus = {t["num"] for t in suivi.tours_joueur if t.get("jaune") or t.get("invalide") or t.get("choc")}
+    exclus = tours_a_part(suivi)
     faces = {}
     for l in [*devant, *derriere]:
         lui = suivi.voitures.get(l["_id"])
