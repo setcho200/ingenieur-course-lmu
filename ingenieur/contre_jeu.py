@@ -62,9 +62,23 @@ def _rivaux(session, resultat):
     return {i: par_numero.get(numero(v.get("nom")), {}) for i, v in (session.get("voitures") or {}).items()}
 
 
+def _moi(session, resultat):
+    """Ma voiture dans le fichier de LMU. En ligne, isPlayer vaut 1 pour TOUS les humains : on me reconnaît à mon nom, sinon au
+    numéro de la voiture (un coéquipier peut avoir fini la session). Dans le doute, personne."""
+    joueurs = [v for v in resultat["voitures"] if v["joueur"]]
+    if len(joueurs) < 2:
+        return next(iter(joueurs), None)
+    noms = {t.get("pilote") for t in session["tours"]} - {None}
+    n = numero(((session.get("voitures") or {}).get(str(session.get("id"))) or {}).get("nom"))
+    for choix in ([v for v in joueurs if v.get("pilote") in noms], [v for v in joueurs if n and v.get("numero") == n]):
+        if len(choix) == 1:
+            return choix[0]
+    return None
+
+
 def _paires(session, resultat):
     """[(mesure, tour, la nôtre, celle de LMU)]"""
-    moi = next((v for v in resultat["voitures"] if v["joueur"]), None)
+    moi = _moi(session, resultat)
     officiels = {t["num"]: t for t in moi["tours"]} if moi else {}
     capacite, res = session.get("capacite_l"), []
     rivaux = _rivaux(session, resultat) if session.get("est_course") else {}

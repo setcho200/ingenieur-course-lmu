@@ -122,7 +122,13 @@ def sections(suivi):
         meteo += ". Sur 10 min : " + ", ".join(tend)
     meteo += (f". Pneus pluie plus rapides dès {mt.get('seuil_pneus_pluie_pct', 5)} % d'humidité moyenne"
               + (f" : {mt['avis_pneus'].upper()}" if mt.get("avis_pneus") else ""))
-    if mt.get("previsions"):
+    if mt.get("pluie_stable_min"):
+        meteo += f". Pluie et eau sur la piste inchangées depuis {mt['pluie_stable_min']} min"
+    if mt.get("prevision_dementie"):
+        meteo += (f". PRÉVISION DU JEU DÉMENTIE : elle annonçait {mt['prevision_dementie']['risque_annonce_pct']} % de risque et il a plu. Ne "
+                  "donne aucune heure ni aucun pourcentage de pluie à venir. S'il demande quand elle s'arrête ou arrive : dis que la prévision du "
+                  "jeu n'est pas fiable ici, et ce que la mesure montre")
+    elif mt.get("previsions"):
         meteo += ". Prévisions : " + " ; ".join(
             f"{'EN CE MOMENT' if p.get('en_cours') else dans(p['dans_s']) if p.get('dans_s') is not None else p['moment']} "
             f"({p['moment']} de la session) "
