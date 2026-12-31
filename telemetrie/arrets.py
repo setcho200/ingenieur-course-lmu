@@ -5,9 +5,7 @@ PNEUS CHANGÉS OU NON. Quand le jeu montre l'usure d'un rival, c'est elle qui tr
 dans LMU on ravitaille PUIS on change les pneus, les deux durées s'ajoutent. On retire donc le temps de l'énergie remise,
 et ce qui reste est le temps des pneus. Une réparation ou une pénalité allonge aussi l'arrêt : dans le doute, None.
 
-D'où viennent les durées : l'estimation d'arrêt affichée par LMU, relevée le 30 décembre 2026 (Huracán LMGT3, Indianapolis,
-version du jeu du jour) sur 40 points, de 3 à 46 % d'énergie à remettre : 2,1 s + 0,355 s par pour cent. Un pneu : 4,4 s.
-Quatre pneus : 12 s, valeur de deux guides (overtake.gg, trophi.ai), pas encore mesurée chez nous.
+D'où viennent les durées : telemetrie/arret_precis.py (essence et énergie remises en même temps, pneus ensuite).
 
 LE PROCHAIN ARRÊT. Au plus tard : le tour où l'énergie est vide. Au plus tôt : s'arrêter avant obligerait à un arrêt de plus
 d'ici l'arrivée. Entre les deux, le plus probable : quand il lui restera ce qu'il lui restait à ses arrêts précédents.
@@ -16,11 +14,12 @@ d'ici l'arrivée. Entre les deux, le plus probable : quand il lui restera ce qu'
 import math
 import statistics
 
+from .arret_precis import PNEU_S, duree_energie
 from .ecarts import classe_a_energie, ecart
 
-FIXE_S = 2.1
-ENERGIE_S = 35.5               # un plein complet d'énergie
-PNEUS_S = 12.0                 # quatre pneus
+FIXE_S = 0.7                   # la droite la plus proche de duree_energie entre 10 et 100 % : le plan de course compte en ligne droite
+ENERGIE_S = 39.3               # un plein complet d'énergie
+PNEUS_S = PNEU_S[4]            # quatre pneus
 SANS_PNEUS_MAX_S = 2.5         # reste inexpliqué toléré : la voiture se pose et repart
 AVEC_PNEUS_S = (3.5, 16.0)     # un pneu ... quatre pneus ; au-delà, il s'est passé autre chose
 MARGE_TOURS = 0.1              # personne ne vise la dernière goutte
@@ -33,7 +32,7 @@ def deduire_pneus(classe, arret):
     plein, immobile = arret.get("plein_ajoute_pct"), arret.get("duree_arret_s")
     if not classe_a_energie(classe) or plein is None or not immobile or arret.get("garage") or arret.get("reparation"):
         return None
-    reste = immobile - FIXE_S - ENERGIE_S * plein / 100
+    reste = immobile - duree_energie(plein)
     if -SANS_PNEUS_MAX_S <= reste <= SANS_PNEUS_MAX_S:
         return False
     return True if AVEC_PNEUS_S[0] <= reste <= AVEC_PNEUS_S[1] else None

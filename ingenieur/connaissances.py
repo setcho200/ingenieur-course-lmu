@@ -36,7 +36,7 @@ FICHES = {
     "carburant": """ÉNERGIE ET CARBURANT (LMU)
 - L'énergie virtuelle (affichée NRG) est le budget d'énergie par relais imposé par le règlement WEC, en Hypercar ET en LMGT3. Pas d'énergie virtuelle en LMP2, LMP3, LMGTE ni sur la Camaro du Garage 56 : seulement l'essence.
 - Énergie virtuelle à 0 % pendant un relais : stop-and-go de 100 secondes, puis 100 de plus à chaque récidive. C'est la pire chose qui puisse arriver : préviens tôt.
-- À l'arrêt, le menu des stands demande un NIVEAU à atteindre (« VIRTUAL ENERGY 82 % » = tu repars à 82 %), pas une quantité à ajouter : donne toujours le niveau. Le rapport carburant (fuel ratio) dit combien de litres pour 1 % d'énergie ; trop d'essence n'apporte que du poids. Pour un ravitaillement court (splash), on baisse l'énergie à remettre, pas le rapport carburant.
+- À l'arrêt, le menu des stands demande un NIVEAU à atteindre (« VIRTUAL ENERGY 82 % » = tu repars à 82 %), pas une quantité à ajouter : donne toujours le niveau. Si le menu a une ligne « FUEL RATIO » (LMGT3, Hypercar), donne le ratio, jamais des litres : essence = énergie × ratio. Le rapport carburant (fuel ratio) dit combien de litres pour 1 % d'énergie ; trop d'essence n'apporte que du poids. Pour un ravitaillement court (splash), on baisse l'énergie à remettre, pas le rapport carburant.
 - Économiser : lever le pied avant les gros freinages (lift and coast), passer les rapports plus tôt. Jusqu'à 2 % c'est facile, jusqu'à 5 % en lift and coast, au-delà ça coûte vraiment du temps.
 - Box sous Full Course Yellow ou voiture de sécurité : l'arrêt coûte beaucoup moins de temps, c'est souvent le bon moment si la fenêtre est proche.""",
 

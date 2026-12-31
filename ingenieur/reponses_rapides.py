@@ -272,7 +272,7 @@ def reglages_arret(question):
     q = re.sub(r"[^a-z0-9]+", " ", _sans_accents(question or "")).strip()
     if not q or len(q.split()) > 22 or re.search(_AUTRE_SUJET, q) or not re.search(r"\b(quoi|quels?|quelles?|combien|que)\b", q):
         return None
-    essence = bool(re.search(r"essence|carbu|litres?|fuel", q))
+    essence = bool(re.search(r"essence|carbu|litres?|fuel|ratio", q))
     energie = bool(re.search(r"energie", q))
     menu = re.search(r"parametres?|reglages?|\bmenu\b", q)
     if not ((menu or re.search(_REGLER, q)) and (re.search(_ARRET, q) or (essence or energie) and re.search(_REGLER, q))):

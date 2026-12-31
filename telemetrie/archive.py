@@ -10,7 +10,7 @@ Le fichier est réécrit à chaque tour, en entier et d'un coup : une coupure de
 import json
 import os
 
-from telemetrie import ecarts, plan_course
+from telemetrie import ecarts, plan_course, tours
 from telemetrie.memoire_longue import mouille, tour_mouille  # noqa: F401  (relus par le suivi et les tableaux)
 
 DOSSIER = "courses"
@@ -172,6 +172,19 @@ def lire(chemin):
         return c if c.get("v") == 1 and isinstance(c.get("tours"), list) else None
     except (OSError, ValueError, AttributeError):
         return None
+
+
+def chauffes(dossier, etat, n=8):
+    """Ce que les dernières sessions sur ce circuit, avec cette voiture, disent des pneus froids : {"sec": ..., "pluie": ...}."""
+    s, j, sessions = etat.get("session") or {}, etat.get("joueur") or {}, []
+    circuit = "".join(x for x in str(s.get("circuit")).replace(" ", "_") if x.isalnum() or x in "_-")
+    for chemin in sorted(dossier.glob(f"*_{circuit}_*.json"), reverse=True) if dossier.is_dir() else []:
+        c = lire(chemin)
+        if c and str(c.get("voiture")).split("#")[0] == str(j.get("voiture")).split("#")[0] and bool(c.get("simulation")) == bool(etat.get("simulation")):
+            sessions.append(c["tours"])
+            if len(sessions) >= n:
+                break
+    return tours.par_piste(sessions) if sessions else {}
 
 
 class Archives:
