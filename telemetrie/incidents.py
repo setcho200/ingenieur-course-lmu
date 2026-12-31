@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 SEUIL_LENT_KMH = 40       # en dessous, hors stands : voiture arrêtée ou en perdition
 DUREE_LENT_S = 2.0        # pendant au moins ce temps (pas une simple épingle)
+REDITE_S = 45               # même phrase : pas deux fois dans ce délai
 MEMOIRE_S = 120           # un drapeau jaune est relié à un incident de moins de 2 minutes
 REGROUPER_M = 300         # deux voitures arrêtées à moins de 300 m et 15 s d'écart : un accrochage
 REGROUPER_S = 15
@@ -36,14 +37,11 @@ def numero(voiture):
 
 
 def nom_parle(ligne):
-    """« la Porsche 963 numéro 5 » : dit à voix haute, sans le symbole #."""
-    nom = re.sub(r"\s*#\s*\d+", "", ligne.get("voiture") or "").strip() or "une voiture"
-    n = numero(ligne.get("voiture"))
-    return f"la {nom} numéro {n}" if n else f"la {nom}"
+    """« GT3 » : la catégorie seule, ni modèle, ni numéro, ni pilote (demandé pendant l'essai du 31 déc. 2026 : « juste GT3
+    arrêtée »). Le modèle et le numéro restent écrits dans le journal du dashboard."""
+    classe = (ligne.get("classe") or "").strip()
+    return {"hyper": "Hypercar", "lmgt3": "GT3"}.get(classe.lower(), classe) or "voiture"
 
-
-def _liste(noms):
-    return noms[0] if len(noms) == 1 else ", ".join(noms[:-1]) + " et " + noms[-1]
 
 
 class SurveillanceIncidents:
@@ -52,6 +50,8 @@ class SurveillanceIncidents:
         self.annoncees = {}     # _id -> dernier moment où la voiture a été signalée
         self.incidents = []     # incidents récents (dict)
         self._fcy_sans_cause = None  # moment d'une FCY annoncée sans cause connue
+        self.course = False     # « rival direct » n'a de sens qu'en course
+        self._dites = {}        # phrase -> dernier moment où elle a été dite
 
     # ------------------------------------------------------------------ outils
     @staticmethod
@@ -129,17 +129,26 @@ class SurveillanceIncidents:
 
     # ------------------------------------------------------------------ phrases
     def _details(self, inc, joueur):
-        noms = [nom_parle(v) for v in inc["voitures"]]
-        meme, rival = self._pertinence(inc["voitures"], joueur)
-        if len(noms) > 1:
-            quoi = f"accrochage entre {_liste(noms)}"
+        noms = list(dict.fromkeys(nom_parle(v) for v in inc["voitures"]))
+        _, rival = self._pertinence(inc["voitures"], joueur)
+        if len(inc["voitures"]) > 1:
+            quoi = f"accrochage {' et '.join(noms)}"
         else:
-            quoi = f"{noms[0]} {'abandonne' if inc['abandon'] else 'est arrêtée'}"
-        if rival:
+            quoi = noms[0] + (" à l'abandon" if inc["abandon"] else " arrêtée")
+        if rival and self.course:
             quoi += ", ton rival direct"
-        elif meme:
-            quoi += ", de ta classe" if len(noms) == 1 else ", ta classe est concernée"
         return quoi
+
+    def _phrase(self, inc, joueur):
+        details = self._details(inc, joueur)
+        return f"{details[0].upper()}{details[1:]}, {inc['lieu']}."
+
+    def _pas_deux_fois(self, texte, et):
+        """La même phrase à quelques secondes d'écart (le jaune clignote, deux voitures au même endroit) : une fois suffit."""
+        if texte is None or 0 <= et - self._dites.get(texte, -1e9) < REDITE_S:
+            return None
+        self._dites[texte] = et
+        return texte
 
     def _evenement(self, inc):
         noms = ", ".join(f"{v.get('voiture')} ({v.get('classe')}, P{v.get('position_classe')} en classe)"
@@ -160,6 +169,7 @@ class SurveillanceIncidents:
             return []
         res = []
         joueur = etat.get("joueur", {})
+        self.course = bool(etat.get("session", {}).get("est_course"))
         longueur = (carte.longueur if carte is not None else None) or longueur
         d_moi = joueur.get("distance_tour_m")
         dr, adr = etat.get("drapeaux", {}), ancien.get("drapeaux", {})
@@ -187,8 +197,7 @@ class SurveillanceIncidents:
             proche = devant is not None and devant < JUSTE_DEVANT_M
             evenement = self._evenement(inc)
             if meme:
-                details = self._details(inc, joueur)
-                texte = f"{details[0].upper()}{details[1:]}, {inc['lieu']}."
+                texte = self._phrase(inc, joueur)
                 if proche:
                     texte += " Juste devant toi."
                 priorite = 1 if proche or rival else 2
@@ -201,11 +210,11 @@ class SurveillanceIncidents:
                 if texte is None:
                     texte, priorite = f"La full course yellow, c'est pour un incident {inc['lieu']}.", 2
                 else:
-                    texte = "La full course yellow, c'est pour ça : " + texte[0].lower() + texte[1:]
+                    texte = "La full course yellow, c'est pour ça : " + texte
                 self._fcy_sans_cause = None
             inc["annonce"] = inc["annonce"] or texte is not None
             res.append(Annonce(("incident", tuple(v["_id"] for v in inc["voitures"]), round(inc["et"])),
-                               priorite, texte, evenement))
+                               priorite, self._pas_deux_fois(texte, et), evenement))
 
         # 2) Full course yellow et drapeau rouge
         if nouvelle_fcy:
@@ -213,7 +222,7 @@ class SurveillanceIncidents:
             texte = "Full course yellow, ralentis."
             if inc:
                 meme, _ = self._pertinence(inc["voitures"], joueur)
-                texte += (f" C'est pour {self._details(inc, joueur)}, {inc['lieu']}." if meme
+                texte += (f" {self._phrase(inc, joueur)}" if meme
                           else f" Incident {inc['lieu']}.")
                 self._fcy_sans_cause = None
             else:
@@ -239,7 +248,7 @@ class SurveillanceIncidents:
                 devant = self._devant(d_moi, inc["d"], longueur)
                 proche = devant is not None and devant < JUSTE_DEVANT_M
                 if meme:
-                    texte = (f"Jaune {inc['lieu']}, pour {nom_parle(inc['voitures'][0])}." if inc["annonce"]
+                    texte = (f"Jaune {inc['lieu']}." if inc["annonce"]
                              else f"Jaune {inc['lieu']} : {self._details(inc, joueur)}.")
                 else:
                     texte = f"Jaune {inc['lieu']}."
@@ -251,7 +260,7 @@ class SurveillanceIncidents:
                 evenement = f"Drapeau jaune en {s}."
             if dr.get("full_course_yellow"):
                 texte = None
-            res.append(Annonce(("jaune", s, round(et)), priorite, texte, evenement))
+            res.append(Annonce(("jaune", s, round(et)), priorite, self._pas_deux_fois(texte, et), evenement))
 
         if dr.get("drapeau_bleu") and not adr.get("drapeau_bleu"):
             res.append(Annonce(("bleu", round(et / 30)), 2, "Drapeau bleu, voiture plus rapide derrière.", None))

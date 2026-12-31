@@ -23,6 +23,7 @@ ENTREE = re.compile(r"^\s*(alors|bon|ok|okay|d.accord|bien s[uû]r|bonne questio
                     r"bien re[cç]u|re[cç]u|compris|entendu|[cç]a marche)\s*[,.!:]+\s*(?=\S)", re.I)
 POLITESSE = (r"^(dis|fais|tiens).moi (si|signe|au courant|quand)", r"n.hesite", r"^je (reste|suis) (la|a l.ecoute|avec toi|dispo)",
              r"^je te tiens au courant", r"^si tu (veux|as besoin)", r"^(tu veux|veux.tu|besoin)\b.*\?$", r"^bonne (route|chance|course)")
+PAS_COMPRIS = (r"(mal|pas) (bien )?(compris|entendu|saisi)", r"repete")
 DANGER = (r"\bbox\b", r"\brentre\b", r"crev", r"danger", r"attention", r"drapeau", r"penalite", r"dernier tour", r"\bstands?\b", r"accident")
 _FIN = re.compile(r"[.!?…]+(?=\s)")
 # « Tu perds au virage 12 : attaque ! » : la fin est retirée, le reste est utile
@@ -130,7 +131,8 @@ class Discipline:
             if self._vide(phrase):
                 continue
             phrase = self._sans_fin_creuse(phrase)
-            if _contient(phrase, DANGER) or (not _contient(phrase, POLITESSE)
+            pas_compris = _contient(self.dit, PAS_COMPRIS)      # « Tu veux parler de laquelle ? » est alors la partie utile
+            if _contient(phrase, DANGER) or ((pas_compris or not _contient(phrase, POLITESSE))
                                              and nombre_mots(self.dit + " " + phrase) <= self.limite):
                 self._passer(phrase)
 

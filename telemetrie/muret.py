@@ -354,10 +354,10 @@ def suivre_flux(suivi, etat, et):
             proche2 = bool(moi and l2 and l2["classe"] == moi["classe"]
                            and abs(l2["position_classe"] - moi["position_classe"]) <= 2)
             if proche or proche2:
-                qui = nom if proche else (l2["voiture"] if l2 else autre)
+                qui, rang = (nom, l) if proche else (l2["voiture"], l2)
                 suivi._evenement(et, tour, f"Contact pour {qui}.")
                 suivi._alerte(("flux_contact", pilote, ev.get("temps_s")), 3, "rivaux",
-                              f"Contact pour la {qui}, surveille ses dégâts.")
+                              f"Contact pour le P{rang['position_classe']}, surveille ses dégâts.")
             elif force >= 8000 and l and moi and _devant_sur_piste(l, moi, suivi.longueur):
                 suivi._evenement(et, tour, f"Gros accident devant : {nom}.")
                 suivi._alerte(("flux_accident", pilote, ev.get("temps_s")), 2, "incident",
@@ -372,7 +372,7 @@ def suivre_flux(suivi, etat, et):
                 seuil = suivi.dernier["session"]["limites_piste_points_par_penalite"]
                 if seuil - 1 <= ev["points"] < seuil:
                     suivi._alerte(("flux_limites", pilote, ev["points"]), 3, "rivaux",
-                                  f"La {nom} est à {ev['points']:g} points de limites, presque pénalisée.")
+                                  f"Le P{l['position_classe']} est à {ev['points']:g} points de limites, presque pénalisé.")
         elif ev["type"] == "penalite":
             if ev.get("purgee"):
                 continue
@@ -381,7 +381,7 @@ def suivre_flux(suivi, etat, et):
                 quoi = (ev.get("penalite") or "une pénalité").lower()
                 suivi._evenement(et, tour, f"Pénalité pour {nom} : {quoi}.")
                 suivi._alerte(("flux_penalite", pilote, ev.get("temps_s")), 2, "rivaux",
-                              f"La {nom} prend {quoi}.")
+                              f"Le P{l['position_classe']} prend {quoi}.")
 
 
 def _devant_sur_piste(l, moi, longueur):
