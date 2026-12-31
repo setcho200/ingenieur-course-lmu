@@ -10,7 +10,7 @@ import re
 import unicodedata
 import statistics
 
-from telemetrie import arret_precis, tours as tri
+from telemetrie import arret_precis, stock_pneus, tours as tri
 from telemetrie import arrets as arrets_classe, plan_course, usure
 from telemetrie.archive import temps_entre, tour_mouille
 from telemetrie.circuits import CIRCUITS, CarteCircuit, identifiant, longueur_circuit, nom_circuit
@@ -350,10 +350,10 @@ def direct(suivi, equipe=None):
                           "conso_derniers": carburant.get("conso_ve_derniers" if energie else "conso_derniers"),
                           "plein": 100 if energie else carburant.get("capacite_l"),
                           "autonomie": carburant.get("tours_restants")},
-            "plan": {k: plan.get(k) for k in ("arrets", "infaisable", "box", "avantage_s", "economie_pct", "sources")},
+            "plan": {k: plan.get(k) for k in ("arrets", "infaisable", "box", "avantage_s", "economie_pct", "sources")} | {"limites": plan.get("pneus_limites")},
             "fenetre": strategie.get("fenetre_prochain_arret"), "tours_restants": strategie.get("tours_avant_arrivee"),
             "cout": cout, "prochain": plan_course.fiche_arret(suivi), "durees": arret_precis.DUREES, "pneus": _pneus(a.get("pneus") or {}),
-            "usure": _courbe_usure(tours), "secteurs_classe": _secteurs_classe(classement),
+            "stock": stock_pneus.stock(suivi), "usure": _courbe_usure(tours), "secteurs_classe": _secteurs_classe(classement),
             "meteo": {"piste": meteo.get("temp_piste_c"), "air": meteo.get("temp_air_c"),
                       "pluie": meteo.get("pluie_pct"), "eau": meteo.get("humidite_piste_moy_pct"),
                       "avis": meteo.get("avis_pneus"), "mouille": bool(meteo.get("pneus_pluie_conseilles")),
@@ -694,6 +694,7 @@ def preparer(archives, circuit, voiture=None):
     return {
         "circuit": circuit, "nom": nom, "longueur": connue or dernier.get("longueur_m"),
         "essais": vus, "usure": usure_essais(vus), "essais_pluie": mouilles, "usure_pluie": usure_essais(mouilles), "chauffe": tri.par_piste(vraies),
+        "pneus_jeu": next((c["pneus_total"] for _, c in memes if c.get("pneus_total") and not c.get("simulation")), None),
         "froid_defaut": plan_course.PNEUS_FROIDS_S, "durees": arret_precis.DUREES,
         "tops": meilleurs_tours([c for _, c in memes], voiture), "trace": dernier.get("trace"),
         "bornes": [_r(b / longueur, 4) if b else None for b in bornes],

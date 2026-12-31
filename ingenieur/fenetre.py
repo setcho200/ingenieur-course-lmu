@@ -28,6 +28,7 @@ import edition
 from ingenieur import affichage, assistant, config, diagnostic, dossier, envoi, miseajour, recolte, tableau
 from ingenieur.carnet import Carnet, quelle_ia
 from ingenieur.manettes import CLAVIER, MARQUES
+from telemetrie import stock_pneus
 from telemetrie.archive import DOSSIER, Archives
 from telemetrie.autodiagnostic import Autodiagnostic
 from telemetrie.circuits import identifiant
@@ -463,7 +464,8 @@ class Pont:
     def preparer(self, circuit, voiture=None):
         if circuit not in [c for c, _, _ in self.circuits()]:
             return None
-        return tableau.preparer(self._archives.toutes(), circuit, voiture or None)
+        p = tableau.preparer(self._archives.toutes(), circuit, voiture or None)
+        return {**p, "pneus": {"jeu": p["pneus_jeu"], "regle": stock_pneus.reglages(config.dossier()).get(circuit)}}
 
     def preparation(self, circuit, texte):
         """Le plan de la course préparée, relu par la page à chaque tour : l'ingénieur le connaît à la radio pendant les essais."""
@@ -592,6 +594,16 @@ class Pont:
             return self._changer_ia(action, valeur)
         elif action == "tester_ia":
             self._tester_ia()
+        elif action == "pneus":         # cle = le circuit, valeur = {total ou avant : nombre, None pour effacer}
+            regles = stock_pneus.reglages(config.dossier())
+            r = {**regles.get(cle, {}), **{k: v for k, v in (valeur or {}).items() if k in ("total", "avant")}}
+            if any(v is not None and (isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 200) for v in r.values()):
+                return "Écris un nombre de pneus entre 0 et 200."
+            regles[cle] = {k: v for k, v in r.items() if v}
+            self._ranger(stock_pneus.FICHIER, regles)
+            suivi = self._suivi()
+            if suivi is not None:
+                suivi.regler_pneus(regles)
         elif action == "lister_modeles":
             self._lister_modeles()
         elif action == "prenom":

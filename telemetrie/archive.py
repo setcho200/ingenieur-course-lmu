@@ -145,6 +145,7 @@ def contenu(suivi):
         "tours": [{k: v for k, v in t.items() if not k.startswith("_")} for t in suivi.tours_joueur if t.get("temps")],
         "arrets": list(moi.arrets_mesures) if moi else [], "cout_arret": cout,
         "voitures": {str(l["_id"]): {"nom": l.get("voiture"), "position": l.get("position_classe")} for l in lignes},
+        "pneus_total": e.get("pneus_total"), "pneus_inventaire": e.get("pneus_inventaire"), "pneus_montes": suivi.pneus_montes,
         "capacite_l": (e.get("carburant") or {}).get("capacite_l"),
         "virages": [{"nom": suivi.nom_virage(i + 1), "d": round(z[2]), "debut": round(z[0]), "fin": round(z[1])} for i, z in enumerate(suivi.zones)],
         "numeros": suivi.carte.numeros() if suivi.carte else [],
