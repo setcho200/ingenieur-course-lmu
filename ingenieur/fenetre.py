@@ -1130,9 +1130,9 @@ class Pont:
                     self._essais, self._lu = self._resumer_essais(), self._archives.version() + self._essais_equipe()
                     if suivi := self._suivi():
                         suivi.preparation = self._prepa
+                    self._lancer_toute_seule()
                 if n % 60 == 20 and self._en_equipe():
                     self._tache("partage-essais", self._partager_essais)
-                    self._lancer_toute_seule()
                 if n % 8 == 0 and time.monotonic() < self._connexion_jusqua and not self._lampes["claude"]["ok"]:
                     self._verifier_claude(discret=True)
             except Exception:
