@@ -10,6 +10,8 @@ import numpy as np
 
 ECART_NORMAL = 2.5             # au-delà de 2,5 fois la dispersion habituelle du pilote, ce tour raconte autre chose
 ECART_MINI_S = 0.4             # un pilote très régulier a droit à quatre dixièmes
+CHAUFFE_S = 0.5                # performant = à moins de cinq dixièmes de ses temps normaux (règle du pilote, 31 déc. 2026)
+CHAUFFE_AGE = 3                # un train neuf peut encore chauffer jusqu'à son troisième tour
 PAIRES_MAX = 150               # tours par session pour la première droite : les paires se comptent au carré
 
 
@@ -41,7 +43,8 @@ def normaux(groupes):
     restes = [g[:, 1] - b * g[:, 0] for g in G]
     restes = [r - np.median(r) if len(r) else r for r in restes]
     seuil = max(ECART_MINI_S, ECART_NORMAL * 1.4826 * float(np.median(np.abs(np.concatenate(restes)))))
-    return [[bool(x) for x in np.abs(r) <= seuil] for r in restes]
+    # Un des premiers tours, plus lent que la droite : pneus froids. Le garder ferait croire que les pneus s'améliorent en vieillissant.
+    return [[bool(abs(x) <= seuil and not (a <= CHAUFFE_AGE and x >= CHAUFFE_S)) for x, a in zip(r, g[:, 0])] for r, g in zip(restes, G)]
 
 
 def pente(groupes):
