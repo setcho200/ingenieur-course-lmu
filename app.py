@@ -154,6 +154,10 @@ def verifier_fenetre(chemin_rapport):
     for section, cle, valeur in (("cerveau", "mode", "api"), ("cerveau", "cle_api", "essai"),
                                  ("ecoute", "modele", "tiny"), ("voix", "choix", "windows")):
         config.modifier(section, cle, valeur)
+    # LMU n'est pas là et l'appli n'a plus de fausse course : sans chiffres, les tuiles ne se modifient pas. Ici seulement, une course simulée.
+    from ingenieur import sources
+    ouvrir = sources.ouvrir_source
+    sources.ouvrir_source = lambda nom: ouvrir("simulation")
     lignes, ok = [], []
 
     def attendre(f, script, secondes=20):
