@@ -167,7 +167,7 @@ def lignes(f):
                    + (f" + réparation {u(f['reparation_s'])} s" if f["reparation_s"] else "") + f" ; voie des stands {u(f['voie_s'])} s de plus"
                    + ("" if f["arrets_mesures"] else " (durées du jeu, pas encore mesurées en course)"))
     c = f["froid"]
-    if c and f["pneus"]:
+    if (c or {}).get("trains") and f["pneus"]:
         res.append(f"pneus froids : {u(c['cout_s'], 1)} s perdues, entre {u(c['bas_s'], 1)} et {u(c['haut_s'], 1)} fautes comprises, à moins de 5 dixièmes "
                    f"du rythme normal après {c['tours']} tour(s), sortie comprise" + ("" if c["sortie_vue"] else " (tour de sortie supposé, jamais chronométré)"))
     if f["seuil"] and not f["essais"]:
