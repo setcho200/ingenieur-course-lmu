@@ -20,7 +20,9 @@ import math
 
 import numpy as np
 
+from . import arret_precis, tours as tri
 from .arrets import ENERGIE_S, FIXE_S, PNEUS_S
+from .ecarts import classe_a_energie
 from .acquis import ECART_USURE, POIDS_USURE_MAX, TOURS_POUR_JUGER, completer
 from .memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets, sans_anomalies, tour_mouille
 
@@ -28,7 +30,7 @@ PAS = 0.125                    # l'autonomie est comptée par huitièmes de tour
 MARGE_RELAIS = 0.2             # tours gardés en réserve pour rejoindre les stands
 MARGE_ARRIVEE = 0.3            # tours gardés en réserve pour l'arrivée
 PNEUS_USES_PCT = 40            # gomme restante sous laquelle changer est une évidence
-PNEUS_FROIDS_S = 1.5           # HYPOTHÈSE : perte du tour de sortie avec des pneus neufs
+PNEUS_FROIDS_S = tri.SORTIE_DEFAUT_S   # HYPOTHÈSE : ce que coûtent des pneus neufs et froids, tant que rien n'est mesuré (suivi.chauffe_pneus)
 DEGRADATION_DEFAUT = 0.05      # HYPOTHÈSE : s par tour d'âge, tant que rien n'est mesuré
 USURE_MINI_PCT = 25            # on ne prévoit jamais de descendre sous ce reste de gomme
 VOIE_STANDS_DEFAUT_S = 25.0    # HYPOTHÈSE : perte dans la voie des stands, sans l'arrêt
@@ -140,7 +142,7 @@ def cout_arret(suivi):
     # Moindres carrés, tirés vers l'hypothèse de départ : quelques arrêts suffisent à corriger, un seul arrêt
     # bizarre ne renverse pas tout.
     appris = suivi.acquis.get("arret") or {}
-    a_priori = np.array([appris[k] for k in ("fixe_s", "plein_s", "pneus_s")] if appris else ARRET_DEFAUT)
+    a_priori = np.array([appris[k] for k in ("fixe_s", "plein_s", "pneus_s")] if appris else arret_defaut(suivi.dernier))
     poids = np.diag([min(2.0, appris["arrets"] / 3)] * 3 if appris else [0.02, 0.1, 0.1])
     if lignes:
         M = np.array(lignes)
@@ -156,16 +158,27 @@ def cout_arret(suivi):
         voie = suivi.carte.voie_s()
     return {"voie_s": VOIE_STANDS_DEFAUT_S if voie is None else voie, "fixe_s": float(coef[0]),
             "plein_s": float(coef[1]), "pneus_s": float(coef[2]), "arrets_mesures": len(lignes),
+            "froid_s": (suivi.chauffe_pneus() or {}).get("cout_s", PNEUS_FROIDS_S),
             "voie_mesuree": bool(voies), "des_essais": bool(appris) and appris.get("voie_s") is not None}
 
 
+def arret_defaut(etat):
+    """Un arrêt jamais mesuré : (fixe, plein complet, quatre pneus). Sans énergie virtuelle, le plein dépend du réservoir."""
+    capacite = (etat.get("carburant") or {}).get("capacite_l")
+    if capacite and not classe_a_energie((etat.get("joueur") or {}).get("classe")):
+        return arret_precis.ESSENCE_FIXE_S, arret_precis.ESSENCE_S_PAR_L * capacite, PNEUS_S
+    return ARRET_DEFAUT
+
+
 def _pertes_voie(suivi, v):
-    """Perte d'un arrêt moins le temps immobile : ce que coûte la voie des stands. Les tours sous FCY sont exclus."""
+    """Perte d'un arrêt moins le temps immobile : ce que coûte la voie des stands. Les tours sous FCY sont exclus.
+    Les pneus froids se voient dans les secteurs 2 et 3 du tour de sortie : ils sont comptés à part (froid_s), donc retirés ici."""
     tours = {t["num"]: t for t in v.tours if t.get("temps")}
     normaux = [t["temps"] for t in tours.values() if not t["stands"] and not _sous_fcy(suivi, t)]
     if len(normaux) < 2:
         return []
     ref, res = _mediane(normaux), []
+    fins = [sum(t["secteurs"][1:]) for t in tours.values() if not t["stands"] and t.get("secteurs") and all(t["secteurs"])]
     for a in v.arrets_mesures:
         if a.get("garage"):
             continue
@@ -174,6 +187,8 @@ def _pertes_voie(suivi, v):
             t1, t2 = tours.get(n), tours.get(n + 1)
             if t1 and t2 and t1["stands"] and t2["stands"] and not _sous_fcy(suivi, t1) and not _sous_fcy(suivi, t2):
                 p = t1["temps"] + t2["temps"] - 2 * ref - a["duree_arret_s"]
+                if a.get("pneus") and fins and t2.get("secteurs") and all(t2["secteurs"][1:]):
+                    p -= min(5.0, max(0.0, sum(t2["secteurs"][1:]) - _mediane(fins)))
                 if 0 < p < 90:
                     res.append(p)
                 break
@@ -271,7 +286,7 @@ def optimiser(tours_restants, autonomie, relais, age, arret, deg, k_tour, age_ma
     roule = deg * A[None, :] + k_tour * E[:, None]
     roule = roule + np.where(A[None, :] >= age_maxi, 30.0, 0.0)   # pneus au bout : très cher
     fixe, plein = arret["voie_s"] + arret["fixe_s"], arret["plein_s"] / max(relais, 1.0)
-    gomme = arret["pneus_s"] + PNEUS_FROIDS_S
+    gomme = arret["pneus_s"] + arret.get("froid_s", PNEUS_FROIDS_S)
 
     # Ce qu'il manque en fin de relais peut se gagner en levant le pied AVANT, dans la limite de 4 %.
     # Dans le relais en cours, il ne reste que l'autonomie actuelle pour le faire.
@@ -426,6 +441,8 @@ def _analyse(suivi):
     for a in r["arrets"][:1] + [r["arret"]]:
         a["pneus_uses"] = pneus_uses(suivi, a, restant_ici, relais)
         a["pneus"] = bool(a["pneus"] or a["pneus_uses"])
+    for a in r["arrets"] + [r["arret"]]:
+        arret_precis.completer(a, suivi, cb)
     r["cout_arret"] = arret
     suivi.arret_prevu = (j["tours_completes"], r["arret"])      # il demandera peut-être dans la voie des stands
     r["degradation_s_par_tour"] = round(deg, 3)
@@ -446,6 +463,9 @@ def pneus_uses(suivi, a, restant, relais):
     return bool(restes) and min(restes) <= PNEUS_USES_PCT
 
 
+ENTREES = {"niveau_energie_pct": "energie_entree_pct", "niveau_essence_l": "essence_entree_l"}   # ce qu'il reste en arrivant
+
+
 def _niveaux(arrets, cb, tour, f):
     """Dans LMU le menu des stands demande un NIVEAU à atteindre, pas une quantité à ajouter : on suit donc la
     jauge jusqu'à chaque arrêt. (reste à mon arrivée au stand, conso par tour, maximum, clé, tour du dernier point)"""
@@ -459,6 +479,7 @@ def _niveaux(arrets, cb, tour, f):
             if reste is None or not conso:
                 continue
             arrivee = max(0.0, reste - conso * max(0.0, a["tour"] - dernier))
+            a[ENTREES[cle]] = round(arrivee, 1)
             niveau = maxi if a.get("plein") and maxi else arrivee + a["remettre_tours"] * conso
             a[cle] = min(math.ceil(niveau), int(maxi)) if maxi else math.ceil(niveau)
             g[1] = niveau
@@ -467,18 +488,33 @@ def _niveaux(arrets, cb, tour, f):
         a["energie_pct"] = round(a["remettre_tours"] * cb["conso_ve_moy"]) if cb.get("conso_ve_moy") else None
 
 
+def fiche_arret(suivi):
+    """Le prochain arrêt en détail (arret_precis.fiche), ou None. Le même pour l'écran et pour l'ingénieur."""
+    if "fiche_arret" not in suivi._memo:
+        try:
+            p = analyse(suivi)
+            suivi._memo["fiche_arret"] = None if p.get("infaisable") else arret_precis.fiche(
+                suivi, p, cout_arret(suivi), suivi.chauffe_pneus() or {"cout_s": PNEUS_FROIDS_S})      # rien de chronométré : supposé
+        except (KeyError, TypeError, ZeroDivisionError):      # une donnée manque : mieux vaut rien qu'un chiffre faux
+            suivi._memo["fiche_arret"] = None
+    return suivi._memo["fiche_arret"]
+
+
 # ====================================================================== en mots
 AVANTAGE_MINI_S = 3.0          # en dessous, l'écart est dans le bruit des mesures : on ne le chiffre pas
 
 
 def reglages(a, cb, essence=True, energie=True):
-    """« Énergie 82 pour cent, essence 72 litres » : les deux niveaux à afficher dans le menu des stands, ou None."""
+    """« Énergie 82 pour cent, ratio 1,19 » (ou « essence 72 litres » si le menu demande des litres) : ce qu'on règle, ou None."""
     e, l = a.get("niveau_energie_pct"), a.get("niveau_essence_l")
     if cb.get("energie_inconnue"):
         return None
     if a.get("plein") and e and l and cb.get("conso_moy") and cb.get("conso_ve_moy"):
         # L'énergie finit le relais : l'essence qui dure autant (plus un demi-tour) suffit, le reste n'est que du poids
         l = min(l, math.ceil(cb["conso_moy"] * (e / cb["conso_ve_moy"] + 0.5)))
+    if a.get("ratio"):
+        r = f"ratio {a['ratio']:.2f}".replace(".", ",") + ("" if energie else f", soit {a['litres_ratio']:.0f} litres")   # « combien d'essence ? »
+        return ", ".join(([f"énergie {e} pour cent"] if e and energie else []) + ([r] if essence else [])) or None
     dit = ([f"énergie {e} pour cent"] if e and energie else []) + ([f"essence {l} litres"] if l and essence else [])
     if not dit or (essence and not l):
         return None
