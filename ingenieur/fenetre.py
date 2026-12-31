@@ -515,6 +515,7 @@ class Pont:
             "supprimer_compte": l.supprimer_compte, "creer": lambda: l.creer(valeur),
             "rejoindre": lambda: l.rejoindre(valeur), "ouvrir": lambda: l.ouvrir(valeur), "quitter": l.quitter,
             "central": lambda: l.devenir_central(valeur), "regarder": lambda: l.regarder(valeur),
+            "salon": lambda: l.entrer(valeur),
             "accepter": lambda: l.traiter(valeur, True), "refuser": lambda: l.traiter(valeur, False),
             "partager_plan": lambda: self._partager_plan(valeur), "compris": lambda: setattr(l, "erreur", "")}
         if action not in actions:
@@ -533,7 +534,7 @@ class Pont:
     def plans_locaux(self):
         """Les plannings restés sur ce PC, pour les partager avec l'équipe."""
         return [{"id": p["id"], "nom": p.get("nom")} for p in self._lire("plannings.json", [])
-                if isinstance(p, dict) and re.fullmatch(r"p\d+", str(p.get("id")))]
+                if isinstance(p, dict) and not p.get("solo") and re.fullmatch(r"p\d+", str(p.get("id")))]
 
     def _partager_plan(self, numero):
         plan = next((p for p in self._lire("plannings.json", []) if isinstance(p, dict) and p.get("id") == numero), None)
@@ -625,14 +626,19 @@ class Pont:
         self._prepa = (circuit, str(texte)[:20000]) if circuit and texte else None
 
     def plans(self):
-        """Les plannings enregistrés, dans l'ordre où ils ont été créés."""
+        """Les plannings enregistrés, dans l'ordre où ils ont été créés. En équipe : ceux de l'équipe et mes courses solo,
+        qui restent sur ce PC."""
         l = self._en_equipe()
         if l:
             p = sorted((l.lire(c) for c in l.cles("plan")), key=lambda x: str(x.get("id")))
             self._plans_donnes = {x["id"]: x for x in p}
-            return json.loads(json.dumps(p))
+            return sorted(json.loads(json.dumps(p)) + self._plans_solo(), key=lambda x: str(x.get("id")))
         p = self._lire("plannings.json", [])
         return p if isinstance(p, list) else []
+
+    def _plans_solo(self):
+        p = self._lire("plannings.json", [])
+        return [x for x in p if isinstance(x, dict) and x.get("solo")] if isinstance(p, list) else []
 
     @staticmethod
     def _lire(nom, defaut):
@@ -655,7 +661,12 @@ class Pont:
             return "Plannings illisibles."
         if self._en_equipe():
             # Seulement ce que la page a changé : un planning ajouté entre-temps par un équipier ne doit pas disparaître.
-            avant, nouveaux = self._plans_donnes, {p["id"]: p for p in plans if re.fullmatch(r"p\d+", str(p.get("id")))}
+            solo = [p for p in plans if p.get("solo")]
+            if solo != self._plans_solo():      # les plannings pas encore partagés avec l'équipe restent à côté
+                locaux = self._lire("plannings.json", [])
+                self._ranger("plannings.json", [p for p in (locaux if isinstance(locaux, list) else [])
+                                                if not (isinstance(p, dict) and p.get("solo"))] + solo)
+            avant, nouveaux = self._plans_donnes, {p["id"]: p for p in plans if not p.get("solo") and re.fullmatch(r"p\d+", str(p.get("id")))}
             erreurs = [self._ecrire_equipe(f"plan:{n}", nouveaux.get(n)) for n in {**avant, **nouveaux}
                        if avant.get(n) != nouveaux.get(n)]
             self._plans_donnes = json.loads(json.dumps(nouveaux))
@@ -759,10 +770,11 @@ class Pont:
         return radio.suivi if radio else self._suivi_seul
 
     def _equipe(self, suivi):
-        """Le planning préparé pour ce circuit (le plus récent) : il dit qui prend les prochains relais."""
+        """Le planning préparé pour ce circuit (le plus récent, jamais une course solo) : il dit qui
+        prend les prochains relais."""
         s = suivi.dernier["session"]
         circuit = identifiant(s.get("circuit"), s.get("longueur_circuit_m"))
-        return next((p for p in reversed(self.plans()) if p.get("circuit") == circuit), None)
+        return next((p for p in reversed(self.plans()) if p.get("circuit") == circuit and not p.get("solo")), None)
 
     # ------------------------------------------------------------------ actions des panneaux
     def _agir(self, cle, action, valeur):

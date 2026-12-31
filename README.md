@@ -36,7 +36,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 La même appli sert aux deux :
 
 - **Seul** : aucun compte à créer. L'ingénieur à la radio, les essais et les tableaux marchent tout de suite.
-- **En équipe** : connecte-toi avec Discord dans la page Équipe pour partager le planning et la course en direct avec tes équipiers.
+- **En équipe** : connecte-toi avec Discord dans la page Endurance et équipe pour partager le planning et la course en direct avec tes équipiers.
 
 **Tu avais la version hors ligne ?** Elle n'est plus publiée. Installe celle-ci : au premier lancement, elle reprend tes réglages et
 tes essais. Ouvre-la une première fois avant de désinstaller l'ancienne.
@@ -96,7 +96,7 @@ tes essais. Ouvre-la une première fois avant de désinstaller l'ancienne.
 
 **🖥️ Une application simple**
 - Un **Accueil** qui vérifie tout (IA, jeu, micro, voix, volant) et te montre la prochaine chose à régler.
-- **Course** : ton dashboard prêt à rouler. **Endurance** : des courses longues à préparer, à suivre et à revoir : relais, arrêts, énergie, pneus, météo, classement.
+- **Courses** : ton dashboard prêt à rouler, tes plans de course et tes anciennes courses. **Endurance et équipe** : des courses longues à préparer, à suivre et à revoir : relais, arrêts, énergie, pneus, météo, classement.
 - **Mes données** : tout ce que l'appli a lu, calculé, affiché et répondu dans un dossier à télécharger, et un bouton pour l'envoyer
   puis libérer la place sur ton PC.
 - **Aucun chiffre inventé** : sans mesure, l'écran écrit « Données manquantes ». Roule, écris la valeur dans sa case, ou dis-la à l'assistant de droite.
@@ -135,9 +135,10 @@ Les nouveautés de chaque version sont sur la page **[Toutes les versions](https
 ## La fenêtre
 
 - **Accueil** : cinq vérifications (ton IA, le jeu, ton micro, sa voix, ton volant). Une case ouvre son réglage.
-- **Course** : ton dashboard complet, tout de suite. « Prendre la piste » lance la radio et les chiffres arrivent dès que tu roules.
-- **Endurance** : tes longues courses, à venir, en cours et passées, avec leur planning de relais.
-- **Historique des courses** : chaque session roulée avec l'appli, à rouvrir tour par tour.
+- **Courses** : en solo. « Prendre la piste » lance la radio, et le dashboard se remplit dès que tu roules. Tu peux aussi
+  créer le plan d'une course à venir, et rouvrir tour par tour tout ce que tu as roulé.
+- **Endurance et équipe** : crée ou rejoins ton équipe, prépare vos endurances et ouvre leur salon. Toute l'équipe y voit
+  le même tableau.
 - **En piste**, tu n'as que la voix : aucun écran n'est fait pour le pilote. Le dashboard sert à préparer, et à
   l'équipier qui regarde.
 - **Pendant tes essais**, laisse simplement l'appli ouverte : dès que le jeu tourne, elle enregistre tes tours toute

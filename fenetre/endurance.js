@@ -9,7 +9,7 @@ const E = {
   fiche_v: null, // la voiture dont la fiche est ouverte
   zoom: 0, // « Vitesse sur un tour » : 0 = le tour entier, 1 à 3 = un secteur en grand
   ref: 'meilleur', // à quoi mon dernier tour se compare : 'meilleur' (le mien) ou le nom d'une voiture
-  onglet: null, assorti: null, mode: 'course', // mode : d'où la page est ouverte (course, courses = endurance, historique)
+  assorti: null, mode: 'course', // mode : d'où la page est ouverte (course = dashboards calculés seuls, solo = course préparée seul, equipe = endurance)
   fiche: { circuit: '', duree: '', jour: '', depart: '14', voiture: '', pil: [] },
 };
 const rapide = () => E.mode === 'course'; // le mode Course n'a pas de planning préparé : l'appli en fait un toute seule pour le circuit du moment
@@ -42,23 +42,24 @@ const trains = (blocs, T) => { // périodes d'un même train de pneus, d'après 
 };
 
 // ================================================================ Créer
+const enHeures = (h) => (h < 1 ? `${Math.round(h * 60)} minutes` : h === 1 ? '1 heure' : Number.isInteger(h) ? `${h} heures` : duree(h));
 function pageCreer() {
   const F = E.fiche, opt = (v, t, c) => `<option value="${esc(v)}" ${String(v) === String(c) ? 'selected' : ''}>${esc(t)}</option>`;
   const choix = (k, l) => `<select id="f-${k}" data-f="${k}"><option value="">À choisir</option>${l.map(([v, t]) => opt(v, t, F[k])).join('')}</select>`;
-  const pret = F.circuit && F.duree && F.pil.length;
-  return `<div class="large"><h1>Nouvelle endurance</h1><div class="fiche">
+  const seul = E.mode === 'solo', pret = F.circuit && F.duree && F.pil.length, Q = eq(), libres = Q?.salle && F.pil.length < 6 ? Q.membres.map((m) => m.nom.slice(0, 16)).filter((n) => !F.pil.includes(n)) : [];
+  return `<div class="large"><h1>${seul ? 'Nouvelle course en solo' : 'Nouvelle endurance'}</h1><div class="fiche">
     <label for="f-circuit">Circuit</label><div>${choix('circuit', E.circuits.map((c) => [c[0], c[1]]))}</div>
-    <label for="f-duree">Durée</label><div>${choix('duree', [1, 2, 3, 4, 6, 8, 10, 12, 24].map((h) => [h, h + (h > 1 ? ' heures' : ' heure')]))}</div>
+    <label for="f-duree">Durée</label><div>${choix('duree', (seul ? DUREES : Array.from({ length: 24 }, (_, h) => h + 1)).map((h) => [h, enHeures(h)]))}</div>
     <label for="f-jour">Jour</label><div><input id="f-jour" type="date" data-f="jour" value="${esc(F.jour)}"><span class="nd">Facultatif</span></div>
     <label for="f-depart">Départ</label><div>${choix('depart', Array.from({ length: 24 }, (_, h) => [h, h + ' h']))}</div>
     <label for="f-voiture">Voiture</label><div><input id="f-voiture" data-f="voiture" maxlength="40" value="${esc(F.voiture)}" placeholder="Facultatif"></div>
-    <label for="nv">Équipe</label><div>${F.pil.map((n, i) => `<button class="bt" data-a="retirer" data-v="${i}" aria-label="Retirer ${esc(n)}">${esc(n)} ×</button>`).join('')}${F.pil.length < 6 ? '<input id="nv" maxlength="16" placeholder="Prénom du pilote"><button class="bt" data-a="ajouter">Ajouter</button>' : ''}</div>
-  </div><div class="rang"><button class="go" data-a="creer" ${pret ? '' : 'disabled'}>Calculer les relais</button>${pret ? '' : '<span class="nd">Il faut un circuit, une durée et au moins un pilote.</span>'}</div></div>`;
+    ${seul ? '' : `<label for="nv">Pilotes</label><div>${F.pil.map((n, i) => `<button class="bt" data-a="retirer" data-v="${i}" aria-label="Retirer ${esc(n)}">${esc(n)} ×</button>`).join('')}${F.pil.length < 6 ? '<input id="nv" maxlength="16" placeholder="Prénom du pilote"><button class="bt" data-a="ajouter">Ajouter</button>' : ''}${libres.map((n) => `<button class="bt" data-a="inscrire" data-v="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>`}
+  </div><div class="rang"><button class="go" data-a="creer" ${pret ? '' : 'disabled'}>${seul ? 'Créer le plan' : 'Calculer les relais'}</button>${pret ? '' : `<span class="nd">Il faut un circuit${seul ? ' et une durée' : ', une durée et au moins un pilote'}.</span>`}</div></div>`;
 }
 function nouveauPlan(F) {
   const T = +F.duree, n = F.pil.length, c = E.circuits.find((x) => x[0] === F.circuit), R = Math.max(1, Math.round(T / (T > 8 ? 2 : 1.5)));
   const nb = n === 1 ? 1 : Math.max(n, R); // un pilote seul n'a pas de relais à partager
-  return { id: 'p' + Date.now(), circuit: F.circuit, nom: `${T} heures, ${c[1]}`, T, jour: F.jour, h0: +F.depart || 0, voiture: F.voiture.trim(), pil: [...F.pil],
+  return { id: 'p' + Date.now(), circuit: F.circuit, nom: `${enHeures(T)}, ${c[1]}`, ...(E.mode === 'solo' ? { solo: true } : {}), T, jour: F.jour, h0: +F.depart || 0, voiture: F.voiture.trim(), pil: [...F.pil],
     blocs: Array.from({ length: nb }, (_, i) => [i % n, T * i / nb, T * (i + 1) / nb]), hyp: {}, strat: 0 };
 }
 
@@ -168,7 +169,7 @@ function calcul(P) { // null tant que le temps au tour ou l'énergie manquent
 function pagePreparer() {
   const P = plan();
   if (!P && rapide()) return E.sessions.length ? vide('Je charge tes essais...') : `<div class="gr">${pn(24, 'plan', 'Stratégie et essais', '', manque('Roule trois tours sur un circuit : ta stratégie, tes essais et l\'usure de tes pneus s\'affichent ici.'), '', true)}</div>`;
-  if (!P) return `<div class="gr">${pn(24, 'plan', 'Préparer', '', vide('Aucune endurance préparée pour l\'instant.<br><br><button class="go" data-go="creer">Créer une endurance</button>'), '', true)}</div>`;
+  if (!P) return `<div class="gr">${pn(24, 'plan', 'Préparer', '', vide('Aucune endurance préparée pour l\'instant.<br><br><button class="go" data-a="nouvelle" data-v="equipe">Créer une endurance</button>'), '', true)}</div>`;
   if (!E.prep) return vide('Je charge tes essais...');
   if (rapide()) decouper(P);
   const K = calcul(P), H = hypotheses(P), L = essaisDe(P), eau = auMouille(P), piste = eau ? 'sous la pluie' : 'au sec', usu = usureDe(P), h = P.pil.map((_, i) => P.blocs.filter((b) => b[0] === i).reduce((s, b) => s + b[2] - b[1], 0)), s = E.sel, A = essai(0), B = essai(1), [nA, nB] = nomsEssais(A, B);
@@ -201,7 +202,7 @@ function pagePreparer() {
     ${pn(13, 'plan', 'Planning des relais', '', planning({ T: P.T, h0: P.h0, pil: P.pil, sel: s, clic: true, prise: 'plan', now: maintenantPlan(P), gom: K?.gom, pluie: pluiePrevue(P), blocs: P.blocs.map((b, i, L) => { const now = maintenantPlan(P), f = figes(L, now); return { d: b[0], a: b[1], b: b[2], trop: h[b[0]] > H.max[0] + 0.01, fait: now != null && b[2] <= now, libre: i >= f || (i === f - 1 && b[2] > now), bordG: i >= f }; }) }), outils + (E.avant ? '<button class="bt" data-a="annuler">Annuler</button>' : ''), true)}
     ${K ? prochainArret(K, P, 11) : pn(11, 'stand', 'Prochain arrêt', '', manque(donner(P)))}
     ${K ? chaqueArret(K, P, 24) : pn(24, 'liste', 'À chaque arrêt', '', manque(donner(P)), '', true)}
-    ${pn(9, 'liste', 'Feuille de relais', `${P.blocs.length} relais`, K ? dt(['N°', '<Pilote', 'Début', 'Fin', 'Tours', 'Total', 'Pleins', '<'], relais) : manque(donner(P)), rapide() ? '' : '<button class="bt" data-a="supprimer">Supprimer cette endurance</button>', true)}
+    ${pn(9, 'liste', 'Feuille de relais', `${P.blocs.length} relais`, K ? dt(['N°', '<Pilote', 'Début', 'Fin', 'Tours', 'Total', 'Pleins', '<'], relais) : manque(donner(P)), rapide() ? '' : `<button class="bt" data-a="supprimer">Supprimer cette ${solo(P) ? 'course' : 'endurance'}</button>`, true)}
     ${essais}
     ${vitesse()}
     ${!K || K.sansUsure ? pn(12, 'pneu', 'Âge des pneus', 'temps perdu en vieillissant', manque(!K ? donner(P) : 'Il faut douze tours propres sur des pneus d\'âges différents.<br>Roule, ou donne l\'usure par tour dans Hypothèses ou à l\'assistant.')) : pn(12, 'pneu', 'Âge des pneus', `temps perdu en vieillissant, sur un ${K.strat ? 'train' : 'relais'} de ${K.R[K.strat].maxi} tours${usu?.ecartes ? `, ${usu.ecartes} tour${usu.ecartes > 1 ? 's' : ''} anormal${usu.ecartes > 1 ? 'aux' : ''} écarté${usu.ecartes > 1 ? 's' : ''}` : ''}`, gf('p-age', 200, 'Temps perdu selon l\'âge des pneus') + (usu?.tours ? essenceEgale(nuage(usu, H.usure[0]).essence) : ''))}

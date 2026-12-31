@@ -86,6 +86,7 @@ class Equipe:
         self.version = getattr(self, "version", 0) + 1
         self.charge = False
         self._je_roule = False
+        self.salon = None                   # l'endurance que je regarde (numéro du planning)
 
     # ------------------------------------------------------------------ état pour la page
     @property
@@ -122,7 +123,9 @@ class Equipe:
                                          "central": self.central(), "mode": self.salle["mode_ia"],
                                          "nom_central": self.nom_de(self.central()) if self.central() else None},
                 "membres": [{"id": m["utilisateur"], "nom": m["nom"], "moi": m["utilisateur"] == self.moi,
-                             "en_ligne": en_ligne(m["utilisateur"]), "roule": roule(m["utilisateur"])} for m in self.membres],
+                             "en_ligne": en_ligne(m["utilisateur"]),
+                             "salon": self.salon if m["utilisateur"] == self.moi else self.presents.get(m["utilisateur"], {}).get("salon"),
+                             "roule": roule(m["utilisateur"])} for m in self.membres],
                 "questions": [{k: q.get(k) for k in ("id", "de", "nom", "texte", "etat", "reponse", "posee_le")}
                               for q in self.questions],
                 "sources": [{"id": u, "nom": self.nom_de(u)} for u in self.recus if self._vivant(u)],
@@ -171,6 +174,13 @@ class Equipe:
         with self._verrou:
             v = [{**r["etat"], **r["fond"]} for r in sorted(self.recus.values(), key=lambda r: r["recu"]) if r.get("etat")]
             return v[-1] if v else None
+
+    def entrer(self, salon):
+        """L'endurance ouverte sur ce PC (None : aucune). Les équipiers voient qui est dans chaque salon."""
+        salon = salon if isinstance(salon, str) else None
+        if salon != self.salon:
+            self.salon = salon
+            self._dire("ici", {"de": self.moi, "roule": self._je_roule, "salon": salon})
 
     def regarder(self, uid):
         with self._verrou:
@@ -476,7 +486,7 @@ class Equipe:
                         break
                 attente, presence, self._canal_ok = 1.0, 0.0, True
                 self._relire("salle")                   # ce qui a changé pendant la coupure
-                canal.diffuser("ici", {"de": self.moi, "roule": self._je_roule, "bonjour": True})
+                canal.diffuser("ici", {"de": self.moi, "roule": self._je_roule, "salon": self.salon, "bonjour": True})
                 while not self._arret.is_set() and salle == self.salle_id and self.moi:
                     m = canal.ecouter(0.1)
                     if m:
@@ -485,7 +495,7 @@ class Equipe:
                         canal.diffuser(*self._messages.get_nowait())
                     if time.monotonic() - presence > PRESENCE_S:
                         presence = time.monotonic()
-                        self._dire("ici", {"de": self.moi, "roule": self._je_roule})
+                        self._dire("ici", {"de": self.moi, "roule": self._je_roule, "salon": self.salon})
                     canal.entretenir(self.service)
             except ErreurService as err:
                 self.erreur = str(err)
@@ -510,11 +520,12 @@ class Equipe:
             return
         with self._verrou:
             connu = any(m["utilisateur"] == u for m in self.membres)
-            self.presents[u] = {"vu": time.monotonic()}
+            salon = contenu.get("salon") if evenement == "ici" else self.presents.get(u, {}).get("salon")
+            self.presents[u] = {"vu": time.monotonic(), "salon": salon if isinstance(salon, str) and len(salon) <= 40 else None}
         if not connu:
             self._relire("salle")                       # quelqu'un vient de nous rejoindre
         if evenement == "ici" and contenu.get("bonjour"):
-            self._dire("ici", {"de": self.moi, "roule": self._je_roule})
+            self._dire("ici", {"de": self.moi, "roule": self._je_roule, "salon": self.salon})
             self._fond_du = True                        # il lui faut aussi le tracé et le reste
         elif evenement == "direct":
             try:

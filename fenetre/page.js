@@ -9,25 +9,25 @@ let etat = null, page = 'accueil', ouvert = null, derniereReponse = '', depuis =
 const texte = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const cacher = (el, oui) => { if (el.hidden !== oui) el.hidden = oui; };
 const abreger = (t) => (t.length <= 260 ? t : t.slice(0, 255).replace(/\s+\S*$/, '') + '…'); // le reste se lit dans « Tout ce qui s'est dit »
-const RAIL = [['accueil', 'Accueil', 'maison'], ['course', 'Course', 'direct'], ['courses', 'Endurance', 'plan'], ['equipe', 'Équipe', 'pilote']];
-const RAIL_BAS = [['historique', 'Historique des courses', 'revoir'], ['donnees', 'Mes données', 'donnees'], ['reglages', 'Réglages', 'reglages']];
-const PAR_MODE = ['direct', 'revoir', 'creer', 'preparer', 'courses', 'historique']; // pages ouvertes depuis Course, Endurance ou l'historique
-const VUES = { equipe: pageEquipe, reglages: pageReglages, depart: pageDepart, donnees: pageDonnees, historique: pageHistorique, courses: pageCourses, creer: pageCreer, preparer: pagePreparer, direct: pageDirect, revoir: pageRevoir };
+const RAIL = [['accueil', 'Accueil', 'maison'], ['solo', 'Courses', 'direct'], ['equipe', 'Endurance et équipe', 'pilote']];
+const RAIL_BAS = [['donnees', 'Mes données', 'donnees'], ['reglages', 'Réglages', 'reglages']];
+const PAR_MODE = ['direct', 'revoir', 'creer', 'preparer']; // pages ouvertes depuis Courses ou depuis Endurance et équipe
+const VUES = { solo: pageSolo, equipe: pageEquipe, reglages: pageReglages, depart: pageDepart, donnees: pageDonnees, creer: pageCreer, preparer: pagePreparer, direct: pageDirect, revoir: pageRevoir };
 
 // ---------------------------------------------------------------- navigation
-async function aller(p, mode) { // mode : garde la page dans Course (ses trois dashboards) au lieu de l'ouvrir dans Endurance
+async function aller(p, mode) { // mode : course (les trois dashboards calculés seuls), solo ou equipe
   if (enModif()) ACT.fini();
   if (etat?.capture && p !== page) pont().agir('volant', 'annuler_bouton', null);
-  if (mode) E.mode = mode; else if (p === 'course' || (p === 'direct' && E.mode === 'historique')) { E.mode = 'course'; p = 'direct'; } else if (['courses', 'creer', 'preparer'].includes(p)) E.mode = 'courses'; else if (p === 'historique') E.mode = p;
-  if (p !== page) $('page').replaceChildren(); // les graphiques de l'ancienne page ne doivent plus se redessiner
+  if (mode) E.mode = mode; else if (p === 'course' || (p === 'direct' && E.mode === 'solo')) { E.mode = 'course'; p = 'direct'; } else if (p === 'preparer') E.mode = solo(E.plans[E.i]) ? 'solo' : 'equipe';
+  if (p !== page) $('page').replaceChildren(); // les graphiques de l'ancienne page n'ont plus leurs données : les redessiner bloquait le clic
   page = p; if (etat) ajuster(); R.cle = ''; R.msg = {}; E.sel = E.fiche_v = null; E.choix = false; E.avant = null; souris = null;
-  const ici = PAR_MODE.includes(p) ? E.mode : p, lien = ([k, n, i]) => `<button data-go="${k}" ${k === ici ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`;
+  const ici = PAR_MODE.includes(p) ? (E.mode === 'equipe' ? 'equipe' : 'solo') : p, lien = ([k, n, i]) => `<button data-go="${k}" ${k === ici ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`;
   $('rail').innerHTML = `<img src="icone.svg" alt="suboptimal">${RAIL.map(lien).join('')}<i></i>${RAIL_BAS.map(lien).join('')}<button id="maj-rail" data-a="maj">${ic('maj')}<span role="status"><b></b><small>Rechercher une mise à jour</small></span></button>`; cacher($('rail'), p === 'depart');
   cacher($('accueil'), p !== 'accueil'); cacher($('page'), !VUES[p]);
   const assiste = !!SUGGESTIONS[p]; cacher(document.querySelector('aside'), !assiste); $('app').className = p === 'depart' ? 'seul' : assiste ? 'assiste' : '';
-  E.assorti = null; $('dashs').dataset.cle = ''; onglets(); if (VUES[p]) rendre(); if (assiste) discussion(); $('page').scrollTop = 0;
+  barreSalon(); E.assorti = null; $('dashs').dataset.cle = ''; onglets(); if (VUES[p]) rendre(); if (assiste) discussion(); $('page').scrollTop = 0;
   if (PAGES_REGLAGES.includes(p)) await chargerReglages();
-  if (p === 'courses' || p === 'historique') await chargerCourses();
+  if (p === 'solo' || p === 'equipe') await chargerCourses();
   if (p === 'preparer') await chargerPreparation();
   if (p === 'revoir') await chargerSessions();
   if (p === 'direct') await chargerDirect();
@@ -80,7 +80,7 @@ async function relireEssais() {
 // La course préparée sur le circuit où il roule (sinon celle qui est ouverte), recalculée à chaque tour : l'ingénieur la connaît à la radio.
 let confiee = '';
 async function confier() {
-  const X = etat.essais, ouvert_ = !rapide() && plan(), P = X ? (ouvert_ && nomCircuit(ouvert_.circuit) === X.circuit ? ouvert_ : plansDe(X.circuit).at(-1)) : page === 'preparer' ? ouvert_ : null;
+  const X = etat.essais, ouvert_ = !rapide() && plan(), P = X ? (ouvert_ && nomCircuit(ouvert_.circuit) === X.circuit ? ouvert_ : enduranceDe(X.circuit) ?? plansDe(X.circuit).at(-1)) : page === 'preparer' ? ouvert_ : null;
   if (X?.course || (!X && !P)) return; const cle = JSON.stringify([etat.lu, P]); if (cle === confiee) return; confiee = cle;
   const p = P && await pont().preparer(P.circuit, null); await pont().preparation(p ? P.circuit : null, p ? resumeDe(P, p) : '');
 }
@@ -93,13 +93,13 @@ async function chargerSessions() {
   if (!E.sessions.some((s) => s.id === E.revId)) E.revId = ((!rapide() && E.sessions.find((s) => s.course)) || E.sessions[0])?.id ?? null; // Course : ce qu'il vient de rouler
   E.rev = E.revId && await pont().revoir(E.revId);
   if (rapide() && !E.rapide) await chargerRapide();
-  const s = E.sessions.find((x) => x.id === E.revId); await assortir(rapide() ? E.rapide : s && (planDe(s) || plansDe(s.circuit).at(-1)));
+  const s = E.sessions.find((x) => x.id === E.revId); await assortir(rapide() ? E.rapide : s && (planDe(s) || planActif(s.circuit)));
 }
 async function chargerDirect() {
   const D = E.direct = courseConnue() ? await pont().direct(E.mode !== 'course') : null, relais = D && D.circuit + D.blocs.filter((b) => b.etat !== 'prévu').length;
   if (relais !== E.tb.relais) Object.assign(E.tb, { relais, msg: 0, niveau: null, releve: null, neufs: null, pluie: null, cible: null }); // l'arrêt est fait : les choix repartent du plan
   if (D && rapide() && nomCircuit(E.rapide?.circuit) !== D.circuit) await chargerRapide();
-  await assortir(D && (rapide() ? E.rapide : plansDe(D.circuit).at(-1)));
+  await assortir(D && (rapide() ? E.rapide : planActif(D.circuit)));
 }
 async function chargerRelief() {
   const r = await pont().relief();
@@ -132,6 +132,7 @@ const ACT = {
   ...ACT_TUILES, ...ACT_COURSES, ...ACT_VOITURE, ...ACT_REGLAGES, ...ACT_EQUIPE,
   retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
   ajouter() { const n = $('nv').value.trim(); if (n && !E.fiche.pil.includes(n)) E.fiche.pil.push(n); rendre(); $('nv')?.focus(); },
+  inscrire(n) { if (!E.fiche.pil.includes(n) && E.fiche.pil.length < 6) E.fiche.pil.push(n); rendre(); },
   creer() { E.plans.push(nouveauPlan(E.fiche)); E.i = E.plans.length - 1; sauver(); aller('preparer'); },
   moment(v) { if (page === v) ACT.dashboard(v); else { TU.vues[v] = v; if (v === 'revoir') { E.revId = E.rev = E.filtre = null; E.foc = 0; } aller(v, 'course'); } },
   relais(v) { E.sel = E.sel === +v ? null : +v; E.choix = false; rendre(); },
@@ -143,7 +144,7 @@ const ACT = {
   annuler() { if (rapide()) E.rapide = E.avant; else E.plans[E.i] = E.avant; E.avant = null; E.sel = null; sauver(); rendre(); },
   async supprimer(v, b) { // un deuxième appui confirme : le planning ne revient pas
     if (b.dataset.sur !== '1') { b.dataset.sur = '1'; b.textContent = 'Appuie encore pour confirmer'; return; }
-    E.plans.splice(E.i, 1); E.i = Math.max(0, E.plans.length - 1); await sauver(); E.onglet = 'venir'; aller('courses');
+    E.plans.splice(E.i, 1); E.i = Math.max(0, E.plans.length - 1); await sauver(); aller(E.mode);
   },
   'h-tour': regler('tour'), 'h-conso': regler('conso'), 'h-usure': regler('usure'), 'h-max': regler('max'),
   caler() { modifier((P) => { calerPleins(P); }); E.sel = null; rendre(); },
@@ -409,7 +410,7 @@ async function boucle() {
     await confier();
     if (!document.hidden) {
       await lire(); await suivreEquipe(); await suivreReglages();
-      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste && !RL.geste) { rendre(); garderAffichage(); } }
+      const p = page; if ((p === 'direct' || ((p === 'solo' || p === 'equipe') && (courseConnue() || E.direct) && !document.querySelector('#page [data-sur="1"]'))) && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste && !RL.geste) { rendre(); garderAffichage(); } }
       else if (p !== 'direct' && MOMENTS[p] && heberge('direct') && courseConnue() && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste && !enModif()) { prochainDirect = Date.now() + DIRECT_MS; const d = await pont().direct(!rapide()); if (page === p && !enSaisie() && !TU.geste && !RL.geste) { E.direct = d; rendre(); } } // des tuiles du direct sur un autre dashboard : elles vivent aussi
       else if (p === 'preparer' && etat.suivi && !enSaisie() && !TU.geste && !RL.geste && !enModif() && perime()) { await relireEssais(); if (page === p && !enSaisie() && !RL.geste) rendre(); } // un tour de plus : tout se met à jour
       else if (page !== 'direct') garderAffichage();
