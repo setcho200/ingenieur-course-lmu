@@ -7,6 +7,7 @@ de mots pour l'IA, donc des réponses plus rapides, et des calculs justes (faits
 pas par l'IA).
 """
 
+from ingenieur import tableaux_ia
 from telemetrie import archive, plan_course
 from telemetrie.lecteur_lmu import format_duree
 
@@ -524,9 +525,10 @@ def sections(suivi):
     if a.get("annonces"):
         R.rubrique = "annonces"
         L.append("DÉJÀ ANNONCÉ À LA RADIO : " + " | ".join(txt for _, txt in a["annonces"]))
-    if a.get("notes_veille"):
+    lecture_ia = tableaux_ia.pour_ia(suivi)
+    if lecture_ia:
         R.rubrique = "analyse"
-        L.append(ligne_analyse(a))
+        L.append(lecture_ia)
     return R
 
 
@@ -738,11 +740,6 @@ def _agent(agent=None, role=None):
     return a if a in RUBRIQUES_AGENT else None
 
 
-def ligne_analyse(a):
-    """Les dernières remarques de l'analyse continue (Claude qui surveille la télémétrie en fond)."""
-    return "ANALYSE CONTINUE (tes dernières remarques) : " + " | ".join(txt for _, txt in a["notes_veille"][-3:])
-
-
 def temps_de_reference(suivi):
     """Les temps à viser : meilleur et milieu de sa classe, et le sien. Demandé au premier essai en jeu : seul le meilleur était
     dans le tableau, et une voiture à 1 s et demie du leader entendait un temps impossible à tenir."""
@@ -901,8 +898,9 @@ def briefing(suivi, agent=None, role=None):
             f"{('T' + str(ev['tour']) + ' ') if ev.get('tour') else ''}{ev['texte']}" for ev in a["evenements"][-3:])
     if a.get("annonces"):
         texte += "\nDÉJÀ ANNONCÉ : " + " | ".join(txt for _, txt in a["annonces"][-2:])
-    if a.get("notes_veille"):
-        texte += "\n" + ligne_analyse(a)
+    lecture_ia = tableaux_ia.pour_ia(suivi)
+    if lecture_ia:
+        texte += "\n" + lecture_ia
     agent = _agent(agent, role)
     if agent == "ingenieur" and (a.get("coach") or {}).get("priorite"):
         texte += "\nCOACHING : " + a["coach"]["priorite"]["conseil"]

@@ -164,3 +164,19 @@ def classe(suivi, devant, derriere, course):
         return next((l["_id"] for l in (lignes[:1] if course else lignes) if course or str(l["_id"]) in faces), None)
     return {"z": [[round(a / suivi.longueur, 4), round(b / suivi.longueur, 4), texte, nom] for a, b, texte, nom, _ in zones],
             "v": faces, "devant": voisin(devant), "derriere": voisin(derriere)}
+
+
+def contre_soi(suivi, v):
+    """Où cette voiture a changé : ses 3 derniers tours face à ses 3 d'avant. [(gain en s, morceau)], le plus grand écart d'abord."""
+    zones = morceaux(suivi.carte)
+    tours = tours_lances(v, suivi.longueur, mouille=v.tours[-1].get("mouille") if v.tours else None)
+    if not zones or len(tours) < 2 * TOURS_MINI:
+        return []
+    res = []
+    for z in zones:
+        a, b = _temps(tours[:TOURS_MINI], z[0], z[1], suivi.longueur), _temps(tours[TOURS_MINI:], z[0], z[1], suivi.longueur)
+        if min(len(a), len(b)) == TOURS_MINI:
+            g = median(b) - median(a)
+            if abs(g) >= max(SEUIL_S, 1.5 * (_flou(a) ** 2 + _flou(b) ** 2) ** 0.5):
+                res.append((g, z))
+    return sorted(res, key=lambda x: -abs(x[0]))

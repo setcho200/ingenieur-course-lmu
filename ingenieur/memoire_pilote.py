@@ -308,7 +308,7 @@ class MemoirePilote:
         return "J'ai retenu : " + " ; ".join(derniers) + "." + suite
 
     # ------------------------------------------------------------------ écouter
-    def entendre(self, question, veille_active=False):
+    def entendre(self, question, tout_garder=False):
         """La phrase est-elle une consigne ? Renvoie une Reaction, ou None (question normale, pour l'IA)."""
         q = _propre(question)
         if not q:
@@ -359,7 +359,7 @@ class MemoirePilote:
                 self.ajouter(texte, portee=portee)
                 return Reaction(RECU, suite, texte)
         if _m(q, _PREVENIR):
-            return self._prevenir(question, themes, portee, veille_active)
+            return self._prevenir(question, themes, portee, tout_garder)
         m = re.search(_OBJECTIF, q)
         if m and not re.search(r"^(c.est quoi|quel)", q):
             self.ajouter(self._phrase(question), portee="session", type_="objectif")
@@ -419,15 +419,15 @@ class MemoirePilote:
         self.ajouter(f"Parle-lui de toi-même de : {_liste_orale([THEMES[t][2] for t in themes])}.", voulus=themes)
         return Reaction(RECU, note=f"je reparle de : {_liste_orale([THEMES[t][2] for t in themes])}")
 
-    def _prevenir(self, question, themes, portee, veille_active):
-        """Ne promettre que ce qui sera vraiment surveillé."""
+    def _prevenir(self, question, themes, portee, tout_garder):
+        """Ne promettre que ce qui sera vraiment surveillé. tout_garder : relecture d'anciennes sessions (recolte.py)."""
         surveilles = [t for t in themes if t in SURVEILLES]
         if surveilles:
             if set(surveilles) & self.muets:
                 self._remettre(surveilles)
             self.ajouter(self._phrase(question), portee=portee, voulus=surveilles)
             return Reaction(RECU, note="je te préviendrai")
-        if veille_active:
+        if tout_garder:
             self.ajouter(self._phrase(question), portee=portee)
             return Reaction(RECU, note="je garde un œil dessus")
         return Reaction("Ça, je ne sais pas le surveiller.")

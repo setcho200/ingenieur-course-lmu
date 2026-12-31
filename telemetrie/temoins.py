@@ -16,7 +16,7 @@ DERNIERS = 3
 
 
 def _propres(v, eau):
-    """Ses tours sur la même piste, sans les deux premiers (le peloton est groupé) les tours nettement ratés."""
+    """Ses tours sur la même piste, sans les deux premiers (le peloton est groupé) ni les tours nettement ratés."""
     t = [x for x in v.tours if x.get("temps") and x["num"] > 2 and x.get("fin_et") is not None and x.get("mouille") == eau]
     bons = [x["temps"] for x in t if not x["stands"]]
     maxi = median(bons) * LENT if bons else 0

@@ -75,7 +75,6 @@ class Radio(threading.Thread):
         self.ingenieur = None           # cerveau de l'ingénieur (gardé pour compatibilité)
         self.cerveaux = {}              # agent -> cerveau (stratège, ingénieur)
         self.suivi = None               # peut être fourni déjà lancé par la fenêtre (suivi sans la voix)
-        self.veille = None  # analyse continue par Claude (ingenieur/veille.py)
         self.voix = None
         self.voix_strategie = None      # voix du stratège (la fenêtre règle son effet radio en direct)
         self.dernier_agent = None
@@ -140,8 +139,6 @@ class Radio(threading.Thread):
             for cerveau in set(self.cerveaux.values()) | ({self.ingenieur} - {None}):
                 if hasattr(cerveau, "fermer"):
                     cerveau.fermer()
-            if self.veille is not None:
-                self.veille.arreter()
             if self.suivi is not None:
                 self.suivi.arreter()
             self.etat("arret")
@@ -181,21 +178,11 @@ class Radio(threading.Thread):
         micro = Enregistreur(trouver_micro(c["micro"]["appareil"]), self.niveau, c["micro"]["appareil"])
         self.journal("Démarrage du suivi de course (télémétrie lue 10 fois par seconde)...", "info")
         suivi = self.suivi = self.suivi or ouvrir_suivi(c["telemetrie"]["source"])
-        # --- analyse continue par Claude (veille) : réglage [veille] niveau
-        niveau_veille = c.get("veille", "niveau", fallback="arret")
-        if niveau_veille != "arret":
-            from ingenieur.veille import Veille, creer_ingenieur_veille, estimation
-            self.veille = Veille(suivi, creer_ingenieur_veille(c), niveau_veille, self.journal)
-            self.veille.start()
-            self.journal("Analyse continue : " + estimation(niveau_veille)["texte"], "info")
-        # --- fin veille
         niveau_annonces = NIVEAUX_ANNONCES.get(c.get("annonces", "niveau", fallback="critiques"), 1)
         cadence = self.cadence = Cadence.depuis_config(c, suivi)  # limite par tour (ligne droite en option)
         self.ouvrir_memoire()
         cadence.pilote = self.memoire
         cadence.temoin = self.noter_alerte
-        if self.veille is not None:
-            self.veille.pilote = self.memoire
         self.relire_radio()  # une session fermée avant d'avoir été relue
         self.bilan = debrief.Bilan()  # pertes virage par virage, pour le débrief
         mode = "ton abonnement" if getattr(self.ingenieur, "abonnement", False) else "ta clé API"
@@ -296,7 +283,7 @@ class Radio(threading.Thread):
             self.noter("pilote", question)
             self.questions.append(question)
             # « Parle moins », « pas besoin de me dire... » : appliqué dans la seconde, sans IA, en piste ou au garage
-            reaction = self.memoire.entendre(question, veille_active=self.veille is not None)
+            reaction = self.memoire.entendre(question)
             if reaction and reaction.silence:
                 self.tout_abandonner(cadence)
             if reaction and reaction.note and not reaction.reponse:

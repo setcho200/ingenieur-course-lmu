@@ -37,6 +37,7 @@ from .ecarts import classe_a_energie, ecart
 from .force_majeure import FORCE_CHOC, Urgence
 from .incidents import SurveillanceIncidents
 from .memoire_longue import HORS_GARAGE
+from .paris import Carnet
 
 ROUES = ("AVG", "AVD", "ARG", "ARD")
 PAS_CP_M = 50.0             # un point de passage tous les 50 m
@@ -147,7 +148,8 @@ class SuiviCourse:
         self.zones = []             # virages détectés [(début_m, fin_m, apex_m, v_min)]
         self.carte = None           # virages et secteurs nommés (telemetrie/circuits.py)
         self.meteo_historique = deque(maxlen=480)  # (et, pluie %, humidité moy %, temp piste) toutes les 30 s
-        self.notes_veille = deque(maxlen=6)        # remarques de l'analyse continue par Claude (et, texte)
+        self.paris = Carnet()                      # ce que l'IA a lu des rivaux, et si elle avait raison
+        self.lectures_ia = {}                      # les tableaux lus par l'IA (ingenieur/tableaux_ia.py)
         self.temps_ref_zones = None
         self.dernier_et = None
         self.debut_et = None        # temps de course à la première lecture
@@ -1010,7 +1012,6 @@ class SuiviCourse:
                 "tours": [{k: v for k, v in t.items() if not k.startswith("_")} for t in self.tours_joueur[-6:]],
                 "evenements": list(self.evenements)[-8:],
                 "annonces": list(self.annonces_faites)[-4:],
-                "notes_veille": list(self.notes_veille)[-3:],
             }
             self._memo["analyse"] = res
             return res
@@ -1191,14 +1192,6 @@ class SuiviCourse:
         return {"dernier_av": d["frein_av_max_c"], "dernier_ar": d.get("frein_ar_max_c"), "ou_av": d.get("frein_av_ou"),
                 "moy5_av": _arrondi(_moyenne([t["frein_av_max_c"] for t in cinq]), 0),
                 "moy5_ar": _arrondi(_moyenne([t.get("frein_ar_max_c") for t in cinq]), 0)}
-
-    def noter_analyse(self, texte, priorite=2, categorie="analyse"):
-        """Une remarque de l'analyse continue par Claude : à dire à la radio + gardée pour le tableau de bord.
-        categorie : « analyse » (dite par l'ingénieur) ou « analyse_strategie » (dite par le stratège)."""
-        with self._verrou:
-            self.notes_veille.append((self.dernier_et, texte))
-            self._memo = {}
-            self._alerte(("veille", self.dernier_et, texte), priorite, categorie, texte)
 
     def piste_mouillee(self):
         """Mon dernier tour chronométré était-il sous la pluie ?"""

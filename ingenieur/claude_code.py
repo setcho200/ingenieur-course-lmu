@@ -133,7 +133,7 @@ def connecter_claude_code():
 
 def fichier_consignes(dossier, texte):
     """Écrit les consignes dans un fichier (plus sûr qu'un long texte en argument) et renvoie son chemin.
-    Un fichier par texte : l'ingénieur, le stratège et la veille démarrent en même temps, et chacun doit lire
+    Un fichier par texte : l'ingénieur, le stratège et les tableaux lus par l'IA démarrent en même temps, et chacun doit lire
     les siennes."""
     cle = hashlib.sha256(texte.encode("utf-8")).hexdigest()[:16]
     fichier = dossier / f"consignes_{cle}.txt"

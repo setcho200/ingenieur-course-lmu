@@ -219,7 +219,7 @@ def _consignes_ia(dossier, debut, lignes):
 
 def _ajoutees(phrase):
     m = MemoirePilote()
-    m.entendre(phrase, veille_active=True)
+    m.entendre(phrase, tout_garder=True)
     return m.lister()
 
 

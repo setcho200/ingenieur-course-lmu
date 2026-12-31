@@ -91,8 +91,9 @@ tes essais. Ouvre-la une première fois avant de désinstaller l'ancienne.
   Jamais de conseil de pilotage que tu n'as pas demandé ; le débrief de fin s'écrit, dis « débrief » pour l'entendre.
 - Tu veux plus ? « Préviens-moi s'il pleut » ouvre ce sujet, « parle plus » ouvre les annonces importantes, et le réglage
   « Il parle de lui-même » va de « Jamais » à « Souvent ».
-- **Analyse continue** facultative : l'IA surveille ta télémétrie et te glisse un conseil quand
-  c'est utile. Tu choisis l'intensité (et donc la consommation) dans les réglages.
+- **Tableaux lus par l'IA** (facultatif) : ce que prépare ton rival, ta situation et le choix à faire, le bilan de ton
+  dernier relais. Un bouton « Actualiser » les met à jour, ou l'IA le fait toute seule à chaque tour si tu le choisis dans
+  les réglages. Ils s'écrivent à l'écran, jamais à la radio.
 
 **🖥️ Une application simple**
 - Un **Accueil** qui vérifie tout (IA, jeu, micro, voix, volant) et te montre la prochaine chose à régler.
@@ -241,7 +242,7 @@ lui-même tes pneus et la météo, et l'appli les compare à ce qu'elle a lu dan
 | Autres clés API (ChatGPT, Mistral, Grok, DeepSeek) | À l'usage, du même ordre que Claude Haiku avec les modèles rapides conseillés |
 | Analyse continue (facultative) | De 0 à environ 150 000 jetons par heure selon le niveau choisi (l'estimation s'affiche dans Réglages) |
 
-Rien n'est facturé quand tu n'appuies pas sur le bouton, sauf si tu actives l'analyse continue.
+Rien n'est facturé quand tu n'appuies pas sur le bouton, sauf si tu fais lire tes tableaux par l'IA (bouton « Actualiser », ou lecture automatique).
 Avec une clé API, le coût de chaque réponse s'affiche dans « Tout ce qui s'est dit ».
 
 ---
@@ -261,8 +262,8 @@ gratuite, l'application passe toute seule au suivant (chaque modèle a sa propre
 Pour la radio, la rapidité compte le plus. Claude Haiku via Claude Code ou en clé API est le plus rapide
 et le mieux testé. ChatGPT via Codex répond d'un bloc, donc une ou deux secondes plus tard (l'application
 remplace les longues consignes de programmeur de Codex par celles de l'ingénieur et prend GPT-6 Luna, le
-modèle le plus rapide). Gemini en clé API est un bon choix gratuit ; en endurance, garde l'analyse continue
-sur « Arrêt » ou « Éco » pour rester dans la limite gratuite.
+modèle le plus rapide). Gemini en clé API est un bon choix gratuit ; en endurance, lis les tableaux avec
+le bouton plutôt qu'à chaque tour pour rester dans la limite gratuite.
 
 **Il faut une grosse carte graphique ?**
 Non. La reconnaissance vocale tourne sur le processeur, et l'IA tourne dans le cloud. LMU garde
@@ -336,7 +337,7 @@ Bouton volant ─► Micro ─► Reconnaissance vocale ─► IA + télémétri
 | `ingenieur/fenetre.py` | la fenêtre : lien entre la page et le moteur (pywebview, WebView2) |
 | `fenetre/` | la page affichée : écrans, tableaux, graphiques, police Saira (licence OFL) |
 | `ingenieur/tableau.py`, `ingenieur/assistant.py` | les chiffres des tableaux, et l'assistant de chaque page |
-| `ingenieur/` | cerveau, savoir LMU, écoute, voix, effet radio, micro, manettes, radio, analyse continue |
+| `ingenieur/` | cerveau, savoir LMU, écoute, voix, effet radio, micro, manettes, radio, tableaux lus par l'IA |
 | `ingenieur/recolte.py` | les données rangées sur le PC pour améliorer l'IA plus tard (aucun envoi) |
 | `ingenieur/carnet.py`, `ingenieur/dossier.py`, `ingenieur/revue.py` | tout ce que l'appli calcule et répond, le dossier à télécharger, les prévisions comparées au réel |
 | `ingenieur/envoi.py`, `service/donnees.sql` | « Nettoyer mes données » : l'envoi en ligne, vérifié avant d'effacer |

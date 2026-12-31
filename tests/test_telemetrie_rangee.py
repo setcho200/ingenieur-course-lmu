@@ -1,5 +1,5 @@
 """Tests de la télémétrie rangée : carte des circuits, moyennes sur N tours, vitesses de pointe,
-session et enjeux, météo, paquets par thème et analyse continue (veille).
+session et enjeux, météo, paquets par thème.
 
 Lancement : python -m unittest discover tests
 """
@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ingenieur import lecture, pretraitement  # noqa: E402
 from ingenieur.contexte import construire_contexte  # noqa: E402
-from ingenieur.veille import NIVEAUX, Veille, estimation, lire_reponse  # noqa: E402
 from telemetrie.circuits import CarteCircuit, aligner, trouver_circuit  # noqa: E402
 from telemetrie.themes import Changements, paquets, resume_affichage  # noqa: E402
 from tests.test_suivi import course  # noqa: E402
@@ -166,48 +165,6 @@ class TestTelemetrieRangee(unittest.TestCase):
         self.assertIn("carburant", nouveaux)
         ch.marquer(sig, nouveaux)
         self.assertEqual(ch.nouveaux(self.suivi)[0], [])
-
-
-class FauxIngenieur:
-    def __init__(self, reponse):
-        self.reponse = reponse
-        self.recu = []
-
-    def repondre(self, question, texte, au_fil=None):
-        self.recu.append(texte)
-        self.dernier_usage = {"input_tokens": 1000, "output_tokens": 12}
-        return self.reponse
-
-
-class TestVeille(unittest.TestCase):
-    def test_lire_reponse(self):
-        self.assertIsNone(lire_reponse("RAS"))
-        self.assertIsNone(lire_reponse("ras."))
-        self.assertEqual(lire_reponse("2|La Toyota revient."), (2, "La Toyota revient."))
-        self.assertEqual(lire_reponse("1 : Box ce tour."), (1, "Box ce tour."))
-        self.assertIsNone(lire_reponse("Je pense que tout va bien."))
-
-    def test_estimation(self):
-        self.assertEqual(estimation("arret")["jetons_par_heure"], 0)
-        eco, normal, intense = (estimation(n)["jetons_par_heure"] for n in ("eco", "normal", "intense"))
-        self.assertLess(eco, normal)
-        self.assertLess(normal, intense)
-
-    def test_tour_de_veille(self):
-        sim, suivi = course(minutes_en_plus=0)
-        ing = FauxIngenieur("2|La Toyota 7 revient de 4 dixièmes par tour.")
-        v = Veille(suivi, ing, "normal")
-        lu = v.tour_de_veille(NIVEAUX["normal"])
-        self.assertEqual(lu[0], 2)
-        self.assertIn("CE QUI A CHANGÉ", ing.recu[0])
-        self.assertTrue(ing.recu[0].startswith("SESSION : Course."))
-        self.assertEqual(len(suivi.notes_veille), 1)
-        self.assertEqual(suivi.prendre_alerte(3), "La Toyota 7 revient de 4 dixièmes par tour.")
-        self.assertIn("ANALYSE CONTINUE", construire_contexte(suivi))
-        # rien de neuf juste après : aucun appel
-        self.assertIsNone(v.tour_de_veille(NIVEAUX["normal"]))
-        self.assertEqual(v.appels, 1)
-        self.assertEqual(v.stats()["jetons"], 1012)
 
 
 if __name__ == "__main__":

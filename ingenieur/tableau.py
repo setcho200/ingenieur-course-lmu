@@ -10,7 +10,8 @@ import re
 import unicodedata
 import statistics
 
-from telemetrie import arrets as arrets_classe, face_a_face, plan_course, usure
+from ingenieur import tableaux_ia
+from telemetrie import arrets as arrets_classe, depassements, ecart_prevu, face_a_face, plan_course, temoins, usure
 from telemetrie.archive import temps_entre, tour_mouille
 from telemetrie.circuits import CIRCUITS, CarteCircuit, identifiant, longueur_circuit, nom_circuit
 from telemetrie.ecarts import classe_a_energie
@@ -351,7 +352,11 @@ def direct(suivi, equipe=None):
                                      for p in meteo.get("previsions") or []]},
             "trace": suivi.plan_circuit, "numeros": [[n, _r(d / suivi.longueur, 4)] for n, d in suivi.carte.numeros()] if suivi.carte else [],
             "moi": _ma_voiture(e), "age_pneus": _age_pneus(suivi),
-            "face": _face(suivi, lignes[:i][::-1], lignes[i + 1:], course),
+            "face": _sans_risque(face_a_face.classe, suivi, lignes[:i][::-1], lignes[i + 1:], course),
+            "temoins": _sans_risque(temoins.analyser, suivi),
+            "passe": _sans_risque(lambda: depassements.carte(suivi, face_a_face.morceaux(suivi.carte))) if course else None,
+            "dans3": _sans_risque(ecart_prevu.prevoir, suivi) if course else None,
+            "ia": _sans_risque(tableaux_ia.pour_ecran, suivi),
             "bornes": [_r(b / suivi.longueur, 4) if b else None for b in suivi.carte.bornes_secteurs]
             if suivi.carte else [None, None],
             "journal": [[_r((x.get("et") or 0) / 3600, 4), _pluriel(x.get("texte"))] for x in list(suivi.evenements)[-12:]][::-1],
@@ -359,10 +364,10 @@ def direct(suivi, equipe=None):
         }
 
 
-def _face(suivi, devant, derriere, course):
-    """Virage par virage face à chaque voiture de la classe. Une lecture bizarre ne doit pas faire tomber tout l'écran."""
+def _sans_risque(calcul, *donnees):
+    """Le résultat du calcul, ou None : une lecture bizarre ne doit pas faire tomber tout l'écran."""
     try:
-        return face_a_face.classe(suivi, devant, derriere, course)
+        return calcul(*donnees)
     except Exception:
         return None
 

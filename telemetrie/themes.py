@@ -11,8 +11,8 @@ Chaque paquet a :
     d'important change (un tour de plus, une place perdue, la pluie qui monte...).
 
 Deux usages :
-  - l'analyse continue par Claude (ingenieur/veille.py) n'envoie que les paquets dont la
-    signature a changé depuis la dernière fois : beaucoup moins de jetons ;
+  - les tableaux lus par l'IA (ingenieur/tableaux_ia.py) n'envoient que les paquets utiles à
+    leur lecture : beaucoup moins de jetons ;
   - l'onglet Télémétrie de l'application (lecture permanente) : resume_affichage(suivi).
 """
 
@@ -26,7 +26,7 @@ THEMES = (
     ("rivaux", "Rivaux et trafic", ("rivaux",)),
     ("voiture", "Voiture et dégâts", ("degats", "voiture")),
     ("evenements", "Événements", ("evenements", "annonces")),
-    ("analyse", "Analyse continue de l'ingénieur", ("analyse",)),
+    ("analyse", "Dernière lecture de l'IA", ("analyse",)),
 )
 TITRES = {cle: titre for cle, titre, _ in THEMES}
 
@@ -65,7 +65,7 @@ def signatures(suivi):
         "voiture": (tuple(sorted(dg.get("carrosserie", {}).items())), _r(dg.get("aero_degats_pct"), 5),
                     tuple(dg.get("crevaisons", [])), dg.get("surchauffe_moteur"), dg.get("dernier_choc_temps_s")),
         "evenements": (len(a.get("evenements") or []), (a.get("evenements") or [{}])[-1].get("texte")),
-        "analyse": len(a.get("notes_veille") or []),
+        "analyse": (suivi.lectures_ia.get("situation") or {}).get("et"),
     }
 
 
