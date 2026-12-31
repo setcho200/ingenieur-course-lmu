@@ -76,6 +76,7 @@ class TestToursComparables(unittest.TestCase):
             r = tableau.comparer([pluie, sec])
             self.assertTrue(r["mouille"])
             self.assertEqual((r["meilleur"]["temps"], r["meilleur"]["date"]), (92.9, None))
+            self.assertEqual([x["num"] for x in r["rivaux"]], ["397"])
             self.assertEqual(tableau.comparer([self.session("2026-12-31 15:00", [86.4, 86.1], False, marque), pluie, sec])["meilleur"]["temps"], 85.1)
             pluie["comparaison"]["meilleur"] = None
             pluie["vitesses"] = {}
@@ -129,7 +130,7 @@ class TestTableaux(CourseRoulee):
     def test_dernier_tour_compare_tout_seul(self):
         c = self.archives[0][1]
         r = net(tableau.comparer([c]))
-        self.assertTrue(r["dernier"]["v"] and r["meilleur"]["v"] and r["premier"]["v"])
+        self.assertTrue(r["dernier"]["v"] and r["meilleur"]["v"] and len(r["rivaux"]) > 1 and all(x["v"] and x["num"] for x in r["rivaux"]))
         self.assertNotEqual(r["dernier"]["tour"], r["meilleur"]["tour"])
         plus_vite = {**c, "debut": "2020-01-01T10:00:00", "vitesses": {"1": {**r["meilleur"], "temps": 100.0}}}
         self.assertEqual(tableau.comparer([c, plus_vite])["meilleur"]["date"], plus_vite["debut"])

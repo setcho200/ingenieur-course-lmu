@@ -8,7 +8,7 @@ const E = {
   rapide: null, rapideT: null, // la stratégie du mode Course, et la durée choisie à la main
   fiche_v: null, // la voiture dont la fiche est ouverte
   zoom: 0, // « Vitesse sur un tour » : 0 = le tour entier, 1 à 3 = un secteur en grand
-  ref: 'meilleur', // à quoi mon dernier tour se compare : 'meilleur' ou 'premier'
+  ref: 'meilleur', // à quoi mon dernier tour se compare : 'meilleur' (le mien) ou le nom d'une voiture
   onglet: null, assorti: null, mode: 'course', // mode : d'où la page est ouverte (course, courses = endurance, historique)
   fiche: { circuit: '', duree: '', jour: '', depart: '14', voiture: '', pil: [] },
 };
@@ -70,14 +70,15 @@ function planRapide(circuit, nom, T, h0, pilote) {
 }
 
 // ================================================================ Préparer
-const duel = () => { const C = E.prep?.comparaison; return C ? { C, B: C.dernier, A: C[E.ref] || null } : {}; }; // mon dernier tour (B) face à la référence choisie (A)
-const refs = () => { const C = E.prep.comparaison, p = C.premier; return E.ref === 'meilleur' ? ['ton meilleur tour', 'Ton meilleur'] : [p ? `le meilleur tour ${p.place === 1 ? 'du premier' : 'du deuxième'}, n° ${esc(p.num || '?')}` : 'le premier', p ? `N° ${esc(p.num || '?')}` : 'Le premier']; };
+const duel = () => { const C = E.prep?.comparaison; return C ? { C, B: C.dernier, A: E.ref === 'meilleur' ? C.meilleur : C.rivaux.find((r) => r.cle === E.ref) || null } : {}; }; // mon dernier tour (B) face à la référence choisie (A)
+const refs = () => { const r = E.prep.comparaison.rivaux.find((x) => x.cle === E.ref); return E.ref === 'meilleur' ? ['ton meilleur tour', 'Ton meilleur'] : [`le meilleur tour de la n° ${esc(r?.num || '?')}, ${esc(r?.nom || '')}`, `N° ${esc(r?.num || '?')}, ${esc(r?.nom || '')}`]; };
 function vitesse() { // la comparaison se fait toute seule, à chaque tour bouclé
-  const { C, A, B } = duel(), choix = segments('ref', [['meilleur', 'Mon meilleur tour'], ['premier', C?.premier?.place > 1 ? 'Le deuxième' : 'Le premier']], E.ref);
-  if (!C) return pn(24, 'direct', 'Vitesse sur un tour', 'ton dernier tour, comparé tout seul', vide('Fais un tour complet : il sera comparé à ton meilleur tour et au premier de la course.'), '', true);
+  if (E.ref !== 'meilleur' && !E.prep?.comparaison?.rivaux.some((r) => r.cle === E.ref)) E.ref = 'meilleur'; // cette voiture n'est plus là
+  const { C, A, B } = duel(), choix = !C ? '' : `<span class="lg">Comparer à</span>${choixVoiture('ref', C.rivaux.map((r) => ({ cle: r.cle, p: r.place, num: r.num, nom: r.nom, plus: tps(r.temps, 3) })), E.ref, [['meilleur', 'Ton meilleur tour' + (C.meilleur ? `, ${tps(C.meilleur.temps, 3)}` : '')]])}`;
+  if (!C) return pn(24, 'direct', 'Vitesse sur un tour', 'ton dernier tour, comparé tout seul', vide('Fais un tour complet : il sera comparé à ton meilleur tour ou à la voiture que tu veux.'), '', true);
   const e = A && B.temps - A.temps, quand = E.ref === 'meilleur' && A?.date ? `, le ${jour(A.date)}` : '';
   const piste = C.mouille ? 'sous la pluie' : 'au sec', nomme = C.mouille ? `, ${piste}` : '';
-  const dit = !A ? `aucun autre tour ${piste} ${E.ref === 'premier' ? 'mesuré pour le premier' : 'de toi'} : rien à comparer pour l'instant` : `ton dernier (${tps(B.temps, 3)}) face à ${refs()[0]}${quand}${nomme} (${tps(A.temps, 3)}) : <b class="${e > 0 ? 'ro' : 'mo'}">${sg(e, 3)} s</b>`;
+  const dit = !A ? `aucun autre tour ${piste} de toi : choisis une voiture, ou refais un tour` : `ton dernier (${tps(B.temps, 3)}) face à ${refs()[0]}${quand}${nomme} (${tps(A.temps, 3)}) : <b class="${e > 0 ? 'ro' : 'mo'}">${sg(e, 3)} s</b>`;
   const zoom = C.bornes[0] && C.bornes[1] ? segments('zoom', [['0', 'Tour entier'], ['1', 'Secteur 1'], ['2', 'Secteur 2'], ['3', 'Secteur 3']], String(E.zoom)) : '';
   return pn(16, 'direct', 'Vitesse sur un tour', dit, `<div class="lig2">${choix}${zoom}</div>` + gf('p-vitesse', 420, 'Vitesse le long du tour'), lg(KE[0], `Dernier tour, n° ${B.tour}`) + (A ? lg(KE[1], refs()[1]) + lg('#ffb45e', 'Temps perdu') : ''), true)
     + pn(8, 'piste', 'Plan du circuit', A ? 'bleu : là où la référence va plus vite' : 'plus c\'est clair, plus tu vas vite', C.trace ? gf('p-plan', 400, 'Plan du circuit') : vide('Le tracé s\'enregistre au premier tour complet.'), '', true);

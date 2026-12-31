@@ -43,6 +43,8 @@ const td = (x, c = '') => `<td class="${c}">${su(x)}</td>`;
 const quiT = (d, n) => `<td class="l nom" title="${esc(n)}"><i class="pt" style="--k:${coul(d)}"></i>${esc(n)}</td>`;
 const chaud = (v, m) => `style="background:rgba(255,150,60,${(borne(v / m, 0, 1) * 0.62).toFixed(2)})"`;
 const compteur = (a, d, v, nom) => `<div class="sg"><button class="bt" data-a="${a}" data-v="-${d}" aria-label="${nom} : moins">−</button><output>${v}</output><button class="bt" data-a="${a}" data-v="${d}" aria-label="${nom} : plus">+</button></div>`;
+// Choisir une voiture, partout pareil. V : [{cle, p, num, nom, plus}] ; debut : les choix d'avant les voitures, [[valeur, texte]].
+const choixVoiture = (champ, V, choisie, debut = []) => `<select data-f="${champ}" aria-label="Voiture à comparer">${debut.map(([k, x]) => `<option value="${esc(k)}" ${k === choisie ? 'selected' : ''}>${esc(x)}</option>`).join('')}${V.length ? `<optgroup label="Une voiture de la classe">${V.map((v) => `<option value="${esc(v.cle)}" ${String(v.cle) === choisie ? 'selected' : ''}>${esc([v.p && 'P' + v.p, 'n° ' + (v.num || '?'), v.nom, v.plus].filter(Boolean).join(', '))}</option>`).join('')}</optgroup>` : ''}</select>`;
 const segments = (a, o, v) => `<div class="sg">${o.map(([k, x]) => `<button class="bt" data-a="${a}" data-v="${k}" aria-pressed="${k === v}">${x}</button>`).join('')}</div>`;
 
 // ---------------------------------------------------------------- graphiques : redessinés à la taille réelle de leur case
