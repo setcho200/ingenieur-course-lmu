@@ -88,7 +88,14 @@ def _bons(tours):
     """Les tours qui servent de référence : les propres sur piste sèche ; s'il n'y en a aucun (course sous la pluie),
     les propres sous la pluie."""
     complets = [t for t in tours if t.get("complet") and t.get("temps")]
-    return [t for t in complets if not etiquette(t)] or [t for t in complets if etiquette(t) == "Pluie"]
+    bons = [t for t in complets if not etiquette(t)] or [t for t in complets if etiquette(t) == "Pluie"]
+    if not bons:
+        return []
+    # Un jaune ailleurs sur le circuit ne l'a pas ralenti : son record compte (sinon « tour idéal » plus lent que son meilleur tour)
+    seuil = statistics.median(t["temps"] for t in bons)
+    ok = {id(t) for t in bons} | {id(t) for t in complets if etiquette(t) == "Jaune" and not t.get("jaune")
+                                  and not t.get("invalide") and t["temps"] <= seuil}
+    return [t for t in complets if id(t) in ok]
 
 
 def _mots(nom):

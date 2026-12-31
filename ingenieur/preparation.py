@@ -6,7 +6,7 @@ les consignes que le pilote lui a données et le besoin derrière la question (c
 juste avant la question).
 """
 
-from ingenieur import agents, besoin as B, pretraitement, scenarios
+from ingenieur import agents, besoin as B, pretraitement, scenarios, tableau_bord
 from ingenieur.contexte import construire_contexte, temps_de_reference
 
 PILOTE = "\n=== PILOTE ===\n"
@@ -37,12 +37,17 @@ def _partie_pilote(question, suivi, memoire):
     return PILOTE + "\n".join(morceaux) if morceaux else ""
 
 
-def tableau(suivi, question, agent=None, memoire=None, cfg=None, autre=None, avec_pretraitement=None):
-    """autre : (nom de l'autre agent, question, réponse) de son dernier échange avec le pilote."""
+def tableau(suivi, question, agent=None, memoire=None, cfg=None, autre=None, avec_pretraitement=None, precedents=()):
+    """autre : (nom de l'autre agent, question, réponse) de son dernier échange avec le pilote.
+    precedents : ses dernières questions, pour savoir de qui il parle quand il dit « lui »."""
     besoin = B.comprendre(question, suivi, volume(memoire)) if question else None
     texte = construire_contexte(suivi, question, agent=agent, besoin=besoin)
     if besoin is not None and besoin.nature in ("reference", "reponse", "remarque", "ou", "pourquoi"):
         texte += "\n" + temps_de_reference(suivi)
+    if besoin is None or besoin.nature != "emotion":
+        affiche = tableau_bord.bloc(suivi, question, precedents)
+        if affiche:
+            texte += "\n" + affiche
     if avec_pretraitement if avec_pretraitement is not None else pretraitement.actif(cfg):
         texte = pretraitement.enrichir(texte, question, suivi)  # essai, coupé par défaut
     if agent:  # dit au cerveau (et au tri des fiches de savoir) quel agent répond
