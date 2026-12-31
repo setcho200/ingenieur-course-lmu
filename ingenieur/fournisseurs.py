@@ -2,7 +2,7 @@
 
 Toutes les IA s'utilisent de la même façon (méthode repondre(question, telemetrie, ...)) et reçoivent
 exactement les mêmes consignes, le même tableau de bord et le même savoir LMU : questions, annonces
-et analyse continue marchent pareil quelle que soit l'IA choisie.
+et tableaux lus par l'IA marchent pareil quelle que soit l'IA choisie.
 
 Abonnement ou clé API ? (règles des fournisseurs vérifiées en décembre 2026)
 - Claude : abonnement via Claude Code, le programme officiel d'Anthropic connecté par le pilote (claude_code.py).
@@ -124,7 +124,7 @@ AIDES = {
         "Google n'autorise pas l'abonnement Gemini dans une autre appli, mais sa clé est GRATUITE :\n"
         "1. Clique sur « Créer une clé gratuite » et connecte-toi avec ton compte Google (pas de carte bancaire).\n"
         "2. « Create API key », puis copie la clé (elle commence par AI).\n3. Colle-la ici et clique sur « Enregistrer ».\n"
-        "L'offre gratuite a une limite par jour : garde l'analyse continue sur « Arrêt » ou « Éco » en endurance. "
+        "L'offre gratuite a une limite par jour : en endurance, lis les tableaux avec le bouton plutôt qu'à chaque tour. "
         "Si un modèle atteint sa limite, l'appli passe toute seule au suivant."),
 }
 

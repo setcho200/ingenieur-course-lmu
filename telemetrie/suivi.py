@@ -34,14 +34,17 @@ from . import stock_pneus
 from . import tours as tours_tri
 from .circuits import CarteCircuit, identifiant, rang
 from .coach import Coach
+from .depassements import Depassements
 from .ecarts import classe_a_energie, ecart
 from .force_majeure import FORCE_CHOC, Urgence
 from .incidents import SurveillanceIncidents
 from .memoire_longue import HORS_GARAGE
+from .paris import Carnet
 
 ROUES = ("AVG", "AVD", "ARG", "ARD")
 PAS_CP_M = 50.0             # un point de passage tous les 50 m
 TOURS_CP_GARDES = 4         # points de passage gardés par voiture (derniers tours)
+TOURS_CP_ANCIENS = 10       # et les temps de passage seuls, jusqu'à ce nombre de tours
 TOURS_VOITURE_GARDES = 40   # tours gardés par voiture adverse
 FENETRES_MOYENNE = (3, 5, 10)   # moyennes sur N tours propres données à l'IA
 PAS_METEO_S = 30            # un point d'historique météo toutes les 30 s
@@ -80,6 +83,7 @@ class Voiture:
         self.id = ligne["_id"]
         self.tours = deque(maxlen=TOURS_VOITURE_GARDES)  # dicts : num, temps, secteurs, stands
         self.cp = {}            # n° de tour -> liste des temps de passage (s) aux points
+        self.cp_anciens = {}    # les mêmes, pour les tours d'avant : face_a_face.py en compare plus que les virages
         self.cp_vitesse = {}    # n° de tour -> vitesses (km/h) aux points
         self.vmin = {}          # n° de tour -> vitesse mini (km/h) mesurée dans chaque virage
         self.vmax_tour = {}     # n° de tour -> vitesse de pointe (km/h)
@@ -147,10 +151,12 @@ class SuiviCourse:
         self.zones = []             # virages détectés [(début_m, fin_m, apex_m, v_min)]
         self.carte = None           # virages et secteurs nommés (telemetrie/circuits.py)
         self.meteo_historique = deque(maxlen=480)  # (et, pluie %, humidité moy %, temp piste) toutes les 30 s
-        self.notes_veille = deque(maxlen=6)        # remarques de l'analyse continue par Claude (et, texte)
+        self.paris = Carnet()                      # ce que l'IA a lu des rivaux, et si elle avait raison
+        self.lectures_ia = {}                      # les tableaux lus par l'IA (ingenieur/tableaux_ia.py)
         self.temps_ref_zones = None
         self.dernier_et = None
         self.debut_et = None        # temps de course à la première lecture
+        self.depassements = Depassements()
         self.periodes_fcy = []      # [début, fin (None = en cours)] des full course yellow
         self.drapeau_a_damier = False
         self._plan_vu = None            # dernier moment où le plan de course a été calculé pour la radio
@@ -315,6 +321,7 @@ class SuiviCourse:
             self._suivre_damier(etat)
             self._memo = {}
             self._suivre_voitures(etat, et)
+            self.depassements.suivre(etat, et, self.longueur)
             if etat.get("joueur"):
                 self._suivre_joueur(etat, ancien, et)
                 self._suivre_evenements(etat, ancien, et)
@@ -357,6 +364,14 @@ class SuiviCourse:
             self.periodes_fcy[-1][1] = et
 
     # ------------------------------------------------------------------ toutes les voitures
+    def _passage_ligne(self, v, ligne, et):
+        """L'instant où elle a coupé la ligne, entre deux lectures : au cinquième de seconde près, un écart ne vaudrait rien."""
+        L = self.longueur
+        c, but = ligne["tours"] * L + ligne["distance_tour_m"], ligne["tours"] * L
+        if v.dernier_c is None or not v.dernier_c <= but <= c or c - v.dernier_c > L / 4:
+            return et
+        return v.dernier_t + (but - v.dernier_c) / max(1e-6, c - v.dernier_c) * (et - v.dernier_t)
+
     def _suivre_voitures(self, etat, et):
         L = self.longueur
         nb_cp = max(1, int(L // PAS_CP_M))
@@ -368,6 +383,7 @@ class SuiviCourse:
             # Tour terminé ?
             if ligne["tours"] > v.tours_vus:
                 muret.noter_passage(v, ligne)
+                v.passages[-1]["et"] = self._passage_ligne(v, ligne, et)
                 if ligne["tours"] == v.tours_vus + 1:
                     v.attente = {"num": ligne["tours"], "et": et, "ancien_temps": ligne["dernier_tour_s"],
                                  "stands": v.stands_pendant_tour, "vmax": v.vmax_tour.get(ligne["tours"] - 1), "courbe": v.courbe}
@@ -420,8 +436,10 @@ class SuiviCourse:
                     liste[idx] = v.dernier_t + f * (et - v.dernier_t)
                     vitesses[idx] = v.dernier_v + f * (vit - v.dernier_v)
                 for vieux in [n for n in v.cp if n < ligne["tours"] - TOURS_CP_GARDES]:
-                    del v.cp[vieux]
+                    v.cp_anciens[vieux] = v.cp.pop(vieux)
                     v.cp_vitesse.pop(vieux, None)
+                for vieux in [n for n in v.cp_anciens if n < ligne["tours"] - TOURS_CP_ANCIENS]:
+                    del v.cp_anciens[vieux]
             avant_t, avant_v = v.dernier_t, v.dernier_v
             v.dernier_c, v.dernier_t, v.dernier_v = c, et, vit
             if self.zones and vit > 0:
@@ -1022,7 +1040,6 @@ class SuiviCourse:
                 "tours": [{k: v for k, v in t.items() if not k.startswith("_")} for t in self.tours_joueur[-6:]],
                 "evenements": list(self.evenements)[-8:],
                 "annonces": list(self.annonces_faites)[-4:],
-                "notes_veille": list(self.notes_veille)[-3:],
             }
             self._memo["analyse"] = res
             return res
@@ -1203,14 +1220,6 @@ class SuiviCourse:
         return {"dernier_av": d["frein_av_max_c"], "dernier_ar": d.get("frein_ar_max_c"), "ou_av": d.get("frein_av_ou"),
                 "moy5_av": _arrondi(_moyenne([t["frein_av_max_c"] for t in cinq]), 0),
                 "moy5_ar": _arrondi(_moyenne([t.get("frein_ar_max_c") for t in cinq]), 0)}
-
-    def noter_analyse(self, texte, priorite=2, categorie="analyse"):
-        """Une remarque de l'analyse continue par Claude : à dire à la radio + gardée pour le tableau de bord.
-        categorie : « analyse » (dite par l'ingénieur) ou « analyse_strategie » (dite par le stratège)."""
-        with self._verrou:
-            self.notes_veille.append((self.dernier_et, texte))
-            self._memo = {}
-            self._alerte(("veille", self.dernier_et, texte), priorite, categorie, texte)
 
     def regler_pneus(self, regles):
         with self._verrou:

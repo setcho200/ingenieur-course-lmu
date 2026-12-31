@@ -47,7 +47,7 @@ class TestRoutage(unittest.TestCase):
 
     def test_annonces(self):
         self.assertEqual(agents.agent_annonce("carburant"), agents.STRATEGIE)
-        self.assertEqual(agents.agent_annonce("analyse_strategie"), agents.STRATEGIE)
+        self.assertEqual(agents.agent_annonce("projection"), agents.STRATEGIE)
         self.assertEqual(agents.agent_annonce("drapeau"), agents.INGENIEUR)
         self.assertEqual(agents.agent_annonce("inconnue"), agents.INGENIEUR)
 

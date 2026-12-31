@@ -129,7 +129,7 @@ async function reglerPneus(valeurs) {
   rendre();
 }
 const ACT = {
-  ...ACT_TUILES, ...ACT_COURSES, ...ACT_VOITURE, ...ACT_REGLAGES,
+  ...ACT_TUILES, ...ACT_COURSES, ...ACT_VOITURE, ...ACT_REGLAGES, ...ACT_CACHEES,
   retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
   ajouter() { const n = $('nv').value.trim(); if (n && !E.fiche.pil.includes(n)) E.fiche.pil.push(n); rendre(); $('nv')?.focus(); },
   creer() { E.plans.push(nouveauPlan(E.fiche)); E.i = E.plans.length - 1; sauver(); aller('preparer'); },
@@ -179,6 +179,7 @@ $('page').addEventListener('keydown', (ev) => {
 });
 $('page').addEventListener('change', async (ev) => {
   const f = ev.target.dataset.f, v = ev.target.value; if (!f) return;
+  if (f === 'face') { E.face = v; ev.target.blur(); rendre(); pont().suivre_rival(rivalChoisi()); return; }
   if (f === 'ref') { E.ref = v; ev.target.blur(); rendre(); return; }
   if (f === 'duree-rapide') { E.rapideT = +v; E.sel = E.avant = null; chargerRapide().then(rendre); return; }
   if (f.startsWith('pneus-')) { const k = f.slice(6), n = k in DUREES_D ? parseFloat(v.replace(',', '.')) : parseInt(v, 10); ev.target.blur(); await reglerPneus({ [k]: Number.isFinite(n) ? borne(n, ...(DUREES_D[k] || [0, 200])) : null }); return; }

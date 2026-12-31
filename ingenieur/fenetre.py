@@ -25,7 +25,7 @@ import webbrowser
 from pathlib import Path
 
 import edition
-from ingenieur import affichage, assistant, config, diagnostic, dossier, envoi, miseajour, recolte, tableau
+from ingenieur import affichage, assistant, config, diagnostic, dossier, envoi, miseajour, recolte, tableau, tableaux_ia
 from ingenieur.carnet import Carnet, quelle_ia
 from ingenieur.manettes import CLAVIER, MARQUES
 from telemetrie import stock_pneus
@@ -63,8 +63,9 @@ REGLAGES = (  # (carte de la page Réglages, nom affiché, section, clé, [(vale
      [("deux", "L'ingénieur et le stratège"), ("ingenieur_seul", "L'ingénieur seul")],
      "À deux, ta question va toute seule au bon."),
     ("ingenieur", "Pressions des pneus", "ingenieur", "pression", [("kPa", "kPa"), ("psi", "psi"), ("bar", "bar")], ""),
-    ("ingenieur", "Analyse continue par l'IA", "veille", "niveau",
-     [("arret", "Arrêt"), ("eco", "Éco"), ("normal", "Normale"), ("intense", "Intense")], ""),
+    ("ingenieur", "Tableaux lus par l'IA", "tableaux_ia", "auto",
+     [("non", "Avec le bouton « Actualiser »"), ("oui", "Avec le bouton, et toute seule à chaque tour")],
+     "Une lecture envoie environ 3 000 jetons à ton IA. Toute seule, elle lit au plus une fois par tour et par minute."),
     ("appli", "Taille de l'affichage", "interface", "taille",
      [("0.92", "Compact"), ("1.0", "Normal"), ("1.12", "Grand")], ""),
     ("appli", "Radio à l'ouverture", "radio", "auto",
@@ -136,6 +137,9 @@ class Pont:
         self._lu = ""                   # repère du dernier tour rangé
         self._cerveau = None            # IA de l'assistant écrit, ouverte à la première question
         self._cerveau_cfg = None
+        self._lecteur = tableaux_ia.Lecteur(self._ouvrir_lecteur)     # les tableaux lus par l'IA, à l'écran En direct
+        self._lecteur_cfg = None
+        self._rival_choisi = None       # la voiture choisie à l'écran : la lecture automatique la suit aussi
         self._demande = {}              # {id, page, texte, action, fini, erreur}
         self._archives = Archives(config.dossier() / DOSSIER, simulees=False)
         self._session_vue = None        # dernière session ouverte sur Revoir, pour l'assistant
@@ -181,6 +185,8 @@ class Pont:
                 "suivi": self._suivi() is not None,
                 "essais": self._essais, "lu": self._lu,
                 "demande": dict(self._demande) if self._demande else None,
+                "lecture": {**self._lecteur.etat(), "auto": self._cfg.get("tableaux_ia", "auto") == "oui",
+                            "ia": self._lampes["claude"]["ok"], "nom": self._nom_ia()},
                 "controle": self._controle.bilan() if self._controle else None,
                 "export": self._export["etat"] if self._export else None,
                 "maj": self._maj.etat(),
@@ -250,9 +256,6 @@ class Pont:
             valeur = self._cfg.get(section, cle)
             if valeur not in [v for v, _ in choix]:  # réglage fait à la main dans config.ini
                 choix = choix + [(valeur, f"{valeur} (réglé à la main)")]
-            if cle == "niveau" and section == "veille":
-                from ingenieur import veille
-                precision = veille.estimation(valeur)["texte"]
             menus.append([f"{section}.{cle}", nom, valeur, [list(x) for x in choix], precision])
         return menus
 
@@ -563,6 +566,39 @@ class Pont:
             self._cerveau, self._cerveau_cfg = creer(self._cfg, assistant.CONSIGNES), reglages
         return self._cerveau
 
+    # ------------------------------------------------------------------ les tableaux lus par l'IA
+    def _ouvrir_lecteur(self):
+        from ingenieur.fournisseurs import creer
+        return creer(self._cfg, tableaux_ia.CONSIGNES, effort="low", avec_cfg=False)
+
+    def lire_tableaux(self, choisi=None):
+        """Le bouton « Actualiser » : l'IA relit tout de suite. choisi : la voiture choisie à l'écran, en plus des deux voisines."""
+        self._rival_choisi = choisi
+        if self._lampes["claude"]["ok"] and self._suivi() is not None:
+            self._lire_tableaux()
+
+    def suivre_rival(self, choisi=None):
+        self._rival_choisi = choisi
+
+    def _lire_tableaux(self):
+        reglages = dict(self._cfg["cerveau"])
+        if self._lecteur_cfg != reglages:       # il a changé d'IA dans les réglages
+            self._lecteur.fermer()
+            self._lecteur_cfg = reglages
+        suivi, choisi, debut = self._suivi(), self._rival_choisi, time.monotonic()
+
+        def fin(r):
+            if self._ferme.is_set():
+                self._lecteur.fermer()
+            if self._carnet:
+                self._carnet.noter("lecture_ia", tableau=self._lecteur.envoye, brut=self._lecteur.recu,
+                                   erreur=str(r) if r else None, ia=quelle_ia(self._cfg), duree_s=round(time.monotonic() - debut, 1))
+        self._tache("tableaux", lambda: self._lecteur.actualiser(suivi, choisi), fin)
+
+    def _lire_toute_seule(self):
+        if self._cfg.get("tableaux_ia", "auto") == "oui" and self._lampes["claude"]["ok"] and self._lecteur.a_lire(self._suivi()):
+            self._lire_tableaux()
+
     def _suivi(self):
         radio = self._radio
         return radio.suivi if radio else self._suivi_seul
@@ -584,8 +620,6 @@ class Pont:
             radio = self._radio
             if radio and nom == "effet_radio" and radio.voix is not None:
                 radio.voix.effet_radio = float(v)
-            if radio and section == "veille" and getattr(radio, "veille", None) is not None:
-                radio.veille.changer_niveau(v)
             if section == "ecoute":
                 self._verifier_micro()
         elif action in ("ia", "mode_ia", "modele_ia", "cle_ia", "page_cle"):
@@ -931,6 +965,7 @@ class Pont:
                     if suivi := self._suivi():
                         suivi.preparation = self._prepa
                     self._lancer_toute_seule()
+                    self._lire_toute_seule()
                 if n % 8 == 0 and time.monotonic() < self._connexion_jusqua and not self._lampes["claude"]["ok"]:
                     self._verifier_claude(discret=True)
             except Exception:
@@ -1321,6 +1356,7 @@ class Pont:
         self.ne_plus_suivre()
         if hasattr(self._cerveau, "fermer"):
             self._cerveau.fermer()
+        self._lecteur.fermer()
         if self._carnet:
             self._carnet.fermer()
 

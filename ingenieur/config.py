@@ -30,9 +30,9 @@ DEFAUTS = {
     # boite_noire : oui = chaque session du vrai jeu est enregistrée en entier dans le dossier boite_noire des
     # réglages (telemetrie/boite_noire.py ; 2 Go au plus, les plus vieilles sont effacées)
     "telemetrie": {"source": "lmu", "seuil_pluie_pct": "5", "boite_noire": "oui", "rejeu": ""},
-    # Analyse continue de la télémétrie par Claude : arret, eco, normal ou intense (voir ingenieur/veille.py).
-    # modele vide = le même que pour les questions.
-    "veille": {"niveau": "arret", "modele": ""},
+    # Tableaux lus par l'IA (ingenieur/tableaux_ia.py). auto : non = seulement avec le bouton « Actualiser »,
+    # oui = aussi toute seule, à chaque tour bouclé.
+    "tableaux_ia": {"auto": "non"},
     # Annonces spontanées de l'ingénieur : aucune, critiques (défaut : alertes et « box », rien d'autre),
     # importantes ou toutes. choix = 2 : réglage fait depuis que « critiques » est le défaut (V0.10)
     # max_par_tour : annonces spontanées par tour au plus ; espace_s : secondes entre deux (sauf urgences)
@@ -103,6 +103,8 @@ def charger():
         ton = lu.get("ingenieur", "ton", fallback="")
         if ton == "motivant" or (ton == "calme" and not lu.has_option("ingenieur", "ton_choix")):
             config.set("ingenieur", "ton", "energique")
+        # V0.14 : l'analyse continue est remplacée par les tableaux lus par l'IA. L'ancien réglage ne lance plus rien.
+        config.remove_section("veille")
         # V0.13.7 : la fausse course n'est plus dans l'appli. Elle était la source par défaut, écrite dans les vieux fichiers.
         if lu.get("telemetrie", "source", fallback="") == "simulation":
             config.set("telemetrie", "source", "lmu")
