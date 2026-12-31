@@ -95,6 +95,14 @@ const cloner = (x) => JSON.parse(JSON.stringify(x));
 function modifier(f) { const P = plan(), avant = cloner(P); if (f(P) === false) return; E.avant = avant; E.choix = false; sauver(); rendre(); }
 const BORNES = { tour: [40, 600], conso: [0.3, 40], usure: [0, 1], max: [0.5, 24] };
 const regler = (k) => (v) => { const P = plan(), d = +v; reglagesDe(P, k)[k] = +borne(hypotheses(P)[k][0] + d, ...BORNES[k]).toFixed(4); sauver(); rendre(); };
+// Le nombre de pneus vaut pour ce circuit : la préparation et la course en cours lisent le même.
+async function reglerPneus(k, v) {
+  const D = E.direct, c = page === 'direct' && D ? D.stock.circuit : plan()?.circuit; if (!c) return;
+  await agir(c, 'pneus', { [k]: v });
+  if (E.prep?.circuit === c) E.prep.pneus = (await pont().preparer(c, null))?.pneus ?? E.prep.pneus;
+  if (D) E.direct = await pont().direct(E.mode !== 'course');
+  rendre();
+}
 const ACT = {
   ...ACT_TUILES, ...ACT_COURSES, ...ACT_VOITURE, ...ACT_REGLAGES,
   retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
@@ -117,6 +125,7 @@ const ACT = {
   piste(v) { plan().piste = v; const L = essaisDe(plan()); E.ess = [L[0]?.id ?? null, L[1]?.id ?? null]; sauver(); rendre(); },
   mesure(v) { delete reglagesDe(plan(), v)[v]; sauver(); rendre(); },
   strat(v) { modifier((P) => { P.strat = +v; }); },
+  'pneus-jeu'() { reglerPneus('total', null); },
   zoom(v) { E.zoom = +v; rendre(); },
   essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
   async suivre() { await pont().suivre(); if (page !== 'direct') aller('direct'); },
@@ -140,12 +149,13 @@ document.addEventListener('click', (ev) => {
 $('page').addEventListener('keydown', (ev) => {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[data-a]')) { ev.preventDefault(); ev.target.click(); }
   if (ev.key === 'Enter' && ev.target.id === 'nv') ACT.ajouter();
-  if (ev.key === 'Enter' && ev.target.dataset.f?.startsWith('h-')) ev.target.blur(); // « change » part tout seul
+  if (ev.key === 'Enter' && ev.target.dataset.f?.match(/^(h|pneus)-/)) ev.target.blur(); // « change » part tout seul
 });
 $('page').addEventListener('change', async (ev) => {
   const f = ev.target.dataset.f, v = ev.target.value; if (!f) return;
   if (f === 'ref') { E.ref = v; ev.target.blur(); rendre(); return; }
   if (f === 'duree-rapide') { E.rapideT = +v; E.sel = E.avant = null; chargerRapide().then(rendre); return; }
+  if (f.startsWith('pneus-')) { const n = parseInt(v, 10); await reglerPneus(f.slice(6), Number.isFinite(n) ? borne(n, 0, 200) : null); return; }
   if (f.startsWith('h-')) { // une hypothèse écrite à la main : 1:25,7 ; 85,7 ; 2,45 ; 3 h 30
     const k = f.slice(2), m = /^\D*(\d+(?:[.,]\d+)?)\s*(?:[:hH]\s*(\d+(?:[.,]\d+)?)?)?/.exec(v), n = (x) => +String(x).replace(',', '.'), P = plan();
     if (m) { const x = m[2] ? n(m[1]) * (k === 'max' ? 1 : 60) + n(m[2]) / (k === 'max' ? 60 : 1) : n(m[1]); reglagesDe(P, k)[k] = +borne(x, ...BORNES[k]).toFixed(4); sauver(); }

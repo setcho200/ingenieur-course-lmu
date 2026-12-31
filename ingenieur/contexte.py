@@ -7,7 +7,7 @@ de mots pour l'IA, donc des réponses plus rapides, et des calculs justes (faits
 pas par l'IA).
 """
 
-from telemetrie import archive, arret_precis, plan_course
+from telemetrie import archive, arret_precis, plan_course, stock_pneus
 from telemetrie.lecteur_lmu import format_duree
 
 NOMS_ROUES = {"AVG": "AVG", "AVD": "AVD", "ARG": "ARG", "ARD": "ARD"}
@@ -416,6 +416,7 @@ def sections(suivi):
             if x.get("creve"):
                 ligne += " ; CREVÉ"
             bloc.append(ligne)
+        bloc.append("  " + stock_pneus.lignes(a.get("stock_pneus")))
         R.rubrique = "pneus"
         L.append("\n".join(bloc))
     fr = a.get("freins") or {}
