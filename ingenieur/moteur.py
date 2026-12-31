@@ -321,7 +321,7 @@ class Radio(threading.Thread):
                 message = suivi.erreur or suivi.instantane().get("message", "Pas encore en piste.")
                 self.journal(f"Télémétrie : {message}", "info")
                 agent = self.choisir_agent(question)
-                tableau = preparation.hors_piste(question, self.memoire, agent if deux else None, self.dernier_debrief)
+                tableau = preparation.hors_piste(question, self.memoire, agent if deux else None, self.dernier_debrief, suivi)
                 if getattr(self.cerveaux[agent], "a_distance", False):
                     deja_appuye = self.analyser_au_calme(question, tableau, agent, deux)
                     continue

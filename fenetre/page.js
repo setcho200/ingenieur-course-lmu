@@ -2,6 +2,7 @@
 'use strict';
 const ETATS = { demarrage: 'La radio s\'allume...', ecoute: 'Le pilote parle...', comprehension: 'Compris, un instant...', reflexion: 'Je regarde les chiffres...' };
 const AFFICHE_MS = 20000;         // rythme auquel le texte des tableaux est gardé, pour vérifier qu'il est réel
+const CACHE_MS = 5000;            // fenêtre cachée par le jeu : rythme auquel l'état est relu
 const DIRECT_MS = 2000;           // rythme de rafraîchissement du tableau En direct
 let etat = null, page = 'accueil', ouvert = null, derniereReponse = '', depuis = 0, parole = false, roulait = false;
 
@@ -62,11 +63,26 @@ async function chargerRapide() {
   if (E.rapide?.circuit !== cle() || E.rapide.T !== T) E.rapide = planRapide(cle(), nom, T, D?.h0 ?? 14, D?.pilote || E.prep.essais[0]?.pilote || 'Toi');
   E.rapide.id = E.prep.fraiche;
 }
+// E.prep.lu : ce qui était rangé à la dernière lecture. Un tour de plus, sur n'importe quelle page, et les essais sont relus.
+const perime = () => !!E.prep && E.prep.lu !== etat?.lu;
+async function lireEssais(P) { const lu = etat?.lu, p = await pont().preparer(P.circuit, null); if (p) Object.assign(p, { lu, fraiche: P.id }); return p; }
 async function chargerEssais(P) {
-  if (E.prep?.circuit !== P.circuit || E.prep.fraiche !== P.id) { E.prep = null; const p = await pont().preparer(P.circuit, null); if (!p) return; p.fraiche = P.id; E.prep = p; const L = essaisDe(P); E.ess = [L[0]?.id ?? null, L[1]?.id ?? null]; }
+  if (E.prep?.circuit === P.circuit && E.prep.fraiche === P.id) return perime() ? relireEssais() : null;
+  E.prep = null; const p = await lireEssais(P); if (!p) return; E.prep = p; const L = essaisDe(P); E.ess = [L[0]?.id ?? null, L[1]?.id ?? null];
 }
-let toursVus = null;
-async function relireEssais() { const P = plan(); if (!P || !E.prep) return; const p = await pont().preparer(P.circuit, null); if (!p || plan() !== P) return; p.fraiche = E.prep.fraiche; const suivre = E.ess[0] === essaisDe(P)[0]?.id; E.prep = p; const L = essaisDe(P); if (suivre || !E.ess[0]) E.ess = [L[0]?.id ?? null, L.find((e) => e.id !== L[0]?.id && (e.id === E.ess[1] || !E.ess[1]))?.id ?? L[1]?.id ?? null]; if (etat?.suivi) E.direct = await pont().direct(!rapide()); }
+async function relireEssais() {
+  const P = plan(); if (!P || !E.prep) return; const id = E.prep.fraiche; E.prep.lu = etat?.lu; const p = await lireEssais(P); if (!p || plan() !== P) return;
+  p.fraiche = id; const suivre = E.ess[0] === essaisDe(P)[0]?.id; E.prep = p; const L = essaisDe(P);
+  if (suivre || !E.ess[0]) E.ess = [L[0]?.id ?? null, L.find((e) => e.id !== L[0]?.id && (e.id === E.ess[1] || !E.ess[1]))?.id ?? L[1]?.id ?? null];
+  if (courseConnue()) E.direct = await pont().direct(!rapide());
+}
+// La course préparée sur le circuit où il roule (sinon celle qui est ouverte), recalculée à chaque tour : l'ingénieur la connaît à la radio.
+let confiee = '';
+async function confier() {
+  const X = etat.essais, ouvert_ = !rapide() && plan(), P = X ? (ouvert_ && nomCircuit(ouvert_.circuit) === X.circuit ? ouvert_ : plansDe(X.circuit).at(-1)) : page === 'preparer' ? ouvert_ : null;
+  if (X?.course || (!X && !P)) return; const cle = JSON.stringify([etat.lu, P]); if (cle === confiee) return; confiee = cle;
+  const p = P && await pont().preparer(P.circuit, null); await pont().preparation(p ? P.circuit : null, p ? resumeDe(P, p) : '');
+}
 async function assortir(P) { // le planning de la course ouverte : ses tuiles peuvent aller sur le dashboard
   if (!P) { E.assorti = null; return; }
   if (P !== E.rapide) E.i = E.plans.indexOf(P); await chargerEssais(P); E.assorti = P;
@@ -95,6 +111,14 @@ const cloner = (x) => JSON.parse(JSON.stringify(x));
 function modifier(f) { const P = plan(), avant = cloner(P); if (f(P) === false) return; E.avant = avant; E.choix = false; sauver(); rendre(); }
 const BORNES = { tour: [40, 600], conso: [0.3, 40], usure: [0, 1], max: [0.5, 24] };
 const regler = (k) => (v) => { const P = plan(), d = +v; reglagesDe(P, k)[k] = +borne(hypotheses(P)[k][0] + d, ...BORNES[k]).toFixed(4); sauver(); rendre(); };
+// Le nombre de pneus vaut pour ce circuit : la préparation et la course en cours lisent le même.
+async function reglerPneus(k, v) {
+  const D = E.direct, c = page === 'direct' && D ? D.stock.circuit : plan()?.circuit; if (!c) return;
+  await agir(c, 'pneus', { [k]: v });
+  if (E.prep?.circuit === c) E.prep.pneus = (await pont().preparer(c, null))?.pneus ?? E.prep.pneus;
+  if (D) E.direct = await pont().direct(E.mode !== 'course');
+  rendre();
+}
 const ACT = {
   ...ACT_TUILES, ...ACT_COURSES, ...ACT_VOITURE, ...ACT_REGLAGES, ...ACT_EQUIPE,
   retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
@@ -117,9 +141,10 @@ const ACT = {
   piste(v) { plan().piste = v; const L = essaisDe(plan()); E.ess = [L[0]?.id ?? null, L[1]?.id ?? null]; sauver(); rendre(); },
   mesure(v) { delete reglagesDe(plan(), v)[v]; sauver(); rendre(); },
   strat(v) { modifier((P) => { P.strat = +v; }); },
+  'pneus-jeu'() { reglerPneus('total', null); },
   zoom(v) { E.zoom = +v; rendre(); },
   essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
-  async suivre() { await pont().suivre(); if (page !== 'direct') aller('direct'); },
+  async suivre() { await pont().suivre(); if (page !== 'direct' && page !== 'preparer') aller('direct'); },
   async rouler() { $('lancer').disabled = $('rouler').disabled = true; await pont().rouler(); await lire(); $('lancer').disabled = $('rouler').disabled = false; },
   maj() { const M = MAJ[etat.maj.etape], quoi = M ? M[3] : 'chercher_maj'; if (quoi) { majClic = Date.now(); agir('appli', quoi); } },
   'regler-manque'() { if (etat.manque) ouvrir(etat.manque.cle); },
@@ -142,13 +167,14 @@ $('page').addEventListener('keydown', (ev) => {
   if (ev.key === 'Enter' && ev.target.id === 'nv') ACT.ajouter();
   if (ev.key === 'Enter' && ev.target.id === 'eq-nom') ACT.eq('creer');
   if (ev.key === 'Enter' && ev.target.id === 'eq-code') ACT.eq('rejoindre');
-  if (ev.key === 'Enter' && ev.target.dataset.f?.startsWith('h-')) ev.target.blur(); // « change » part tout seul
+  if (ev.key === 'Enter' && ev.target.dataset.f?.match(/^(h|pneus)-/)) ev.target.blur(); // « change » part tout seul
 });
 $('page').addEventListener('change', async (ev) => {
   const f = ev.target.dataset.f, v = ev.target.value; if (!f) return;
   if (f === 'eq-salle') { ev.target.blur(); agirEquipe('ouvrir', v); return; }
   if (f === 'ref') { E.ref = v; ev.target.blur(); rendre(); return; }
   if (f === 'duree-rapide') { E.rapideT = +v; E.sel = E.avant = null; chargerRapide().then(rendre); return; }
+  if (f.startsWith('pneus-')) { const n = parseInt(v, 10); await reglerPneus(f.slice(6), Number.isFinite(n) ? borne(n, 0, 200) : null); return; }
   if (f.startsWith('h-')) { // une hypothèse écrite à la main : 1:25,7 ; 85,7 ; 2,45 ; 3 h 30
     const k = f.slice(2), m = /^\D*(\d+(?:[.,]\d+)?)\s*(?:[:hH]\s*(\d+(?:[.,]\d+)?)?)?/.exec(v), n = (x) => +String(x).replace(',', '.'), P = plan();
     if (m) { const x = m[2] ? n(m[1]) * (k === 'max' ? 1 : 60) + n(m[2]) / (k === 'max' ? 60 : 1) : n(m[1]); reglagesDe(P, k)[k] = +borne(x, ...BORNES[k]).toFixed(4); sauver(); }
@@ -267,21 +293,29 @@ function avantDeRouler(roule) {
 // En haut d'En direct, pour celui qui regarde l'écran : le pilote, lui, n'a que la voix. Radio allumée, le bandeau montre
 // ce que l'ingénieur vient de lui dire ; radio éteinte, une phrase qu'un équipier peut lui dire lui-même.
 const ilYa = (ms) => { const s = Math.floor(ms / 10000) * 10; return s < 10 ? 'à l\'instant' : s < 60 ? `il y a ${s} s` : `il y a ${Math.floor(s / 60)} min`; };
+function suitPlan() { // Préparation : ce que ses tours changent au plan affiché
+  const X = etat.essais, P = plan(), la = P && nomCircuit(P.circuit);
+  if (!X) return 'Prends la piste quand tu veux, même avant la course : ton ingénieur te répond et tes tours mettent ce plan à jour.';
+  if (la && la !== X.circuit) return `Tu roules à ${X.circuit}. Ce plan est pour ${la} : il ne bouge pas.`;
+  if (X.course) return 'Course en cours. Le plan suit tes tours.';
+  if (X.qualif) return 'Qualification : tes tours rapides ne changent pas le plan de course.';
+  return `${X.tours ? nTours(X.tours) + ' dans cette session' : 'Je suis tes tours'}. Le plan se recalcule tout seul, dès trois tours propres dans un relais.`;
+}
 function bandeau(roule) {
-  const D = E.direct, V = !roule && !etat.erreur && !D?.source?.moi && D?.voix; // la radio de l'équipier qui conduit
-  if (V) {
+  const D = E.direct, V = !roule && !etat.erreur && !D?.source?.moi && D?.voix, prepa = page === 'preparer'; // la radio de l'équipier qui conduit
+  if (V && page !== 'preparer') {
     cacher($('voix'), page !== 'direct'); texte($('qui'), V.qui || 'Ingénieur'); texte($('quand'), ilYa((V.age + (eq()?.source?.age || 0)) * 1000)); texte($('question'), V.question ? `« ${V.question} »` : ''); texte($('dit'), abreger(V.dit));
     for (const b of ['suivante', 'parler', 'ouvrir-journal', 'arreter', 'regler-manque', 'suivre-ici', 'lancer']) cacher($(b), true); derniereReponse = ''; return;
   }
-  const dit = etat.erreur || etat.reponse, phrases = (!roule && D?.dire) || [];
+  const dit = etat.erreur || etat.reponse, phrases = (!roule && !prepa && D?.dire) || [];
   if (dit !== derniereReponse) { derniereReponse = dit; depuis = Date.now(); }
-  cacher($('voix'), page !== 'direct' || enModif()); if ($('voix').hidden) return;
+  cacher($('voix'), !(prepa || page === 'direct') || enModif()); if ($('voix').hidden) return;
   const voix = roule || !!etat.erreur, occupe = ETATS[etat.radio], parle = voix && dit && !occupe, m = !roule && !D && etat.manque;
-  texte($('qui'), !voix ? (phrases.length ? 'À dire au pilote' : m ? 'Avant de rouler' : 'Prêt') : parle ? (etat.erreur ? 'Problème' : etat.qui || 'Ingénieur') : 'À la radio');
+  texte($('qui'), !voix ? (phrases.length ? 'À dire au pilote' : m ? 'Avant de rouler' : prepa ? 'Préparation' : 'Prêt') : parle ? (etat.erreur ? 'Problème' : etat.qui || 'Ingénieur') : 'À la radio');
   texte($('quand'), parle ? ilYa(Date.now() - depuis) : '');
-  texte($('question'), roule && etat.question ? `« ${etat.question} »` : '');
-  texte($('dit'), !voix ? (phrases[E.tb.msg % phrases.length] ?? (!D && eq()?.salle && !etat.suivi ? 'Personne de l\'équipe n\'est en piste. La course apparaît ici dès que l\'un de vous roule.' : m ? `${m.titre} ${m.aide}` : etat.suivi ? 'J\'écoute le jeu. Les chiffres arrivent dès que ta voiture est en piste.' : 'Lance la radio, puis prends la piste. Tout se remplit tout seul.')) : parle ? abreger(dit) : occupe || 'Prêt. Le pilote parle avec le bouton de son volant.');
-  cacher($('suivante'), voix || phrases.length < 2); cacher($('regler-manque'), !m); cacher($('suivre-ici'), roule || etat.suivi); cacher($('lancer'), roule);
+  texte($('question'), roule && etat.question ? `« ${etat.question} »` : roule && prepa ? suitPlan() : '');
+  texte($('dit'), !voix ? (phrases[E.tb.msg % phrases.length] ?? (!prepa && !D && eq()?.salle && !etat.suivi ? 'Personne de l\'équipe n\'est en piste. La course apparaît ici dès que l\'un de vous roule.' : m ? `${m.titre} ${m.aide}` : prepa ? suitPlan() : etat.suivi ? 'J\'écoute le jeu. Les chiffres arrivent dès que ta voiture est en piste.' : 'Lance la radio, puis prends la piste. Tout se remplit tout seul.')) : parle ? abreger(dit) : occupe || 'Prêt. Le pilote parle avec le bouton de son volant.');
+  cacher($('suivante'), voix || phrases.length < 2); cacher($('regler-manque'), !m); cacher($('suivre-ici'), roule || etat.suivi || (prepa && !plan())); cacher($('lancer'), roule);
   $('parler').classList.toggle('on', etat.radio === 'ecoute'); texte($('parler'), etat.radio === 'ecoute' ? 'J’écoute...' : 'Parler');
   cacher($('parler'), !roule); $('parler').disabled = etat.radio === 'demarrage'; cacher($('ouvrir-journal'), !roule); cacher($('arreter'), !roule);
 }
@@ -331,14 +365,16 @@ function garderAffichage() {
   pont().affiche(page, vue(), page === 'direct' ? E.direct?.lu ?? null : null, T);
 }
 
-let prochainDirect = 0;
+let prochainDirect = 0, prochainCache = 0;
 async function boucle() {
   try {
+    if (document.hidden && Date.now() > prochainCache) { prochainCache = Date.now() + CACHE_MS; etat = await pont().etat(); } // le jeu est devant : le plan se recalcule quand même
+    await confier();
     if (!document.hidden) {
       await lire(); await suivreEquipe(); await suivreReglages();
-      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (p === 'direct' && heberge('preparer') && toursVus !== (toursVus = etat.essais?.tours ?? toursVus)) await relireEssais(); if (page === p && !TU.geste && !RL.geste) { rendre(); garderAffichage(); } }
+      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste && !RL.geste) { rendre(); garderAffichage(); } }
       else if (p !== 'direct' && MOMENTS[p] && heberge('direct') && courseConnue() && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste && !enModif()) { prochainDirect = Date.now() + DIRECT_MS; const d = await pont().direct(!rapide()); if (page === p && !enSaisie() && !TU.geste && !RL.geste) { E.direct = d; rendre(); } } // des tuiles du direct sur un autre dashboard : elles vivent aussi
-      else if (p === 'preparer' && etat.suivi && !enSaisie() && !TU.geste && !RL.geste && !enModif() && toursVus !== (toursVus = etat.essais?.tours ?? toursVus)) { await relireEssais(); if (page === p && !enSaisie() && !RL.geste) rendre(); } // un tour de plus : tout se met à jour
+      else if (p === 'preparer' && etat.suivi && !enSaisie() && !TU.geste && !RL.geste && !enModif() && perime()) { await relireEssais(); if (page === p && !enSaisie() && !RL.geste) rendre(); } // un tour de plus : tout se met à jour
       else if (page !== 'direct') garderAffichage();
     } else if (page === 'direct' && etat?.suivi && Date.now() > prochainAffiche && !enModif()) { // fenêtre cachée par le jeu : on garde quand même ce qu'elle montrerait
       await chargerDirect(); if (page === 'direct') { rendre(); garderAffichage(); }

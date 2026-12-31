@@ -24,12 +24,14 @@ def ouvrir_source(nom):
 def ouvrir_suivi(nom, demarrer=True):
     """Source + suivi de course (historique des tours, analyses, alertes), lancé en tâche de fond.
     Les tours du pilote sont enregistrés dans le dossier des réglages, sous « historique »."""
+    from telemetrie import stock_pneus
     from telemetrie.suivi import SuiviCourse
     cfg = config.charger()
     rejeu = nom == "rejeu"  # une course rejouée ne doit compter deux fois ni dans l'historique, ni dans la mémoire
     memoire = None if rejeu else ouvrir_memoire(cfg, simulation=(nom != "lmu"))
     suivi = SuiviCourse(ouvrir_source(nom), dossier_historique=None if rejeu else config.dossier() / "historique",
                         memoire=memoire)
+    suivi.pneus_regles = stock_pneus.reglages(config.dossier())
     try:
         suivi.seuil_pluie_pct = float(cfg.get("telemetrie", "seuil_pluie_pct", fallback="5"))
     except ValueError:

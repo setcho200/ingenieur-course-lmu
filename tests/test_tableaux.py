@@ -7,8 +7,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from ingenieur import assistant, config, fenetre, simulateur, tableau
-from telemetrie import usure, archive
+from ingenieur import preparation, assistant, config, fenetre, simulateur, tableau
+from telemetrie.circuits import identifiant
+from telemetrie import arret_precis, plan_course, usure, archive
 from telemetrie.suivi import SuiviCourse
 
 
@@ -262,6 +263,43 @@ class TestContexte(CourseRoulee):
         c = assistant.contexte("direct", self.suivi, "On s'arrête quand ?", texte="Zoé monte à 16 h 10")
         self.assertIn("Zoé monte à 16 h 10", c)
         self.assertGreater(len(c), 2000)
+
+    def test_la_preparation_voit_aussi_la_piste(self):
+        c = assistant.contexte("preparer", self.suivi, "Je tiens combien de tours ?", texte="Course : 8 heures")
+        self.assertIn("Course : 8 heures", c)
+        self.assertIn("EN PISTE EN CE MOMENT", c)
+        self.assertNotIn("EN PISTE", assistant.contexte("preparer", None, "?", texte="Course : 8 heures"))
+
+    def test_l_ingenieur_connait_la_course_preparee_pendant_les_essais(self):
+        s = self.suivi.dernier["session"]
+        ici = identifiant(s["circuit"], s.get("longueur_circuit_m"))
+        dit = lambda q: preparation.tableau(self.suivi, q)
+        with mock.patch.object(self.suivi, "preparation", (ici, "Calcul : 303 tours, 9 arrêts"), create=True):
+            self.assertNotIn("303 tours", dit("On fait combien d'arrêts en course ?"))      # course en cours : la stratégie en direct
+            with mock.patch.dict(s, est_course=False):
+                self.assertIn("303 tours", dit("On fait combien d'arrêts en course ?"))
+                self.assertIn("303 tours", preparation.hors_piste("C'est quoi le plan pour les 8 heures ?", suivi=self.suivi))
+                self.assertNotIn("303 tours", dit("Qui est derrière ?"))
+                with mock.patch.object(self.suivi, "preparation", ("autre", "Calcul : 303 tours")):
+                    self.assertNotIn("303 tours", dit("On fait combien d'arrêts en course ?"))
+
+    def test_prochain_arret_sans_train_neuf_chronometre(self):
+        with mock.patch.object(self.suivi, "chauffe_pneus", return_value={}):
+            self.suivi._memo.pop("fiche_arret", None)
+            f = plan_course.fiche_arret(self.suivi)
+            self.suivi._memo.pop("fiche_arret", None)
+        self.assertGreater(f["froid"]["cout_s"], 0)      # vide, la page Direct ne s'affichait plus
+        self.assertTrue(arret_precis.lignes(f))
+
+    def test_une_qualification_ne_dit_rien_de_l_usure(self):
+        nom, c = self.archives[0]
+        cle = tableau.cle_session(c)
+        avant = tableau.preparer([(nom, c)], cle)
+        vite = {**c, "type": "qualification 1", "tours": [{**t, "temps": t["temps"] and t["temps"] - 3 + 0.3 * t["num"]} for t in c["tours"]]}
+        apres = tableau.preparer([("q", vite), (nom, c)], cle)
+        self.assertTrue(apres["essais"][0]["qualif"] and not avant["essais"][0]["qualif"])
+        self.assertEqual(apres["usure"], avant["usure"])
+        self.assertIsNone(tableau.preparer([("q", vite)], cle)["usure"]["pente"])
 
     def test_revoir_donne_les_prenoms(self):
         r = tableau.revoir(self.archives[0][1])

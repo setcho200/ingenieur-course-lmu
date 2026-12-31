@@ -82,4 +82,7 @@ def contexte(page, suivi=None, question="", session=None, texte="", relais=None)
         corps = resume_revoir(session)
     else:
         corps = texte[:20000] or "Aucune donnée affichée pour le moment."
+        if page == "preparer" and suivi is not None and suivi.pret():
+            from ingenieur.contexte import construire_contexte
+            corps += "\n\nEN PISTE EN CE MOMENT (la session en cours, pas forcément la course préparée) :\n" + construire_contexte(suivi, question, agent="strategie")
     return PAGES[page] + "\n" + corps + ("\n" + ACTIONS if page == "preparer" else "")

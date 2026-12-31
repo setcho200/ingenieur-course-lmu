@@ -30,6 +30,7 @@ from collections import deque
 from pathlib import Path
 
 from . import acquis, archive, muret, plan_course, strategie
+from . import stock_pneus
 from . import tours as tours_tri
 from .circuits import CarteCircuit, identifiant, rang
 from .coach import Coach
@@ -126,6 +127,7 @@ class SuiviCourse:
         self._arret = threading.Event()
         self._fil = None
         self.erreur = None
+        self.pneus_regles = {}              # {circuit: {total, avant}} réglés par le pilote (telemetrie/stock_pneus.py)
         self.alertes = deque(maxlen=20)     # (priorité, catégorie, texte) à dire à la radio
         self.annonces_faites = deque(maxlen=8)
         self.seuil_pluie_pct = SEUIL_PNEUS_PLUIE_PCT
@@ -161,6 +163,7 @@ class SuiviCourse:
         self._memo = {}
         self._fichier = None
         self.usure_debut_pneus = None
+        self.pneus_montes, self.pneus_comptes, self._gomme_vue = 0, False, None     # telemetrie/stock_pneus.py
         self.age_pneus_connu = True
         self.tour_debut_pneus = 0
         self.freins_mm_neufs = None
@@ -456,6 +459,7 @@ class SuiviCourse:
         usure = {r: p[r]["usure_restante_pct"] for r in ROUES if r in p}
         if None in usure.values():   # valeur illisible un instant : on ne touche à rien
             usure = {}
+        stock_pneus.compter(self, j["tours_completes"], (p.get("AVG") or {}).get("compose"), list(usure.values()))
 
         # Pneus neufs ? (l'usure restante remonte)
         if usure and (self.usure_debut_pneus is None or
@@ -1008,6 +1012,7 @@ class SuiviCourse:
                 "muret": muret.analyse_muret(self),
                 "strategie_avancee": strategie.analyse(self),
                 "prochain_arret": plan_course.fiche_arret(self),
+                "stock_pneus": stock_pneus.stock(self),
                 "coach": self.analyse_coach(),
                 "memoire": self._refs_memoire,
                 "acquis": self.acquis,
@@ -1206,6 +1211,11 @@ class SuiviCourse:
             self.notes_veille.append((self.dernier_et, texte))
             self._memo = {}
             self._alerte(("veille", self.dernier_et, texte), priorite, categorie, texte)
+
+    def regler_pneus(self, regles):
+        with self._verrou:
+            self.pneus_regles = regles
+            self._memo.clear()
 
     def piste_mouillee(self):
         """Mon dernier tour chronométré était-il sous la pluie ?"""
