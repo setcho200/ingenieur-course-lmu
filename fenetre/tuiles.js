@@ -16,7 +16,7 @@ const venue = (k) => Object.keys(VENUES).find((p) => k.startsWith(VENUES[p][0]))
 // Une tuile sans données ne laisse pas de trou : ses voisines de rangée prennent la place. Une tuile oubliée ici se range à la fin.
 const DEFAUT = {
   direct: [
-    ['La course', [['Relais', 14], ['Bilan des relais', 10], ['Classement', 15], ['Piste', 9], ['Prochains arrêts', 12], ['Face à ton rival', 12], ['Temps au tour', 24]]],
+    ['La course', [['Relais', 14], ['Bilan des relais', 10], ['Classement', 15], ['Piste', 9], ['Prochains arrêts', 24], ['Face à ton rival', 12], ['Temps au tour', 12]]],
     ['Ton prochain arrêt', [['Arrêt au stand', 13], ['Énergie', 11], ['Pneus', 8], ['Âge des pneus', 10], ['Météo', 6]]],
     ['Tes tours', [['Tour par tour', 13], ['Mes meilleurs tours', 11], ['Préparation : Vitesse sur un tour', 16], ['Préparation : Plan du circuit', 8]]],
     ['Ta stratégie et tes essais', [['Préparation : Hypothèses', 7], ['Préparation : Stratégies de pneus', 17], ['Préparation : Essais', 14], ['Préparation : Comparaison', 10], ['Préparation : Tour par tour', 24]]],
