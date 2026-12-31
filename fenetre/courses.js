@@ -36,7 +36,7 @@ function pageSolo() {
 async function chargerCourses() { E.sessions = await pont().sessions(); E.direct = courseConnue() ? await pont().direct() : null; }
 const ACT_COURSES = {
   nouvelle(v) { // en équipe, les équipiers sont déjà inscrits comme pilotes
-    E.mode = v; const Q = v === 'equipe' && eq(); E.fiche.pil = Q?.salle ? [...new Set(Q.membres.map((m) => m.nom.slice(0, 16)))].slice(0, 6) : v === 'solo' ? [(eq()?.nom || 'Toi').slice(0, 16)] : []; aller('creer');
+    E.mode = v; const Q = v === 'equipe' && eq(); E.fiche.pil = Q?.salle ? [...new Set([...Q.membres].sort((a, b) => !!b.moi - !!a.moi).map((m) => m.nom.slice(0, 16)))].slice(0, 6) : [(eq()?.nom || 'Toi').slice(0, 16)]; aller('creer');
   },
   partir() { E.mode = 'course'; if (etat.radio !== 'arret') aller('course'); else ACT.rouler().then(() => page === 'solo' && aller('course')); } , // s'il manque un réglage, le bandeau du direct le dit
   'ouvrir-plan'(id) { E.i = E.plans.findIndex((P) => P.id === id); if (E.i >= 0) aller('preparer'); },

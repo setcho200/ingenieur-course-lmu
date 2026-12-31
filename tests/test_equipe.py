@@ -35,6 +35,7 @@ class FauxNuage:
 
     def __init__(self, membres, central):
         self.membres = [{"utilisateur": m, "nom": m.title()} for m in membres]
+        self.partis = []
         self.salle = {"id": "s1", "nom": "Essai", "code": "ABCDE12345", "central": central, "mode_ia": "valide"}
         self.documents, self.questions, self.canaux, self.coupe = {}, [], [], False
 
@@ -75,6 +76,9 @@ class FauxService(Service):
         if fonction == "traiter_question":
             n.questions[p["id"] - 1].update(etat=p["etat"], reponse=p.get("reponse"))
             return True
+        if fonction == "quitter_salle":
+            n.partis.append(self.moi)
+            return None
         raise AssertionError(fonction)
 
 
@@ -220,6 +224,46 @@ class TestRelaisPartages(AvecEquipe):
             leo.enregistrer_plans([equipe_])
             self.assertEqual(leo.plans(), [equipe_])
         attendre(lambda: zoe._ligne.lire("plan:p3"), "endurance chez Zoé")
+
+
+    def test_mon_nom_dans_l_equipe(self):
+        leo, zoe = self.pc("leo"), self.pc("zoe")
+        vu = lambda e, u: next(m for m in e.etat()["membres"] if m["id"] == u)
+        self.assertEqual((vu(zoe, "leo")["nom"], vu(zoe, "leo")["nomme"]), ("Leo", False))
+        leo.nommer("  Léo   Martin, le rapide ")            # espaces en trop, 16 lettres au plus
+        attendre(lambda: vu(zoe, "leo")["nom"] == "Léo Martin, le r", "nouveau nom chez Zoé")
+        self.assertTrue(vu(zoe, "leo")["nomme"])
+        zoe.poser("On rentre ?")
+        attendre(lambda: leo.etat()["questions"], "question")
+        zoe.nommer("Zoé")
+        attendre(lambda: leo.etat()["questions"][0]["nom"] == "Zoé", "nom à jour dans les questions")
+        for nom in ("", "   ", "ZOÉ"):                      # vide, ou déjà pris
+            with self.assertRaises(ErreurService):
+                leo.nommer(nom)
+        zoe.quitter()
+        self.assertEqual((self.nuage.partis, self.nuage.documents["nom:zoe"]["contenu"]), (["zoe"], None))
+
+    def test_lien_d_invitation(self):
+        lien = self.pc("leo").etat()["salle"]["lien"]
+        self.assertTrue(lien.startswith("https://github.com/") and lien.endswith("/INVITATION.md#invitation=ABCDE12345"))
+        self.assertEqual(equipe.lire_invitation(f" {lien}.p17 "), ("ABCDE12345", "p17"))
+        for code in ("ABCDE-12345", "abcde12345", lien):    # les codes des versions d'avant marchent encore
+            self.assertEqual(re.sub("[^A-Z0-9]", "", equipe.lire_invitation(code)[0].upper()), "ABCDE12345")
+        for faux in ("", None, "https://github.com/", "bonjour"):
+            with self.assertRaises(ErreurService):
+                equipe.lire_invitation(faux)
+
+    def test_inviter_partage_l_endurance_et_la_supprimer_l_enleve_du_pc(self):
+        pont = fenetre.Pont.__new__(fenetre.Pont)
+        pont._ligne, pont._plans_donnes, pont._verrou = self.pc("leo"), {}, threading.RLock()
+        fichier = self.dossier / "plannings.json"
+        fichier.write_text(json.dumps([{"id": "p1", "nom": "8 h"}, {"id": "p2", "nom": "6 h"}]), encoding="utf-8")
+        with mock.patch.object(fenetre.config, "dossier", lambda: self.dossier):
+            self.assertIsNone(pont.equipe("inviter", "p1"))
+            attendre(lambda: "plan:p1" in self.nuage.documents, "endurance partagée")
+            self.assertEqual([p["id"] for p in pont.plans()], ["p1"])
+            self.assertIsNone(pont.enregistrer_plans([]))
+            self.assertEqual([p["id"] for p in pont.plans_locaux()], ["p2"])     # l'autre reste
 
 
 class TestQuestions(AvecEquipe):

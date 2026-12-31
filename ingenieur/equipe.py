@@ -13,11 +13,13 @@ Trois fils : le direct (reçoit), l'envoi (calcule et envoie mon tableau), le tr
 import json
 import os
 import queue
+import re
 import threading
 import time
 import traceback
 from pathlib import Path
 
+from ingenieur.miseajour import DEPOT
 from ingenieur.service import Canal, ErreurService, Service, compresser, decompresser
 
 ENVOI_S = 2.0           # rythme du tableau de celui qui conduit
@@ -28,7 +30,21 @@ VIEUX_S = 12.0          # au-delà, le tableau reçu n'est plus « en direct » 
 GARDER_S = 60.0         # le dernier tableau est aussi rangé dans la salle, pour ceux qui arrivent ou reviennent
 REPONSE_S = 300.0       # le pilote n'attend pas une réponse plus longtemps
 FOND = ("trace", "contexte")
-CLES_PARTAGEES = ("plan", "dashboards", "tuiles", "essais")
+CLES_PARTAGEES = ("plan", "dashboards", "tuiles", "essais", "nom")
+NOM_MAX = 16            # comme un pilote du planning
+# Le lien envoyé aux équipiers : une page qui explique quoi faire. Le code est après le « # », il ne part donc pas à GitHub.
+INVITATION = f"https://github.com/{DEPOT}/blob/equipe/INVITATION.md#invitation="
+
+
+def lire_invitation(texte):
+    """Un lien d'invitation, ou un code seul -> (code, endurance ou None)."""
+    texte = str(texte or "").strip()
+    m = re.search(r"#invitation=([A-Za-z0-9-]+)(?:\.(p\d+))?", texte)
+    if m:
+        return m[1], m[2]
+    if not re.fullmatch(r"[A-Za-z0-9]{5}[\s-]?[A-Za-z0-9]{5}", texte):
+        raise ErreurService("Ce n'est pas un lien d'invitation. Demande à ton équipier de le copier de nouveau.")
+    return texte, None
 
 
 class Equipe:
@@ -106,7 +122,24 @@ class Equipe:
             return self.active() and self.central() != self.moi
 
     def nom_de(self, uid):
-        return next((m["nom"] for m in self.membres if m["utilisateur"] == uid), "un équipier")
+        return self._choisi(uid) or next((m["nom"] for m in self.membres if m["utilisateur"] == uid), "un équipier")
+
+    def _choisi(self, uid):
+        """Le nom que ce pilote s'est donné dans l'équipe, ou None : c'est alors son nom Discord qui s'affiche."""
+        nom = self.lire(f"nom:{uid}")
+        return nom.strip()[:NOM_MAX] or None if isinstance(nom, str) else None
+
+    def nommer(self, nom):
+        nom = " ".join(str(nom or "").split())[:NOM_MAX].strip()
+        if not nom:
+            raise ErreurService("Écris ton nom.")
+        with self._verrou:
+            pris = any(m["utilisateur"] != self.moi and self.nom_de(m["utilisateur"]).casefold() == nom.casefold() for m in self.membres)
+        if pris:
+            raise ErreurService(f"{nom} est déjà pris par un équipier.")
+        self.ecrire(f"nom:{self.moi}", nom)
+        with self._verrou:
+            self.version += 1
 
     def etat(self):
         with self._verrou:
@@ -120,13 +153,16 @@ class Equipe:
                 "erreur": self.erreur, "direct": self._canal_ok, "charge": self.charge, "version": self.version,
                 "salles": [{"id": x["id"], "nom": x["nom"]} for x in self.salles],
                 "salle": self.salle and {"id": self.salle["id"], "nom": self.salle["nom"], "code": self.salle["code"],
+                                         "lien": INVITATION + self.salle["code"],
                                          "central": self.central(), "mode": self.salle["mode_ia"],
                                          "nom_central": self.nom_de(self.central()) if self.central() else None},
-                "membres": [{"id": m["utilisateur"], "nom": m["nom"], "moi": m["utilisateur"] == self.moi,
+                "membres": [{"id": m["utilisateur"], "nom": self.nom_de(m["utilisateur"]), "discord": m["nom"],
+                             "nomme": bool(self._choisi(m["utilisateur"])), "moi": m["utilisateur"] == self.moi,
                              "en_ligne": en_ligne(m["utilisateur"]),
                              "salon": self.salon if m["utilisateur"] == self.moi else self.presents.get(m["utilisateur"], {}).get("salon"),
                              "roule": roule(m["utilisateur"])} for m in self.membres],
-                "questions": [{k: q.get(k) for k in ("id", "de", "nom", "texte", "etat", "reponse", "posee_le")}
+                "questions": [{**{k: q.get(k) for k in ("id", "de", "nom", "texte", "etat", "reponse", "posee_le")},
+                               "nom": self._choisi(q.get("de")) or q.get("nom")}
                               for q in self.questions],
                 "sources": [{"id": u, "nom": self.nom_de(u)} for u in self.recus if self._vivant(u)],
                 "source": source and {"id": source, "nom": self.nom_de(source), "age": self._age(source),
@@ -314,7 +350,17 @@ class Equipe:
         self._changer(None)
         self.salles = []
 
+    def _oublier_nom(self, salles):
+        """Le nom choisi part avec celui qui s'en va."""
+        for s in salles:
+            try:
+                self.service.appeler("ecrire_document", salle=s, cle=f"nom:{self.moi}", contenu=None)
+            except ErreurService as err:
+                if err.reseau:
+                    raise
+
     def supprimer_compte(self):
+        self._oublier_nom([s["id"] for s in self.salles])
         self.service.appeler("supprimer_mon_compte")
         self._dire("maj", {"quoi": "salle"})
         self.service.oublier()
@@ -328,8 +374,9 @@ class Equipe:
         self._changer(self.service.appeler("creer_salle", nom=nom))
         self._charger()
 
-    def rejoindre(self, code):
-        self._changer(self.service.appeler("rejoindre_salle", code=code or ""))
+    def rejoindre(self, lien):
+        code, _ = lire_invitation(lien)
+        self._changer(self.service.appeler("rejoindre_salle", code=code))
         self._charger()
 
     def ouvrir(self, salle):
@@ -338,6 +385,8 @@ class Equipe:
             self._charger()
 
     def quitter(self):
+        if self._choisi(self.moi):
+            self._oublier_nom([self.salle_id])
         self.service.appeler("quitter_salle", salle=self.salle_id)
         self._dire("maj", {"quoi": "salle"})
         time.sleep(0.4)                     # le temps que le message parte avant de fermer le canal

@@ -19,6 +19,7 @@ async function aller(p, mode) { // mode : course (les trois dashboards calculés
   if (enModif()) ACT.fini();
   if (etat?.capture && p !== page) pont().agir('volant', 'annuler_bouton', null);
   if (mode) E.mode = mode; else if (p === 'course' || (p === 'direct' && E.mode === 'solo')) { E.mode = 'course'; p = 'direct'; } else if (p === 'preparer') E.mode = solo(E.plans[E.i]) ? 'solo' : 'equipe';
+  if (p === 'equipe') [EQ.pas, EQ.vers] = [EQ.vers || 'liste', null]; else EQ.msg = '';
   if (p !== page) $('page').replaceChildren(); // les graphiques de l'ancienne page n'ont plus leurs données : les redessiner bloquait le clic
   page = p; if (etat) ajuster(); R.cle = ''; R.msg = {}; E.sel = E.fiche_v = null; E.choix = false; E.avant = null; souris = null;
   const ici = PAR_MODE.includes(p) ? (E.mode === 'equipe' ? 'equipe' : 'solo') : p, lien = ([k, n, i]) => `<button data-go="${k}" ${k === ici ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`;
@@ -130,10 +131,7 @@ async function reglerPneus(valeurs) {
 }
 const ACT = {
   ...ACT_TUILES, ...ACT_COURSES, ...ACT_VOITURE, ...ACT_REGLAGES, ...ACT_EQUIPE,
-  retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
-  ajouter() { const n = $('nv').value.trim(); if (n && !E.fiche.pil.includes(n)) E.fiche.pil.push(n); rendre(); $('nv')?.focus(); },
-  inscrire(n) { if (!E.fiche.pil.includes(n) && E.fiche.pil.length < 6) E.fiche.pil.push(n); rendre(); },
-  creer() { E.plans.push(nouveauPlan(E.fiche)); E.i = E.plans.length - 1; sauver(); aller('preparer'); },
+  creer() { E.plans.push(nouveauPlan(E.fiche)); E.i = E.plans.length - 1; sauver(); if (E.mode === 'equipe') versEtape('pilotes', plan().id); else aller('preparer'); },
   moment(v) { if (page === v) ACT.dashboard(v); else { TU.vues[v] = v; if (v === 'revoir') { E.revId = E.rev = E.filtre = null; E.foc = 0; } aller(v, 'course'); } },
   relais(v) { E.sel = E.sel === +v ? null : +v; E.choix = false; rendre(); },
   changer() { E.choix = true; rendre(); }, retour() { E.choix = false; rendre(); },
@@ -144,7 +142,7 @@ const ACT = {
   annuler() { if (rapide()) E.rapide = E.avant; else E.plans[E.i] = E.avant; E.avant = null; E.sel = null; sauver(); rendre(); },
   async supprimer(v, b) { // un deuxième appui confirme : le planning ne revient pas
     if (b.dataset.sur !== '1') { b.dataset.sur = '1'; b.textContent = 'Appuie encore pour confirmer'; return; }
-    E.plans.splice(E.i, 1); E.i = Math.max(0, E.plans.length - 1); await sauver(); aller(E.mode);
+    E.plans.splice(E.i, 1); E.i = Math.max(0, E.plans.length - 1); await sauver(); if (eq()?.salle) await relirePlans(); aller(E.mode);
   },
   'h-tour': regler('tour'), 'h-conso': regler('conso'), 'h-usure': regler('usure'), 'h-max': regler('max'),
   caler() { modifier((P) => { calerPleins(P); }); E.sel = null; rendre(); },
@@ -175,11 +173,12 @@ document.addEventListener('click', (ev) => {
 });
 $('page').addEventListener('keydown', (ev) => {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[data-a]')) { ev.preventDefault(); ev.target.click(); }
-  if (ev.key === 'Enter' && ev.target.id === 'nv') ACT.ajouter();
-  if (ev.key === 'Enter' && ev.target.id === 'eq-nom') ACT.eq('creer');
-  if (ev.key === 'Enter' && ev.target.id === 'eq-code') ACT.eq('rejoindre');
+  if (ev.key === 'Enter' && ev.target.id === 'nv') ACT['pilote-plus']();
+  if (ev.key === 'Enter' && ev.target.id === 'eq-nom') ACT['eq-nommer']();
+  if (ev.key === 'Enter' && ev.target.id === 'eq-code') ACT['eq-rejoindre']();
   if (ev.key === 'Enter' && ev.target.dataset.f?.match(/^(h|pneus)-/)) ev.target.blur(); // « change » part tout seul
 });
+$('page').addEventListener('input', (ev) => { if (ev.target.id === 'eq-nom') EQ.nom = ev.target.value; if (ev.target.id === 'eq-code') EQ.lien = ev.target.value; }); // la page peut se redessiner sans perdre ce qui est tapé
 $('page').addEventListener('change', async (ev) => {
   const f = ev.target.dataset.f, v = ev.target.value; if (!f) return;
   if (f === 'eq-salle') { ev.target.blur(); agirEquipe('ouvrir', v); return; }

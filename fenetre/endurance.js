@@ -46,21 +46,23 @@ const enHeures = (h) => (h < 1 ? `${Math.round(h * 60)} minutes` : h === 1 ? '1 
 function pageCreer() {
   const F = E.fiche, opt = (v, t, c) => `<option value="${esc(v)}" ${String(v) === String(c) ? 'selected' : ''}>${esc(t)}</option>`;
   const choix = (k, l) => `<select id="f-${k}" data-f="${k}"><option value="">À choisir</option>${l.map(([v, t]) => opt(v, t, F[k])).join('')}</select>`;
-  const seul = E.mode === 'solo', pret = F.circuit && F.duree && F.pil.length, Q = eq(), libres = Q?.salle && F.pil.length < 6 ? Q.membres.map((m) => m.nom.slice(0, 16)).filter((n) => !F.pil.includes(n)) : [];
-  return `<div class="large"><h1>${seul ? 'Nouvelle course en solo' : 'Nouvelle endurance'}</h1><div class="fiche">
+  const seul = E.mode === 'solo', pret = F.circuit && F.duree;
+  return `<div class="large ${seul ? '' : 'par'}">${seul ? '' : etapes('liste', null)}<h1>${seul ? 'Nouvelle course en solo' : 'Nouvelle endurance'}</h1><div class="fiche">
     <label for="f-circuit">Circuit</label><div>${choix('circuit', E.circuits.map((c) => [c[0], c[1]]))}</div>
     <label for="f-duree">Durée</label><div>${choix('duree', (seul ? DUREES : Array.from({ length: 24 }, (_, h) => h + 1)).map((h) => [h, enHeures(h)]))}</div>
     <label for="f-jour">Jour</label><div><input id="f-jour" type="date" data-f="jour" value="${esc(F.jour)}"><span class="nd">Facultatif</span></div>
     <label for="f-depart">Départ</label><div>${choix('depart', Array.from({ length: 24 }, (_, h) => [h, h + ' h']))}</div>
     <label for="f-voiture">Voiture</label><div><input id="f-voiture" data-f="voiture" maxlength="40" value="${esc(F.voiture)}" placeholder="Facultatif"></div>
-    ${seul ? '' : `<label for="nv">Pilotes</label><div>${F.pil.map((n, i) => `<button class="bt" data-a="retirer" data-v="${i}" aria-label="Retirer ${esc(n)}">${esc(n)} ×</button>`).join('')}${F.pil.length < 6 ? '<input id="nv" maxlength="16" placeholder="Prénom du pilote"><button class="bt" data-a="ajouter">Ajouter</button>' : ''}${libres.map((n) => `<button class="bt" data-a="inscrire" data-v="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div>`}
-  </div><div class="rang"><button class="go" data-a="creer" ${pret ? '' : 'disabled'}>${seul ? 'Créer le plan' : 'Calculer les relais'}</button>${pret ? '' : `<span class="nd">Il faut un circuit${seul ? ' et une durée' : ', une durée et au moins un pilote'}.</span>`}</div></div>`;
+  </div><div class="rang"><button class="go" data-a="creer" ${pret ? '' : 'disabled'}>${seul ? 'Créer le plan' : 'Créer l\'endurance'}</button>${pret ? '' : `<span class="nd">Il faut un circuit et une durée.</span>`}</div></div>`;
+}
+function partsEgales(T, n) {
+  const nb = n === 1 ? 1 : Math.max(n, 1, Math.round(T / (T > 8 ? 2 : 1.5))); // un pilote seul n'a pas de relais à partager
+  return Array.from({ length: nb }, (_, i) => [i % n, T * i / nb, T * (i + 1) / nb]);
 }
 function nouveauPlan(F) {
-  const T = +F.duree, n = F.pil.length, c = E.circuits.find((x) => x[0] === F.circuit), R = Math.max(1, Math.round(T / (T > 8 ? 2 : 1.5)));
-  const nb = n === 1 ? 1 : Math.max(n, R); // un pilote seul n'a pas de relais à partager
+  const T = +F.duree, c = E.circuits.find((x) => x[0] === F.circuit);
   return { id: 'p' + Date.now(), circuit: F.circuit, nom: `${enHeures(T)}, ${c[1]}`, ...(E.mode === 'solo' ? { solo: true } : {}), T, jour: F.jour, h0: +F.depart || 0, voiture: F.voiture.trim(), pil: [...F.pil],
-    blocs: Array.from({ length: nb }, (_, i) => [i % n, T * i / nb, T * (i + 1) / nb]), hyp: {}, strat: 0 };
+    blocs: partsEgales(T, F.pil.length), hyp: {}, strat: 0 };
 }
 
 const DUREES = [1 / 3, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 10, 12, 24];
