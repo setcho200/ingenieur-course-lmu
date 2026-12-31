@@ -24,7 +24,7 @@ import statistics
 from . import plan_course
 from .arrets import ENERGIE_S, PNEUS_S
 from .ecarts import ecart as ecart_entre
-from .memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets
+from .memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets, tour_mouille
 
 PENALITE_TOUR_SORTIE_S = 1.5   # HYPOTHÈSE : pneus froids au tour de sortie (LMU, pneus neufs non chauffés)
 FCY_FACTEUR_PERTE = 0.45       # HYPOTHÈSE : sous FCY, un arrêt coûte ~45 % de sa perte normale (tout le monde roule à 80 km/h)
@@ -67,6 +67,8 @@ def tours_relais(suivi):
     tours = [t for t in suivi.tours_joueur if t.get("propre") and t.get("temps")]
     if not tours:
         return []
+    eau = tour_mouille(tours[-1])     # sous la pluie, les tours d'avant ne disent plus son rythme
+    tours = [t for t in tours if tour_mouille(t) == eau]
     ref = min(t["temps"] for t in tours)
     tours = [t for t in tours if t["temps"] <= ref * 1.07 and not (t.get("trafic_s") or 0) > 4]
     return tours

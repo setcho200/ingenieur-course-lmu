@@ -7,7 +7,7 @@ de mots pour l'IA, donc des réponses plus rapides, et des calculs justes (faits
 pas par l'IA).
 """
 
-from telemetrie import plan_course
+from telemetrie import archive, plan_course
 from telemetrie.lecteur_lmu import format_duree
 
 NOMS_ROUES = {"AVG": "AVG", "AVD": "AVD", "ARG": "ARG", "ARD": "ARD"}
@@ -161,7 +161,7 @@ def sections(suivi):
     r = a["rythme"]
     rythme = (f"RYTHME : dernier tour {t(r['dernier'])}"
               + ("" if r.get("dernier_propre") in (True, None) else " (non représentatif : stands, jaune ou invalidé)")
-              + f", meilleur {t(r['meilleur'])}")
+              + f", {_meilleur(r)}")
     if r["moyenne_3"]:
         rythme += f", moyenne des 3 derniers tours propres {t(r['moyenne_3'])}"
     for n in (5, 10):
@@ -759,7 +759,18 @@ def temps_de_reference(suivi):
         ecart = j["meilleur_tour_s"] - milieu
         ligne += f" ; le sien {t(j['meilleur_tour_s'])}, " + (f"{abs(ecart):.1f} s {'plus lent' if ecart > 0 else 'plus rapide'} que le milieu"
                                                               if abs(ecart) >= 0.05 else "au milieu")
+    if suivi.piste_mouillee() and any(x.get("temps") and not archive.tour_mouille(x) for x in suivi.tours_joueur):
+        ligne += ". Ces meilleurs tours datent sans doute du sec : ne pas les viser tant que la piste est mouillée"
     return ligne + "."
+
+
+def _meilleur(r):
+    """« meilleur 1:25.069 », en disant quand il ne se compare pas au tour d'aujourd'hui (fait au sec, il pleut)."""
+    x = r.get("meilleur_ailleurs")
+    if not x:
+        return f"meilleur {t(r['meilleur'])}"
+    la, ici = ("mouillée", "sèche") if x["mouille"] else ("sèche", "mouillée")
+    return f"meilleur {t(r['meilleur'])} mais sur piste {la}, à ne pas comparer ; meilleur sur piste {ici} {t(x['comparable'])}"
 
 
 # ====================================================================== briefing + tri par sujet
@@ -844,7 +855,7 @@ def briefing(suivi, agent=None, role=None):
     rythme = f"dernier tour {t(r['dernier'])}"
     if r.get("moyenne_3"):
         rythme += f", moyenne 3 tours {t(r['moyenne_3'])}"
-    rythme += f", meilleur {t(r['meilleur'])}"
+    rythme += f", {_meilleur(r)}"
     if r.get("tendance_relais_s_par_tour") is not None and abs(r["tendance_relais_s_par_tour"]) >= 0.05:
         rythme += f", tendance {signe(r['tendance_relais_s_par_tour'], 2)}/tour"
     morceaux.append(rythme)

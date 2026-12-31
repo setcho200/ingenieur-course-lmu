@@ -170,6 +170,7 @@ class Coach:
 
     def _reinitialiser(self):
         self._cours = None
+        self.mouille = False         # la piste, tenue à jour par le suivi
         self._tours = []             # tours complets (dicts compacts), du plus ancien au plus récent
         self._zones = []             # [(n, nom, debut_case, fin_case, apex_case)]
         self._fenetres = []          # par virage : dict f0, r, c0, c1, x1, s1 (cases)
@@ -297,7 +298,7 @@ class Coach:
             cum[i + 1] = cum[i] + lg / (max(5.0, (v1 + v2) / 2) / 3.6)
         tour = {"num": c.num, "v": c.v, "vmin": c.vmin, "gaz": c.gaz, "frein": c.frein, "vol": c.vol, "gav": c.gav, "gar": c.gar,
                 "bloc": c.bloc, "pat": c.pat, "abs": c.abs, "tc": c.tc, "hors": c.hors, "lim": c.lim,
-                "cum": cum, "temps": cum[nb], "stands": c.stands, "invalide": c.invalide}
+                "cum": cum, "temps": cum[nb], "stands": c.stands, "invalide": c.invalide, "mouille": self.mouille}
         self._tours.append(tour)
         del self._tours[:-(TOURS_REFERENCE + 2)]
         self._analyser()
@@ -305,7 +306,8 @@ class Coach:
     def _propres(self, tours=None):
         """Tours propres : ni stands ni invalidé, et pas plus lent que 107 % du meilleur."""
         tours = self._tours if tours is None else tours
-        ok = [t for t in tours if not t["stands"] and not t["invalide"]]
+        eau = tours[-1].get("mouille") if tours else None   # un tour sous la pluie ne se compare pas à un tour au sec
+        ok = [t for t in tours if not t["stands"] and not t["invalide"] and t.get("mouille") == eau]
         if not ok:
             return []
         meilleur = min(t["temps"] for t in ok)

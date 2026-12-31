@@ -30,6 +30,7 @@ async function aller(p, mode) { // mode : garde la page dans Course (ses trois d
   if (p === 'revoir') await chargerSessions();
   if (p === 'direct') await chargerDirect();
   if (p === 'accueil') await chargerRelief();
+  await fournir();
   if (page === p && VUES[p]) rendre(); // on a pu changer de page pendant le chargement
   if (etat) afficher();
 }
@@ -37,7 +38,7 @@ function rendre() { // redessine la page en gardant le défilement et le bouton 
   const P = $('page'), y = P.scrollTop, a = document.activeElement, dans = a && P.contains(a);
   const cle = dans && (a.dataset.a ? `[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v ?? '')}"]` : a.dataset.f ? `[data-f="${a.dataset.f}"]` : a.dataset.k ? `[data-k="${a.dataset.k}"]` : a.id ? '#' + a.id : ''), tableaux = [...P.querySelectorAll('.tl .tw')].map((t) => t.scrollTop), defile = Object.fromEntries(tuiles().map((t) => [t.dataset.k, t.scrollTop]));
   const vy = P.querySelector('.volet')?.scrollTop;
-  P.innerHTML = VUES[page]() + (page === 'direct' && !enModif() ? volet() : ''); disposer(); if (vy) { const V = P.querySelector('.volet'); if (V) V.scrollTop = vy; } dessiner(); P.scrollTop = y;
+  P.innerHTML = VUES[page]() + ((page === 'direct' || (E.direct && heberge('direct'))) && !enModif() ? volet() : ''); disposer(); if (vy) { const V = P.querySelector('.volet'); if (V) V.scrollTop = vy; } dessiner(); P.scrollTop = y;
   P.querySelectorAll('.tl .tw').forEach((t, i) => { if (tableaux[i]) t.scrollTop = tableaux[i]; });
   tuiles().forEach((t) => { if (defile[t.dataset.k]) t.scrollTop = defile[t.dataset.k]; });
   if (cle) P.querySelector(cle)?.focus({ preventScroll: true });
@@ -74,7 +75,8 @@ async function chargerSessions() {
   E.sessions = await pont().sessions();
   if (!E.sessions.some((s) => s.id === E.revId)) E.revId = ((!rapide() && E.sessions.find((s) => s.course)) || E.sessions[0])?.id ?? null; // Course : ce qu'il vient de rouler
   E.rev = E.revId && await pont().revoir(E.revId);
-  const s = E.sessions.find((x) => x.id === E.revId); await assortir(!rapide() && s && (planDe(s) || plansDe(s.circuit).at(-1)));
+  if (rapide() && !E.rapide) await chargerRapide();
+  const s = E.sessions.find((x) => x.id === E.revId); await assortir(rapide() ? E.rapide : s && (planDe(s) || plansDe(s.circuit).at(-1)));
 }
 async function chargerDirect() {
   const D = E.direct = courseConnue() ? await pont().direct(E.mode !== 'course') : null, relais = D && D.circuit + D.blocs.filter((b) => b.etat !== 'prévu').length;
@@ -113,7 +115,7 @@ const ACT = {
   'h-tour': regler('tour'), 'h-conso': regler('conso'), 'h-usure': regler('usure'), 'h-max': regler('max'),
   mesure(v) { delete plan().hyp[v]; sauver(); rendre(); },
   strat(v) { modifier((P) => { P.strat = +v; }); },
-  ref(v) { E.ref = v; rendre(); },
+  zoom(v) { E.zoom = +v; rendre(); },
   essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
   async suivre() { await pont().suivre(); if (page !== 'direct') aller('direct'); },
   async rouler() { $('lancer').disabled = $('rouler').disabled = true; await pont().rouler(); await lire(); $('lancer').disabled = $('rouler').disabled = false; },
@@ -143,6 +145,7 @@ $('page').addEventListener('keydown', (ev) => {
 $('page').addEventListener('change', async (ev) => {
   const f = ev.target.dataset.f, v = ev.target.value; if (!f) return;
   if (f === 'eq-salle') { ev.target.blur(); agirEquipe('ouvrir', v); return; }
+  if (f === 'ref') { E.ref = v; ev.target.blur(); rendre(); return; }
   if (f === 'duree-rapide') { E.rapideT = +v; E.sel = E.avant = null; chargerRapide().then(rendre); return; }
   if (f.startsWith('h-')) { // une hypothèse écrite à la main : 1:25,7 ; 85,7 ; 2,45 ; 3 h 30
     const k = f.slice(2), m = /^\D*(\d+(?:[.,]\d+)?)\s*(?:[:hH]\s*(\d+(?:[.,]\d+)?)?)?/.exec(v), n = (x) => +String(x).replace(',', '.'), P = plan();
@@ -331,7 +334,8 @@ async function boucle() {
   try {
     if (!document.hidden) {
       await lire(); await suivreEquipe(); await suivreReglages();
-      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste && !RL.geste) { rendre(); garderAffichage(); } }
+      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (p === 'direct' && heberge('preparer') && toursVus !== (toursVus = etat.essais?.tours ?? toursVus)) await relireEssais(); if (page === p && !TU.geste && !RL.geste) { rendre(); garderAffichage(); } }
+      else if (p !== 'direct' && MOMENTS[p] && heberge('direct') && courseConnue() && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste && !enModif()) { prochainDirect = Date.now() + DIRECT_MS; const d = await pont().direct(!rapide()); if (page === p && !enSaisie() && !TU.geste && !RL.geste) { E.direct = d; rendre(); } } // des tuiles du direct sur un autre dashboard : elles vivent aussi
       else if (p === 'preparer' && etat.suivi && !enSaisie() && !TU.geste && !RL.geste && !enModif() && toursVus !== (toursVus = etat.essais?.tours ?? toursVus)) { await relireEssais(); if (page === p && !enSaisie() && !RL.geste) rendre(); } // un tour de plus : tout se met à jour
       else if (page !== 'direct') garderAffichage();
     } else if (page === 'direct' && etat?.suivi && Date.now() > prochainAffiche && !enModif()) { // fenêtre cachée par le jeu : on garde quand même ce qu'elle montrerait
