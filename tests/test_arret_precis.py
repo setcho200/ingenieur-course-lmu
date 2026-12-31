@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from ingenieur import tableau  # noqa: E402
 from telemetrie import arret_precis as A, tours as T  # noqa: E402
 
 
@@ -50,6 +51,31 @@ class Tri(unittest.TestCase):
         t = [{"conso_l": 2.87, "conso_ve_pct": 2.44, "complet": True}] * 5
         self.assertAlmostEqual(T.ratio_consomme(t), 1.1762, places=3)
         self.assertIsNone(T.ratio_consomme([]))
+
+
+class Preparation(unittest.TestCase):
+    def test_sec_et_pluie_a_part(self):
+        """Les tours de sortie, de chauffe et la faute ne comptent pas ; un relais mouillé ne va jamais avec les essais au sec."""
+        def session(temps, eau):
+            t = roule(temps, eau=eau)
+            for x in t:
+                x.update(pilote="Zoé", relais=1, conso_l=2.87, conso_ve_pct=2.44, ve_fin_pct=80 - x["num"], usure_pct={"AVG": 90 - x["num"]})
+            t[0]["sortie_stands"] = True
+            return t
+        c = lambda t, d: {"circuit": "Test", "longueur_m": 4000, "voiture": "Huracan", "classe": "LMGT3", "debut": d, "tours": t, "capacite_l": 120}
+        A_ = [("a", c(session([140, 96.6, 95.0, 95.0, 95.1, 94.9, 105.0, 95.0], 0), "2026-12-30")),
+              ("b", c(session([150, 104.6, 103.0, 103.0, 103.1, 102.9, 103.0, 103.0], 60), "2026-12-31"))]
+        cle = tableau.cle_session(A_[0][1])
+        sec, eau = tableau.essais(A_, cle), tableau.essais(A_, cle, eau=True)
+        self.assertEqual((len(sec), len(eau)), (1, 1))
+        self.assertAlmostEqual(sec[0]["moyen"], 95.0, places=2)
+        self.assertAlmostEqual(eau[0]["moyen"], 103.0, places=2)
+        self.assertAlmostEqual(sec[0]["ratio"], 1.176, places=3)
+        self.assertEqual((sec[0]["chauffe"], sec[0]["capacite"]), (1, 120))
+        p = tableau.preparer(A_, cle)
+        self.assertEqual((len(p["essais"]), len(p["essais_pluie"])), (1, 1))
+        self.assertEqual(p["durees"]["energie_s"], 0.4)
+        self.assertEqual([t["note"] for t in tableau.tours_page(A_[0][1]["tours"], ["Zoé"])][:2], ["Sortie", "Chauffe"])
 
 
 class Arret(unittest.TestCase):
