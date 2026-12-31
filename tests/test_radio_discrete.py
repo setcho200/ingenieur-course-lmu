@@ -136,16 +136,16 @@ class TestQuestionArret(unittest.TestCase):
 
     def test_energie_et_essence_et_c_est_tout(self):
         c = Course(tours=5)
-        self.assertRegex(reponses_rapides.repondre(DEMANDE, c.suivi), r"^Énergie \d+ pour cent, essence \d+ litres\.$")
+        self.assertRegex(reponses_rapides.repondre(DEMANDE, c.suivi), r"^Énergie \d+ pour cent, ratio \d,\d\d\.$")
         self.assertRegex(reponses_rapides.repondre("Je mets quoi à l'arrêt, et les pneus ?", c.suivi),
-                         r"^Énergie \d+ pour cent, essence \d+ litres, (pneus neufs|garde les pneus)\.$")
-        self.assertRegex(reponses_rapides.repondre("Je mets combien d'essence à l'arrêt ?", c.suivi), r"^Essence \d+ litres\.$")
+                         r"^Énergie \d+ pour cent, ratio \d,\d\d, (pneus neufs|garde les pneus)\.$")
+        self.assertRegex(reponses_rapides.repondre("Je mets combien d'essence à l'arrêt ?", c.suivi), r"^Ratio \d,\d\d, soit \d+ litres\.$")
 
     def test_pneus_evidents(self):
         c = Course(tours=5)
         c.retouche = lambda e: [e["pneus"][r].update(usure_restante_pct=30) for r in ("AVG", "AVD", "ARG", "ARD")]
         c.avancer(1)
-        self.assertTrue(reponses_rapides.repondre(DEMANDE, c.suivi).endswith("litres, pneus neufs."))
+        self.assertTrue(reponses_rapides.repondre(DEMANDE, c.suivi).endswith(", pneus neufs."))
 
     def test_seuil_et_fin_de_course(self):
         roue = {"usure_restante": 46, "usure_par_tour": 1.0}
@@ -166,7 +166,7 @@ class TestQuestionArret(unittest.TestCase):
         reponses_rapides.repondre(DEMANDE, c.suivi)
         c.retouche = lambda e: e["joueur"].update(aux_stands=True)
         c.avancer(0.2)
-        self.assertRegex(reponses_rapides.repondre(DEMANDE, c.suivi) or "", r"^Énergie \d+ pour cent, essence")
+        self.assertRegex(reponses_rapides.repondre(DEMANDE, c.suivi) or "", r"^Énergie \d+ pour cent, ratio \d,\d\d")
 
 
 if __name__ == "__main__":

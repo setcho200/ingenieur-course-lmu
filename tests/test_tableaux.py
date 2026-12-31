@@ -9,7 +9,7 @@ from unittest import mock
 
 from ingenieur import preparation, assistant, config, fenetre, simulateur, tableau
 from telemetrie.circuits import identifiant
-from telemetrie import usure, archive
+from telemetrie import arret_precis, plan_course, usure, archive
 from telemetrie.suivi import SuiviCourse
 
 
@@ -282,6 +282,14 @@ class TestContexte(CourseRoulee):
                 self.assertNotIn("303 tours", dit("Qui est derrière ?"))
                 with mock.patch.object(self.suivi, "preparation", ("autre", "Calcul : 303 tours")):
                     self.assertNotIn("303 tours", dit("On fait combien d'arrêts en course ?"))
+
+    def test_prochain_arret_sans_train_neuf_chronometre(self):
+        with mock.patch.object(self.suivi, "chauffe_pneus", return_value={}):
+            self.suivi._memo.pop("fiche_arret", None)
+            f = plan_course.fiche_arret(self.suivi)
+            self.suivi._memo.pop("fiche_arret", None)
+        self.assertGreater(f["froid"]["cout_s"], 0)      # vide, la page Direct ne s'affichait plus
+        self.assertTrue(arret_precis.lignes(f))
 
     def test_une_qualification_ne_dit_rien_de_l_usure(self):
         nom, c = self.archives[0]

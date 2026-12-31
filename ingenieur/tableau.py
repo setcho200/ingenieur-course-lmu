@@ -10,6 +10,7 @@ import re
 import unicodedata
 import statistics
 
+from telemetrie import arret_precis, tours as tri
 from telemetrie import arrets as arrets_classe, plan_course, usure
 from telemetrie.archive import temps_entre, tour_mouille
 from telemetrie.circuits import CIRCUITS, CarteCircuit, identifiant, longueur_circuit, nom_circuit
@@ -77,6 +78,8 @@ def etiquette(t):
         return "Jaune"
     if t.get("invalide"):
         return "Invalidé"
+    if t.get("genre") == "chauffe":
+        return "Chauffe"
     if (t.get("pluie_pct") or 0) > 0 or tour_mouille(t):
         return "Pluie"
     if (t.get("trafic_s") or 0) >= TRAFIC_S:
@@ -85,7 +88,7 @@ def etiquette(t):
 
 
 def _bons(tours):
-    """Les tours qui servent de référence : les propres sur piste sèche ; s'il n'y en a aucun (course sous la pluie),
+    """Les tours qui servent de référence : les propres sur piste sèche, pneus chauds ; s'il n'y en a aucun (course sous la pluie),
     les propres sous la pluie."""
     complets = [t for t in tours if t.get("complet") and t.get("temps")]
     bons = [t for t in complets if not etiquette(t)] or [t for t in complets if etiquette(t) == "Pluie"]
@@ -120,8 +123,17 @@ def pilotes_de(tours):
     return list(dict.fromkeys(t.get("pilote") or "Pilote" for t in tours))
 
 
+def ranger(tours):
+    """Les tours avec leur genre (telemetrie/tours.py). Une session enregistrée avant ce tri le reçoit ici."""
+    tours = [t for t in tours if t.get("temps")]
+    if all("genre" in t for t in tours):
+        return tours
+    return [{**t, "genre": r["genre"]} for t, r in zip(tours, tri.classer(tours))]
+
+
 def tours_page(tours, pilotes):
     """Les tours du pilote, au format des graphiques et du tableau tour par tour."""
+    tours = ranger(tours)
     res, bons = [], {id(t) for t in _bons(tours)}
     for t in tours:
         if not t.get("temps"):
@@ -340,7 +352,7 @@ def direct(suivi, equipe=None):
                           "autonomie": carburant.get("tours_restants")},
             "plan": {k: plan.get(k) for k in ("arrets", "infaisable", "box", "avantage_s", "economie_pct", "sources")},
             "fenetre": strategie.get("fenetre_prochain_arret"), "tours_restants": strategie.get("tours_avant_arrivee"),
-            "cout": cout, "pneus": _pneus(a.get("pneus") or {}),
+            "cout": cout, "prochain": plan_course.fiche_arret(suivi), "durees": arret_precis.DUREES, "pneus": _pneus(a.get("pneus") or {}),
             "usure": _courbe_usure(tours), "secteurs_classe": _secteurs_classe(classement),
             "meteo": {"piste": meteo.get("temp_piste_c"), "air": meteo.get("temp_air_c"),
                       "pluie": meteo.get("pluie_pct"), "eau": meteo.get("humidite_piste_moy_pct"),
@@ -367,7 +379,7 @@ def _age_pneus(suivi):
     except Exception:
         return None
     les = plan_course.tours_pneus(suivi)
-    return {"pente": _r(pente, 4), "source": source, "mouille": all(etiquette(t) == "Pluie" or tour_mouille(t) for t in suivi.tours_joueur if t.get("propre")), "tours": len(les), "changer": plan_course.PNEUS_FROIDS_S,
+    return {"pente": _r(pente, 4), "source": source, "mouille": all(etiquette(t) == "Pluie" or tour_mouille(t) for t in suivi.tours_joueur if t.get("propre")), "tours": len(les), "changer": (suivi.chauffe_pneus() or {}).get("cout_s", plan_course.PNEUS_FROIDS_S),
             "k": _r(k, 4), "g": [[[x["age"], _r(x["temps"], 3), _r(x["carbu"], 1)] for x in les[-60:]]]}
 
 
@@ -476,7 +488,7 @@ def _rythme_normal(tours, i):
     for sens in (-1, 1):
         k, n = i + sens, 0
         while 0 <= k < len(tours) and n < VOISINS:
-            if tours[k].get("complet") and not etiquette(tours[k]).startswith(("Stand", "Sortie", "Jaune", "Inval", "Trafic")):
+            if tours[k].get("complet") and not etiquette(tours[k]).startswith(("Stand", "Sortie", "Jaune", "Inval", "Trafic", "Chauffe")):
                 voisins.append(tours[k]["temps"])
                 n += 1
             k += sens
@@ -540,7 +552,8 @@ def _cible(c):
 
 def revoir(c):
     """Tout l'écran Revoir pour une session enregistrée."""
-    tours = [t for t in c["tours"] if t.get("temps")]
+    c = {**c, "tours": ranger(c["tours"])}
+    tours = c["tours"]
     if not tours:
         return None
     pilotes = pilotes_de(tours)
@@ -608,19 +621,22 @@ def en_qualif(type_):
     return (type_ or "").startswith("qualif")
 
 
-def essais(archives, circuit, voiture=None):
-    """Les relais déjà roulés sur ce circuit (au moins 3 tours propres), du plus récent au plus ancien."""
+def essais(archives, circuit, voiture=None, eau=False):
+    """Les relais déjà roulés sur ce circuit (au moins 3 tours normaux), du plus récent au plus ancien. Sec et pluie à part :
+    eau dit lesquels. Pneus froids, entrées, sorties, fautes et trafic n'y sont pas."""
     res = []
     for nom, c in archives:
         if cle_session(c) != circuit or (voiture and modele(c.get("voiture")) != voiture):
             continue
-        tours = [t for t in c["tours"] if t.get("temps")]
+        tours = ranger(c["tours"])
         pilotes = pilotes_de(tours)
         for r in relais_faits(tours, pilotes):
-            tous = [t for t in tours if r["de"] <= t["num"] <= r["a"] and t.get("complet") and not etiquette(t)]
-            les = [t for t in _bons(tous) if not etiquette(t)]     # sans les tours anormaux (sortie de piste)
-            if len(les) < 3:   # les tours sous la pluie ne disent rien des hypothèses sur piste sèche
+            tous = [t for t in tours if r["de"] <= t["num"] <= r["a"] and t.get("complet") and tour_mouille(t) == eau
+                    and t["genre"] in ("normal", "erreur", "trafic")]
+            les = [t for t in _bons(tous) if t["genre"] == "normal"]
+            if len(les) < 3:
                 continue
+            temps, secteurs = [t["temps"] for t in les], [t["secteurs"] for t in les if t.get("secteurs") and all(t["secteurs"])]
             courbe = (c.get("vitesses") or {}).get(str(r["num"])) or {}
             res.append({
                 "id": f"{nom}/{r['num']}", "date": c.get("debut"), "type": c.get("type"), "qualif": en_qualif(c.get("type")), "simulation": c.get("simulation"),
@@ -628,7 +644,9 @@ def essais(archives, circuit, voiture=None):
                 # Âge des pneus, temps, temps sans le poids de l'essence (sinon la voiture qui s'allège cache l'usure)
                 "l": [[t.get("age_pneus") or i + 1, round(t["temps"], 3),
                        round(t["temps"] - EFFET_CARBURANT_DEFAUT * (t.get("carbu_fin_l") or 0), 3)] for i, t in enumerate(les)],
-                "moyen": r["moyen"], "meilleur": r["meilleur"], "secteurs": r["secteurs"], "conso": r["conso"],
+                "moyen": _r(_moy(temps), 3), "meilleur": _r(min(temps), 3), "secteurs": [_r(_moy(x), 3) for x in zip(*secteurs)] if secteurs else None,
+                "conso": _consommation(les, _a_energie(les)), "ratio": tri.ratio_consomme(les), "litres": _r(_moy([t.get("carbu_fin_l") for t in les]), 1),
+                "chauffe": sum(t["genre"] == "chauffe" for t in tours if r["de"] <= t["num"] <= r["a"]), "eau": eau, "capacite": c.get("capacite_l"),
                 "energie": _a_energie(les), "plein": 100 if _a_energie(les) else c.get("capacite_l"),
                 "usure": r["usure"], "v": courbe.get("v"), "temps_v": courbe.get("temps"),
                 "compose": les[0].get("compose"), "longueur": c.get("longueur_m")})
@@ -656,10 +674,10 @@ def tops(tours, n=10):
     return [sorted(x, key=lambda t: t["s"])[:n] for x in res]
 
 
-def cout_par_defaut():
+def cout_par_defaut(voie_s=None):
     """Un arrêt type tant qu'aucun n'a été mesuré sur ce circuit : arrets_mesures = 0, la page écrit « estimée »."""
     fixe, plein, pneus = plan_course.ARRET_DEFAUT
-    return {"voie_s": float(plan_course.VOIE_STANDS_DEFAUT_S), "fixe_s": float(fixe), "plein_s": float(plein),
+    return {"voie_s": float(voie_s or plan_course.VOIE_STANDS_DEFAUT_S), "fixe_s": float(fixe), "plein_s": float(plein),
             "pneus_s": float(pneus), "arrets_mesures": 0}
 
 
@@ -671,15 +689,18 @@ def preparer(archives, circuit, voiture=None):
     cout = next((c["cout_arret"] for _, c in memes if (c.get("cout_arret") or {}).get("arrets_mesures")), None)
     bornes = dernier.get("bornes_secteurs") or [None, None]
     longueur = dernier.get("longueur_m") or 1
-    vus = essais(memes, circuit, voiture)[:30]
+    vus, mouilles = (essais(memes, circuit, voiture, eau)[:30] for eau in (False, True))
+    vraies = [c["tours"] for _, c in memes if not c.get("simulation")] or [c["tours"] for _, c in memes]
     return {
         "circuit": circuit, "nom": nom, "longueur": connue or dernier.get("longueur_m"),
-        "essais": vus, "usure": usure_essais(vus), "tops": meilleurs_tours([c for _, c in memes], voiture), "trace": dernier.get("trace"),
+        "essais": vus, "usure": usure_essais(vus), "essais_pluie": mouilles, "usure_pluie": usure_essais(mouilles), "chauffe": tri.par_piste(vraies),
+        "froid_defaut": plan_course.PNEUS_FROIDS_S, "durees": arret_precis.DUREES,
+        "tops": meilleurs_tours([c for _, c in memes], voiture), "trace": dernier.get("trace"),
         "bornes": [_r(b / longueur, 4) if b else None for b in bornes],
         "virages": [[v["nom"], _r(v["d"] / longueur, 4)] for v in dernier.get("virages") or []],
         "numeros": _numeros(dernier),
         "comparaison": comparer([c for _, c in memes]),
-        "cout": {k: _r(v, 1) if isinstance(v, float) else v for k, v in (cout or cout_par_defaut()).items()},
+        "cout": {k: _r(v, 1) if isinstance(v, float) else v for k, v in (cout or cout_par_defaut(CarteCircuit(dernier.get("circuit") or nom, dernier.get("longueur_m") or connue).voie_s() if dernier or connue else None)).items()},
         "voitures": sorted({modele(c.get("voiture")) for _, c in memes if c.get("voiture")}),
     }
 

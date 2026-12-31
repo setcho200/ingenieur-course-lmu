@@ -21,6 +21,7 @@ import re
 import statistics
 
 from . import plan_course
+from .arret_precis import reparations
 
 FORCE_CHOC = 3000              # HYPOTHÈSE : en dessous, simple vibreur / contact léger
 FORCE_GROS_CHOC = 12000
@@ -328,7 +329,9 @@ class Urgence:
         ici = max(0.0, restant - max(0.0, 0.95 - cb["fraction_tour"]))    # à compter de la prochaine entrée des stands
         perte = self._perte or 0.0
         reparation = self.reparation_s()
-        r = REPARATION_DEFAUT_S if reparation is None else reparation
+        r = reparation
+        if r is None:       # réparation décochée dans le menu : la somme des pièces abîmées, telles que relevées dans le jeu
+            r = sum(p["duree_s"] for p in reparations(s.dernier.get("degats"))) or REPARATION_DEFAUT_S
         cout_fcy = plan_course.cout_sous_fcy(s) if p.get("fcy") else 1.0
         obligatoire = p["rester_s"] >= plan_course.IMPOSSIBLE / 2
         options = {"maintenant": p["arret_s"] - (0.0 if obligatoire else p["rester_s"]) + r * cout_fcy}
