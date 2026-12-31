@@ -45,6 +45,14 @@ class TestCalcul(unittest.TestCase):
         self.assertEqual(len(ff.tours_lances(v, L)), 6)
         self.assertEqual(len(ff.tours_lances(v, L, exclus={6, 7})), 4)
 
+    def test_le_sec_et_la_pluie_ne_se_melangent_pas(self):
+        moi, lui = voiture([50, 40, 50]), voiture([50, 39, 50])
+        for t in [*moi.tours, *lui.tours]:
+            t["mouille"] = t["num"] > 4       # la pluie arrive : trois tours chacun sur piste mouillée
+        self.assertEqual(ff.comparer(moi, lui, ZONES, L)["n"], [3, 3])
+        lui.tours[-1]["mouille"] = False
+        self.assertIsNone(ff.comparer(moi, lui, ZONES, L))
+
     def test_il_faut_trois_tours_de_chacun(self):
         self.assertIsNone(ff.comparer(voiture([50, 40, 50]), voiture([50, 40, 50], tours=2), ZONES, L))
 
@@ -63,14 +71,16 @@ class TestMorceaux(unittest.TestCase):
 
 
 class TestEcran(CourseRoulee):
-    def test_la_page_recoit_le_face_a_face_des_voisins(self):
+    def test_la_page_recoit_le_face_a_face_de_toute_la_classe(self):
         d = json.loads(json.dumps(tableau.direct(self.suivi), allow_nan=False))
         F, i = d["face"], next(i for i, v in enumerate(d["classement"]) if v["moi"])
-        self.assertTrue(F["devant"] or F["derriere"])
         for cle, pas in (("devant", -1), ("derriere", 1)):
-            if F[cle]:
-                self.assertEqual(F[cle]["id"], d["classement"][i + pas]["id"])
-                self.assertEqual(len(F[cle]["g"]), len(F["z"]))
+            attendu = d["classement"][i + pas]["id"] if 0 <= i + pas < len(d["classement"]) else None
+            self.assertEqual(F[cle], attendu)
+        self.assertLessEqual(set(F["v"]), {str(v["id"]) for v in d["classement"] if not v["moi"]})
+        self.assertGreater(len(F["v"]), 2)     # toute la classe, pas seulement mes voisins
+        for x in F["v"].values():
+            self.assertEqual(len(x["g"]), len(F["z"]))
         for a, b in zip(F["z"], F["z"][1:]):
             self.assertEqual(a[1], b[0])
 

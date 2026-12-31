@@ -114,7 +114,6 @@ const ACT = {
   mesure(v) { delete plan().hyp[v]; sauver(); rendre(); },
   strat(v) { modifier((P) => { P.strat = +v; }); },
   ref(v) { E.ref = v; rendre(); },
-  face(v) { E.face = v; rendre(); },
   essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
   async suivre() { await pont().suivre(); if (page !== 'direct') aller('direct'); },
   async rouler() { $('lancer').disabled = $('rouler').disabled = true; await pont().rouler(); await lire(); $('lancer').disabled = $('rouler').disabled = false; },

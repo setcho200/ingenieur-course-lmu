@@ -62,10 +62,12 @@ def morceaux(carte):
     return res
 
 
-def tours_lances(v, longueur, exclus=()):
-    """Heures de passage des derniers tours lancés, sans stands ni tour nettement trop lent. Le dernier point est la ligne."""
+def tours_lances(v, longueur, exclus=(), mouille=None):
+    """Heures de passage des derniers tours lancés, sans stands ni tour nettement trop lent, tous sur la même piste
+    (mouille : celle de mon dernier tour). Le dernier point est la ligne."""
     cp = {**v.cp_anciens, **v.cp}
-    bons = [t for t in v.tours if t.get("temps") and not t["stands"] and t["num"] > 1 and t["num"] not in exclus]
+    bons = [t for t in v.tours if t.get("temps") and not t["stands"] and t["num"] > 1 and t["num"] not in exclus
+            and t.get("mouille") == mouille]
     if len(bons) < TOURS_MINI:
         return []
     ref, res = median(t["temps"] for t in bons), []
@@ -104,7 +106,8 @@ def _flou(t):
 def comparer(moi, lui, zones, longueur, exclus=()):
     """{"n": [mes tours, les siens], "g": [gain par morceau, ou None], "net": [écart net ?]}. Gain positif = je suis plus rapide.
     None tant qu'il manque des tours lancés à l'un des deux."""
-    miens, siens = tours_lances(moi, longueur, exclus), tours_lances(lui, longueur)
+    eau = moi.tours[-1].get("mouille") if moi.tours else None
+    miens, siens = tours_lances(moi, longueur, exclus, eau), tours_lances(lui, longueur, mouille=eau)
     if not zones or min(len(miens), len(siens)) < TOURS_MINI:
         return None
     gains, nets = [], []
@@ -141,21 +144,23 @@ def phrase(zones, c):
     return f"Tu gagnes surtout {_lieux(gagne)}. Tu perds surtout {_lieux(perd)}."
 
 
-def voisins(suivi, devant, derriere, course):
-    """Face à la voiture de devant et à celle de derrière. devant, derriere : lignes du classement, la plus proche d'abord.
-    En essais, une voiture qui n'a pas assez roulé laisse sa place à la suivante ; en course, seul le voisin compte."""
+def classe(suivi, devant, derriere, course):
+    """Face à chaque voiture de ma classe. devant, derriere : lignes du classement, la plus proche d'abord.
+    {"z": morceaux, "v": {id: {"n", "g", "dit"}}, "devant": id, "derriere": id}. Un gain vaut None quand l'écart n'est pas net.
+    En essais, un voisin qui n'a pas assez roulé laisse sa place au suivant ; en course, seul le vrai voisin compte."""
     moi = suivi.voitures.get(suivi.dernier["joueur"]["_id"])
     zones = morceaux(suivi.carte)
     if moi is None or not zones:
         return None
     exclus = {t["num"] for t in suivi.tours_joueur if t.get("jaune") or t.get("invalide") or t.get("choc")}
-    res = {"z": [[round(a / suivi.longueur, 4), round(b / suivi.longueur, 4), texte, nom] for a, b, texte, nom, _ in zones]}
-    for cle, lignes in (("devant", devant), ("derriere", derriere)):
-        res[cle] = None
-        for l in lignes[:1] if course else lignes:
-            lui = suivi.voitures.get(l["_id"])
-            c = lui and comparer(moi, lui, zones, suivi.longueur, exclus)
-            if c:
-                res[cle] = {"id": l["_id"], **c, "dit": phrase(zones, c)}
-                break
-    return res
+    faces = {}
+    for l in [*devant, *derriere]:
+        lui = suivi.voitures.get(l["_id"])
+        c = lui and comparer(moi, lui, zones, suivi.longueur, exclus)
+        if c:
+            faces[str(l["_id"])] = {"n": c["n"], "g": [g if net else None for g, net in zip(c["g"], c["net"])], "dit": phrase(zones, c)}
+
+    def voisin(lignes):
+        return next((l["_id"] for l in (lignes[:1] if course else lignes) if course or str(l["_id"]) in faces), None)
+    return {"z": [[round(a / suivi.longueur, 4), round(b / suivi.longueur, 4), texte, nom] for a, b, texte, nom, _ in zones],
+            "v": faces, "devant": voisin(devant), "derriere": voisin(derriere)}

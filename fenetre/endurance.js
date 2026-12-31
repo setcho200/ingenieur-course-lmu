@@ -8,7 +8,7 @@ const E = {
   rapide: null, rapideT: null, // la stratégie du mode Course, et la durée choisie à la main
   fiche_v: null, // la voiture dont la fiche est ouverte
   ref: 'meilleur', // à quoi mon dernier tour se compare : 'meilleur' ou 'premier'
-  face: 'devant', // le voisin comparé virage par virage : 'devant' ou 'derriere'
+  face: 'devant', // la voiture comparée virage par virage : 'devant', 'derriere', ou son identifiant
   onglet: null, assorti: null, mode: 'course', // mode : d'où la page est ouverte (course, courses = endurance, historique)
   fiche: { circuit: '', duree: '', jour: '', depart: '14', voiture: '', pil: [] },
 };
@@ -223,12 +223,17 @@ function pageDirect() {
     ${agePneus(D)}${pn(16, 'courbe', 'Tour par tour', 'huit derniers tours', chrono(D.tours.slice(-8).reverse(), D), legendeChrono, true)}
     ${pn(D.age_pneus ? 24 : 8, 'jour', 'Journal', '', dt(['<Heure', '<Événement'], D.journal.slice(0, 9).map(([h, x]) => `<tr><td class="l" style="width:76px;color:var(--doux)">${D.h0 == null ? duree(h) : hh(D.h0, h)}</td><td class="l lib">${esc(x)}</td></tr>`)), '', true)}</div>`;
 }
-// Mes derniers tours lancés face à ceux du voisin, morceau de piste par morceau de piste (telemetrie/face_a_face.py).
-const leRival = (D) => { const F = D.face, c = F && (F[E.face] ? E.face : F.devant ? 'devant' : 'derriere'), f = F?.[c], v = f && D.classement.find((x) => x.id === f.id); return v && D.trace ? { ...f, cote: c, v, z: F.z } : null; };
+// Mes derniers tours lancés face à ceux d'une voiture de ma classe, morceau de piste par morceau de piste (telemetrie/face_a_face.py).
+function leRival(D) {
+  const F = D.face, suit = E.face === 'devant' || E.face === 'derriere', id = !F ? null : !suit ? E.face : F[E.face] ?? F[E.face === 'devant' ? 'derriere' : 'devant'], v = id != null && D.classement.find((x) => String(x.id) === String(id));
+  return v ? { ...F.v[v.id], v, z: F.z, cote: F.devant === v.id ? 'devant' : F.derriere === v.id ? 'derrière' : '' } : null;
+}
 function faceRival(D) {
-  const R = leRival(D), titre = 'Face à ton rival', choix = D.face?.devant && D.face.derriere ? segments('face', [['devant', 'Devant'], ['derriere', 'Derrière']], R?.cote) : '';
-  if (!R) return pn(11, 'compare', titre, '', vide('Il faut trois tours lancés de chacun, sans arrêt.'));
-  return pn(11, 'compare', titre, `${R.cote === 'devant' ? 'devant' : 'derrière'}, n° ${esc(R.v.num || '–')} ${esc(R.v.nom)}`, `<p class="fdit">${esc(R.dit)}</p>${gf('l-face', 300, 'Temps gagné et perdu face au rival à chaque endroit du circuit')}<p class="nt">Tes ${R.n[0]} derniers tours lancés face à ses ${R.n[1]}, en secondes par tour. En gris : pas d'écart net.</p>`, choix + lg(FACE[0], 'tu gagnes') + lg(FACE[1], 'tu perds'));
+  const R = leRival(D), autres = D.classement.filter((v) => !v.moi);
+  const choix = autres.length ? choixVoiture('face', autres.map((v) => ({ cle: String(v.id), p: v.p, num: v.num, nom: v.nom })), E.face, [['devant', 'La voiture devant'], ['derriere', 'La voiture derrière']]) : '';
+  const corps = !autres.length ? vide('Personne d\'autre dans ta classe.') : !D.trace || !D.face ? vide('Le tracé s\'enregistre pendant ton premier tour complet.') : !R ? vide('Cette voiture n\'est plus dans la session.') : !R.g ? vide('Il faut trois tours lancés de chacun, sans arrêt et sur la même piste, sèche ou mouillée.')
+    : `<p class="fdit">${esc(R.dit)}</p>${gf('l-face', 300, 'Temps gagné et perdu face au rival à chaque endroit du circuit')}<p class="nt">Tes ${R.n[0]} derniers tours lancés face à ses ${R.n[1]}, en secondes par tour. En gris : pas d'écart net.</p>`;
+  return pn(11, 'compare', 'Face à ton rival', R ? `n° ${esc(R.v.num || '–')} ${esc(R.v.nom)}${R.cote ? ', ' + R.cote : ''}` : '', `<div class="lig2">${choix}${lg(FACE[0], 'tu gagnes')}${lg(FACE[1], 'tu perds')}</div>${corps}`);
 }
 const FACE = ['#35e08a', '#ffb45e', '#4a7469'];
 // Garder ou changer au prochain arrêt : ce que l'âge des pneus coûterait jusqu'à l'arrivée, face au temps du changement.
@@ -252,7 +257,7 @@ function resumeDirect() { // ce que la page montre en plus de l'analyse : le pla
   const D = E.direct; if (!D) return ''; const O = optionsArret(D), a = D.plan.arrets?.[0], h = (t) => (D.h0 == null ? 'à ' + duree(t) + ' de course' : 'à ' + hh(D.h0, t));
   return [`Au volant : ${D.pilote}. Relais ${D.equipe ? '(pilotes du planning de l\'équipe)' : '(aucun planning d\'équipe : le pilote suivant n\'est pas connu)'} : ` + D.blocs.map((b) => `${D.pil[b.d]}, tours ${b.z ? deA(b.de, b.z) : b.de + ' à la fin'}, ${b.etat}, début ${h(b.a)}`).join(' ; ') + '.',
     O && !a ? 'Essais, si on rentre à la fin de ce tour : ' + O.map((o) => `pneus ${o.pneus.toLowerCase()}${o.p ? ' et autre pilote' : ''} ${Math.round(o.x.perte)} s perdues`).join(' ; ') + '. En essais, les écarts affichés comparent les meilleurs tours.' : O ? `Arrêt conseillé tour ${a.tour}, remplir jusqu'à ${Math.round(niveauVise(D))}${D.carburant.energie ? ' %' : ' L'}. Options affichées : ` + O.map((o) => `${o.p ? 'autre pilote' : 'même pilote'}, pneus ${o.pneus.toLowerCase()} : ${Math.round(o.x.perte)} s au stand, sortie P${o.x.place}, ${o.refus || (o.ecart == null ? 'coût final n.c.' : o.ecart < 0.5 ? 'meilleure au final' : `+${fr(o.ecart)} s au final`)}${o.choisi ? ' (choix affiché)' : ''}`).join(' ; ') + `. Durée d'un changement de pilote : ${E.tb.change} s, hypothèse réglée à la main.` + (D.age_pneus ? ` Usure des pneus : ${fr(D.age_pneus.pente, 3)} s perdues par tour d'âge (${D.age_pneus.source === 'course' ? 'mesurée en course' : D.age_pneus.source === 'essais' ? 'des essais' : 'hypothèse'}).` : '') + (verdictPneus(D) ? ` Au tour ${a.tour}, garder les pneus ferait perdre ${verdictPneus(D).garder} s d'ici l'arrivée, les changer ${verdictPneus(D).changer} s. ${verdictPneus(D).dit}.` : '') : 'Pas de calcul d\'arrêt affiché.',
-    ...(leRival(D) ? [`Virage par virage face à la voiture ${leRival(D).cote === 'devant' ? 'de devant' : 'de derrière'} (n° ${leRival(D).v.num}) : ${leRival(D).dit} Écarts nets en secondes par tour, positif = le pilote gagne : ` + (leRival(D).z.map((z, i) => leRival(D).net[i] && `${z[3]} ${sg(leRival(D).g[i], 2)}`).filter(Boolean).join(', ') || 'aucun') + '.'] : [])].join('\n');
+    ...(leRival(D)?.g ? [((R) => `Virage par virage face à la n° ${R.v.num} (${R.v.nom}${R.cote ? ', ' + R.cote : ''}) : ${R.dit} Écarts nets en secondes par tour, positif = le pilote gagne : ` + (R.z.map((z, i) => R.g[i] != null && `${z[3]} ${sg(R.g[i], 2)}`).filter(Boolean).join(', ') || 'aucun') + '.')(leRival(D))] : [])].join('\n');
 }
 const voisins = (D) => (D.course ? D.classement.filter((v) => v.l?.length > 2)
   : D.tours.length ? D.classement.filter((v) => v.m && Math.abs(v.p - D.position) === 1).map((v) => ({ ...v, l: [[D.tours[0].n, v.m], [D.tours.at(-1).n, v.m]] })) : []); // essais : leurs tours n'ont pas les mêmes numéros, on trace leur meilleur
@@ -363,14 +368,14 @@ Object.assign(G, {
     return S.slice(1).map((e, i) => `<path d="${trait(S[i], e)}" fill="none" stroke="${S.length > 2 ? SECT[i] : '#35b887'}" stroke-width="7" stroke-linejoin="round"/>`).join('') + numerosPlan(f, N, D.numeros) + voit;
   },
   'l-face'(w, h) {
-    const D = E.direct, R = leRival(D); if (!R) return '';
-    const P = D.trace, N = P.length, f = planCircuit(P, w, h, 46), T = P.map((_, i) => f(i)), pris = [], k = (i) => (R.net[i] ? FACE[R.g[i] > 0 ? 0 : 1] : FACE[2]);
+    const D = E.direct, R = leRival(D); if (!R?.g) return '';
+    const P = D.trace, N = P.length, f = planCircuit(P, w, h, 46), T = P.map((_, i) => f(i)), pris = [], net_ = (i) => R.g[i] != null, k = (i) => (net_(i) ? FACE[R.g[i] > 0 ? 0 : 1] : FACE[2]);
     const trait = (a, b) => 'M' + Array.from({ length: b - a + 1 }, (_, q) => f(a + q).map((v) => v.toFixed(1)).join(' ')).join('L');
     const loin = (x, y) => Math.min(...T.map((p) => Math.hypot((p[0] - x) * 0.6, p[1] - y))); // l'étiquette est plus large que haute
-    const piste = R.z.map(([a, b], i) => `<path d="${trait(Math.round(a * N), Math.round(b * N))}" fill="none" stroke="${k(i)}" stroke-width="${R.net[i] ? 8 : 5}" stroke-linejoin="round"/>`);
+    const piste = R.z.map(([a, b], i) => `<path d="${trait(Math.round(a * N), Math.round(b * N))}" fill="none" stroke="${k(i)}" stroke-width="${net_(i) ? 8 : 5}" stroke-linejoin="round"/>`);
     const bouts = R.z.map(([a]) => { const i = a * N, p = f(i), q = f(i + 2), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, u = -(q[1] - p[1]) / l * 6, v = (q[0] - p[0]) / l * 6; return `<path d="M${(p[0] - u).toFixed(1)} ${(p[1] - v).toFixed(1)}L${(p[0] + u).toFixed(1)} ${(p[1] + v).toFixed(1)}" stroke="#0b1c1a" stroke-width="3"/>`; });
-    const textes = R.z.map(([a, b, num], i) => [i, a, b, num]).filter(([i, , , num]) => R.net[i] || num).sort((x, y) => R.net[y[0]] - R.net[x[0]]).map(([i, a, b, num]) => {
-      const p = f((a + b) / 2 * N), net = R.net[i]; let top = null; // autour du milieu du morceau : l'endroit le plus dégagé, le plus près possible
+    const textes = R.z.map(([a, b, num], i) => [i, a, b, num]).filter(([i, , , num]) => net_(i) || num).sort((x, y) => net_(y[0]) - net_(x[0])).map(([i, a, b, num]) => {
+      const p = f((a + b) / 2 * N), net = net_(i); let top = null; // autour du milieu du morceau : l'endroit le plus dégagé, le plus près possible
       for (let d = 24; d <= 60; d += 9) for (let t = 0; t < 16; t++) {
         const x = p[0] + Math.cos(t * Math.PI / 8) * d * 1.25, y = p[1] + Math.sin(t * Math.PI / 8) * d; if (x < 26 || x > w - 26 || y < 16 || y > h - 16) continue;
         const note = Math.min(loin(x, y), 20) - d * 0.25 - (pris.some((q) => Math.abs(q[0] - x) < 54 && Math.abs(q[1] - y) < 31) ? 50 : 0); if (!top || note > top[0]) top = [note, x, y];

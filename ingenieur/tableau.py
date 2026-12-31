@@ -353,9 +353,9 @@ def direct(suivi, equipe=None):
 
 
 def _face(suivi, devant, derriere, course):
-    """Virage par virage face aux deux voisins. Une lecture bizarre ne doit pas faire tomber tout l'écran."""
+    """Virage par virage face à chaque voiture de la classe. Une lecture bizarre ne doit pas faire tomber tout l'écran."""
     try:
-        return face_a_face.voisins(suivi, devant, derriere, course)
+        return face_a_face.classe(suivi, devant, derriere, course)
     except Exception:
         return None
 
