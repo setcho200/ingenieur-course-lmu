@@ -327,7 +327,7 @@ async function boucle() {
   try {
     if (!document.hidden) {
       await lire(); await suivreReglages();
-      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste && !RL.geste) { rendre(); garderAffichage(); } }
+      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (p === 'direct' && heberge('preparer') && toursVus !== (toursVus = etat.essais?.tours ?? toursVus)) await relireEssais(); if (page === p && !TU.geste && !RL.geste) { rendre(); garderAffichage(); } }
       else if (p !== 'direct' && MOMENTS[p] && heberge('direct') && etat.suivi && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste && !enModif()) { prochainDirect = Date.now() + DIRECT_MS; const d = await pont().direct(!rapide()); if (page === p && !enSaisie() && !TU.geste && !RL.geste) { E.direct = d; rendre(); } } // des tuiles du direct sur un autre dashboard : elles vivent aussi
       else if (p === 'preparer' && etat.suivi && !enSaisie() && !TU.geste && !RL.geste && !enModif() && toursVus !== (toursVus = etat.essais?.tours ?? toursVus)) { await relireEssais(); if (page === p && !enSaisie() && !RL.geste) rendre(); } // un tour de plus : tout se met à jour
       else if (page !== 'direct') garderAffichage();

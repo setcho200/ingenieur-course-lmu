@@ -607,7 +607,7 @@ def revoir(c):
         "depart": c.get("position_depart"), "cible": rang and {"rang": rang, "num": numero(c["voitures"][cle]["nom"]),
                                                                "devant": rang < c["position_classe"]},
         "ecart": ecart, "pertes": perdu, "sans_erreur": c["position_classe"] - gagnees if gagnees else None,
-        "pil": pilotes, "tours": tours_page(tours, pilotes), "meilleurs": _records(tours, pilotes), "relais": relais,
+        "pil": pilotes, "tours": tours_page(tours, pilotes), "tops": tops(tours), "meilleurs": _records(tours, pilotes), "relais": relais,
         "arrets": arrets, "pilotes": par_pilote, "noms_virages": noms, "virages": virages, "energie": energie,
         "moyen": _r(_moy([t["temps"] for t in propres]), 3), "trace": c.get("trace"),
         "final": final, "perdu": _r(sum(p["s"] for p in perdu), 1),
@@ -656,8 +656,9 @@ def tops(tours, n=10):
     """Les n meilleurs tours complets d'une session : [au sec, sous la pluie]."""
     res = [[], []]
     for x, t in zip(tours_page(tours, pilotes_de(tours)), (t for t in tours if t.get("temps"))):
-        if t.get("complet") and x["note"] in ("", "Lent", "Trafic", "Pluie"):
-            eau = x["note"] == "Pluie"
+        # un drapeau jaune ailleurs sur le circuit n'empêche pas un record : un tour vraiment ralenti sort tout seul de la liste
+        if t.get("complet") and not t.get("invalide") and x["note"] not in ("Stand", "Sortie"):
+            eau = tour_mouille(t) or (t.get("pluie_pct") or 0) > 0
             res[eau].append({**{k: x[k] for k in ("n", "s", "sec", "age", "l", "e")}, "qui": t.get("pilote") or "Pilote", "eau": eau})
     return [sorted(x, key=lambda t: t["s"])[:n] for x in res]
 
