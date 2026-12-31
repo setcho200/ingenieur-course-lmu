@@ -224,3 +224,12 @@ html:not(.grand) .pn{grid-column:span 12}html:not(.grand) .pn.lar{grid-column:sp
 #rail #maj-rail.neuf{background:#ff9a2e;color:#1a0d00;border-left-color:#ff9a2e;font-weight:800;box-shadow:0 0 18px #ff9a2e99}#rail #maj-rail.neuf:hover{background:#ffb45e;color:#1a0d00}#maj-rail.neuf .ic{stroke:#1a0d00}
 #maj.neuf{background:#ff9a2e;color:#1a0d00;font-weight:700;padding:10px 16px;border-radius:6px;box-shadow:0 0 24px #ff9a2e66}#maj.neuf .bt{background:#1a0d00;border-color:#1a0d00;color:#ffd9ad;min-height:36px;font-size:14px}
 @media(max-width:1250px){html:not(.grand) .dt{font-size:12px}html:not(.grand) .dt td,html:not(.grand) .dt th{padding-left:4px;padding-right:4px}}
+
+/* Ce que le jeu ne dit pas, et les tableaux lus par l'IA */
+.duel{color:var(--acte)}.nt.al{color:var(--alerte)}
+.pn header .lu{color:#8fcbf5;font-weight:600}
+.hyps{display:grid;gap:11px;margin-top:10px}.hyps>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,26%) 52px;gap:3px 12px;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--bord)}
+.hyps b{font-size:14px}.hyps i{height:9px;border-radius:3px;background:linear-gradient(90deg,var(--k) var(--n),#1c3530 var(--n))}.hyps strong{font-size:17px;text-align:right}.hyps span{grid-column:1/-1;color:var(--doux);font-size:13.5px;line-height:1.35}
+.pts{margin:8px 0 10px;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.38}.pts li::marker{color:var(--acte)}
+.dt.txt td{white-space:normal;vertical-align:top;line-height:1.35;padding-top:6px;padding-bottom:6px}.cia{margin-top:9px;font-size:14px;line-height:1.38}.cia b{color:var(--acte)}.fdit.ti{min-height:0}
+.bil{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:10px}.bil dt{color:var(--doux);font-size:12.5px;margin-bottom:3px}.bil dd{font-size:14px;line-height:1.38}.bil>div{border-left:3px solid #35e08a;padding-left:10px}.bil .perdu{border-color:#ffb45e}.bil .suite{border-color:var(--acte)}

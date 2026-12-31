@@ -16,9 +16,9 @@ const venue = (k) => Object.keys(VENUES).find((p) => k.startsWith(VENUES[p][0]))
 // Une tuile sans données ne laisse pas de trou : ses voisines de rangée prennent la place. Une tuile oubliée ici se range à la fin.
 const DEFAUT = {
   direct: [
-    ['La course', [['Relais', 14], ['Bilan des relais', 10], ['Classement', 15], ['Piste', 9], ['Prochains arrêts', 12], ['Face à ton rival', 12], ['Temps au tour', 24]]],
-    ['Ton prochain arrêt', [['Arrêt au stand', 13], ['Énergie', 11], ['Pneus', 8], ['Âge des pneus', 10], ['Météo', 6]]],
-    ['Tes tours', [['Tour par tour', 13], ['Mes meilleurs tours', 11], ['Préparation : Vitesse sur un tour', 16], ['Préparation : Plan du circuit', 8]]],
+    ['La course', [['Relais', 14], ['Bilan des relais', 10], ['Classement', 15], ['Piste', 9], ['Prochains arrêts', 12], ['Face à ton rival', 12], ['Ce que prépare ton rival', 12], ['Temps au tour', 12]]],
+    ['Ton prochain arrêt', [['Ta situation', 12], ['Dans trois tours', 12], ['Arrêt au stand', 13], ['Énergie', 11], ['Pneus', 8], ['Âge des pneus', 10], ['Météo', 6]]],
+    ['Tes tours', [['Tour par tour', 13], ['Mes meilleurs tours', 11], ['Ton dernier relais', 24], ['Toi ou la piste', 12], ['Où ça passe', 12], ['Préparation : Vitesse sur un tour', 16], ['Préparation : Plan du circuit', 8]]],
     ['Ta stratégie et tes essais', [['Préparation : Hypothèses', 7], ['Préparation : Stratégies de pneus', 17], ['Préparation : Essais', 14], ['Préparation : Comparaison', 10], ['Préparation : Tour par tour', 24]]],
     ['Ce qui s\'est passé', [['Journal', 24]]]],
   preparer: [
@@ -95,7 +95,7 @@ function disposer() { // applique la disposition choisie à la page qui vient d'
   }
   T.filter((e) => !D[e.dataset.k]).forEach((e) => { // une tuile jamais vue (un essai vient d'arriver...) : en bas, à sa taille normale
     const w = +e.style.getPropertyValue('--w'); e.style.gridColumn = 'span ' + w; e.style.alignSelf = 'start';
-    const S_ = D[{ 'Prochains arrêts': 'Classement', 'Âge des pneus': 'Pneus', 'Face à ton rival': 'Piste' }[e.dataset.k]], sous = S_ && !S_.off ? S_ : null; // arrivée après coup sur un dashboard déjà réglé : bien en vue, sous le classement
+    const S_ = D[{ 'Prochains arrêts': 'Classement', 'Âge des pneus': 'Pneus', 'Face à ton rival': 'Piste', 'Ce que prépare ton rival': 'Classement', 'Ta situation': 'Relais' }[e.dataset.k]], sous = S_ && !S_.off ? S_ : null; // arrivée après coup sur un dashboard déjà réglé : bien en vue, sous le classement
     D[e.dataset.k] = { x: 0, y: sous ? sous.y + sous.h : Math.max(0, ...Object.values(D).map((t) => t.y + t.h)), w, h: Math.max(H_MINI, Math.ceil((e.scrollHeight + ESPACE + 2) / CRAN)) }; if (sous) { const n = D[e.dataset.k]; Object.values(D).forEach((t) => { if (t !== n && t !== sous && t.y >= n.y) t.y += n.h; }); } e.style.alignSelf = '';
   });
   poser(ranger(cloner(D), T.map((e) => e.dataset.k)));

@@ -17,7 +17,7 @@ TITRES = {
     "attaque": "Elle va accélérer",
     "baisse": "Elle va perdre du rythme",
     "garde": "Elle gardera ses pneus à l'arrêt",
-    "normal": "Elle suit son plan, rien de spécial",
+    "normal": "Elle suit son plan",
 }
 REGLES = {
     "economise": "elle s'arrêtera plus tard que le tour prévu",
@@ -31,6 +31,12 @@ REGLES = {
 
 def _s(x, n=1):
     return f"{x:.{n}f}".replace(".", ",")
+
+
+def chrono(s):
+    """95.42 → « 1:35,4 », comme à l'écran : l'IA recopie ce qu'elle lit."""
+    d = round(s * 10)
+    return f"{d // 600}:{d % 600 // 10:02d},{d % 10}"
 
 
 def _propres(v, apres=-1e12, avant=1e12):
@@ -73,10 +79,10 @@ def indices(suivi, l, prevu, ecart=None):
     if len(P) >= 6:
         a, b = median(P[-6:-3]), median(P[-3:])
         eux = [median(q[-3:]) / median(q[-6:-3]) - 1 for q in (_propres(x) for x in _classe(suivi, v)) if len(q) >= 6]
-        res.append(f"rythme : {_s(b, 2)} s sur ses 3 derniers tours, {_s(a, 2)} s sur les 3 d'avant ({b - a:+.2f} s".replace(".", ",")
+        res.append(f"rythme : {chrono(b)} sur ses 3 derniers tours, {chrono(a)} sur les 3 d'avant ({b - a:+.2f} s".replace(".", ",")
                    + (f" ; le reste de la classe {median(eux) * a:+.2f} s)".replace(".", ",") if len(eux) >= 3 else ")"))
     elif P:
-        res.append(f"rythme : {_s(median(P), 2)} s sur ses {len(P)} tours propres")
+        res.append(f"rythme : {chrono(median(P))} sur ses {len(P)} tours propres")
     e = suivi.dernier["session"].get("est_course")
     cle, reste, nom = ("conso_ve", l.get("energie_virtuelle_pct"), "énergie")
     if not any(c.get(cle) for c in v.conso):

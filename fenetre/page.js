@@ -96,7 +96,7 @@ function modifier(f) { const P = plan(), avant = cloner(P); if (f(P) === false) 
 const BORNES = { tour: [40, 600], conso: [0.3, 40], usure: [0, 1], max: [0.5, 24] };
 const regler = (k) => (v) => { const P = plan(), d = +v; P.hyp[k] = +borne(hypotheses(P)[k][0] + d, ...BORNES[k]).toFixed(4); sauver(); rendre(); };
 const ACT = {
-  ...ACT_TUILES, ...ACT_COURSES, ...ACT_VOITURE, ...ACT_REGLAGES,
+  ...ACT_TUILES, ...ACT_COURSES, ...ACT_VOITURE, ...ACT_REGLAGES, ...ACT_CACHEES,
   retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
   ajouter() { const n = $('nv').value.trim(); if (n && !E.fiche.pil.includes(n)) E.fiche.pil.push(n); rendre(); $('nv')?.focus(); },
   creer() { E.plans.push(nouveauPlan(E.fiche)); E.i = E.plans.length - 1; sauver(); aller('preparer'); },
@@ -142,7 +142,7 @@ $('page').addEventListener('keydown', (ev) => {
 });
 $('page').addEventListener('change', async (ev) => {
   const f = ev.target.dataset.f, v = ev.target.value; if (!f) return;
-  if (f === 'face') { E.face = v; ev.target.blur(); rendre(); return; }
+  if (f === 'face') { E.face = v; ev.target.blur(); rendre(); pont().suivre_rival(rivalChoisi()); return; }
   if (f === 'ref') { E.ref = v; ev.target.blur(); rendre(); return; }
   if (f === 'duree-rapide') { E.rapideT = +v; E.sel = E.avant = null; chargerRapide().then(rendre); return; }
   if (f.startsWith('h-')) { // une hypothèse écrite à la main : 1:25,7 ; 85,7 ; 2,45 ; 3 h 30

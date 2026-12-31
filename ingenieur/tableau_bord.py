@@ -151,6 +151,32 @@ def _classement(suivi, moi):
     return f"CLASSEMENT {nom_classe(moi.get('classe'))} :\n" + "\n".join(lignes) if len(lignes) > 1 else ""
 
 
+def _caches(suivi, moi, visee):
+    """Ce que le jeu ne dit pas et que l'écran montre : toi ou la piste, où ça passe, l'écart dans trois tours, virage par virage."""
+    from ingenieur.tableau import _sans_risque
+    from telemetrie import depassements, ecart_prevu, face_a_face, temoins
+    e, L = suivi.instantane(), []
+    course = (e.get("session") or {}).get("est_course")
+    x = _sans_risque(temoins.analyser, suivi)
+    if x and x["moi"] is not None:
+        L.append("TOI OU LA PISTE (mon rythme face à celui des autres, depuis le début du relais) : " + x["dit"])
+    x = course and _sans_risque(lambda: depassements.carte(suivi, face_a_face.morceaux(suivi.carte)))
+    if x and x["n"]:
+        L.append("OÙ ÇA PASSE (dépassements vus dans ma classe) : " + x["dit"])
+    lignes = [l for l in e["classement"] if l.get("classe") == moi.get("classe")]
+    i = next((k for k, l in enumerate(lignes) if l.get("est_joueur")), 0)
+    voisins = lignes[max(0, i - 1):i] + lignes[i + 1:i + 2]
+    voisins += [visee] if visee and visee in lignes and visee not in voisins else []
+    face = _sans_risque(face_a_face.classe, suivi, lignes[:i][::-1], lignes[i + 1:], course) or {"v": {}}
+    x = course and _sans_risque(ecart_prevu.prevoir, suivi) or {"v": {}}
+    for l in voisins:
+        f, e = face["v"].get(l["_id"]) or face["v"].get(str(l["_id"])) or {}, x["v"].get(str(l["_id"])) or {}
+        dit = [y for y in (f.get("dit") if f.get("g") else None, e.get("dit") if e.get("b") else None) if y]
+        if dit:
+            L.append(f"FACE À {l.get('voiture')} (P{l.get('position_classe')}) : " + " ".join(dit))
+    return "\n".join(L)
+
+
 def voiture_visee(question, precedents, classement):
     """La voiture qu'il nomme, ou celle dont on parlait s'il dit « lui », « il »."""
     l = nommee(question, classement)
@@ -188,5 +214,6 @@ def bloc(suivi, question=None, precedents=()):
         if x and (not y or x[0].get("_id") != y[0].get("_id")):
             L.append(f"{nom} MOI EN PISTE, autre classe, plus près : {_qui(x[0])}, à {x[1]:.1f} s.")
     L.append(_classement(suivi, moi))
+    L.append(_caches(suivi, moi, visee))
     L = [x for x in L if x]
     return "DASHBOARD (ce qu'il voit à l'écran ; les écarts en piste ne disent pas qui est devant au classement) :\n" + "\n".join(L) if L else ""

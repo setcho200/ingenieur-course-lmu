@@ -64,7 +64,7 @@ REGLAGES = (  # (carte de la page Réglages, nom affiché, section, clé, [(vale
     ("ingenieur", "Pressions des pneus", "ingenieur", "pression", [("kPa", "kPa"), ("psi", "psi"), ("bar", "bar")], ""),
     ("ingenieur", "Tableaux lus par l'IA", "tableaux_ia", "auto",
      [("non", "Avec le bouton « Actualiser »"), ("oui", "Avec le bouton, et toute seule à chaque tour")],
-     "PRECISION"),
+     "Une lecture envoie environ 3 000 jetons à ton IA. Toute seule, elle lit au plus une fois par tour et par minute."),
     ("appli", "Taille de l'affichage", "interface", "taille",
      [("0.92", "Compact"), ("1.0", "Normal"), ("1.12", "Grand")], ""),
     ("appli", "Radio à l'ouverture", "radio", "auto",

@@ -11,6 +11,7 @@ import threading
 import time
 
 from telemetrie import arrets, depassements, ecart_prevu, face_a_face, paris, temoins
+from telemetrie.ecarts import classe_a_energie
 
 AUTO_S = 60              # au plus une lecture automatique par minute, et seulement s'il y a un tour de plus
 ECHEC_S = 300            # une IA en panne n'est pas rappelée toutes les minutes
@@ -133,17 +134,19 @@ def texte_relais(suivi, num):
     pilotes = tableau.pilotes_de(suivi.tours_joueur) or ["Pilote"]
     tous = [t for t in suivi.tours_joueur if t.get("temps")]
     faits = {r["num"]: r for r in tableau.relais_faits(tous, pilotes)}
+    unite = "% d'énergie" if classe_a_energie(suivi.dernier["joueur"].get("classe")) else "L"
     r, avant, tours = faits[num], faits.get(num - 1), [t for t in tous if t["relais"] == num]
 
     def ligne(r):
-        s = lambda x, n=2: "n.c." if x is None else f"{x:.{n}f}".replace(".", ",")
-        return (f"tours {r['de']} à {r['a']}, moyenne {s(r['moyen'])} s, meilleur {s(r['meilleur'])} s, irrégularité {s(r['regularite'])} s, "
-                f"conso {s(r['conso'])} par tour, gomme perdue {s(r['usure'])} % par tour, pneus {'neufs' if r['neufs'] else 'déjà roulés' if r['neufs'] is False else 'n.c.'}")
+        s = lambda x: "n.c." if x is None else f"{x:.2f}".replace(".", ",")
+        c = lambda x: "n.c." if x is None else paris.chrono(x)
+        return (f"tours {r['de']} à {r['a']}, moyenne {c(r['moyen'])}, meilleur {c(r['meilleur'])}, irrégularité {s(r['regularite'])} s, "
+                f"conso {s(r['conso'])} {unite} par tour, gomme perdue {s(r['usure'])} % par tour, pneus {'neufs' if r['neufs'] else 'déjà roulés' if r['neufs'] is False else 'n.c.'}")
     t = [f"Relais {num} : {ligne(r)}."]
     if avant:
         t.append(f"Relais d'avant : {ligne(avant)}.")
-    t.append("Tours : " + " ; ".join(
-        f"{x['num']} {x['temps']:.2f}".replace(".", ",") + "".join(f" ({m})" for k, m in (
+    t.append("Tour par tour : " + " ; ".join(
+        f"tour {x['num']} {paris.chrono(x['temps'])}" + "".join(f" ({m})" for k, m in (
             ("sortie_stands", "sortie des stands"), ("entree_stands", "rentrée"), ("jaune", "drapeau jaune"), ("invalide", "invalidé"), ("choc", "choc"))
             if x.get(k)) + (f" ({x['trafic_s']:.0f} s dans le trafic)" if (x.get("trafic_s") or 0) >= 5 else "") for x in tours[-40:]))
     places = [x["position_classe"] for x in tours if x.get("position_classe")]
@@ -347,7 +350,7 @@ def pour_ia(suivi):
         v = suivi.voitures.get(id_)
         if v:
             c, n, t = l["h"][0]
-            res.append(f"{v.voiture} (à son tour {l['tour']}) : {paris.TITRES[c].lower()}, {n} %" + (f", car {t}" if t else ""))
+            res.append(f"{v.voiture} (à son tour {l['tour']}) : {paris.TITRES[c].lower()}, {n} %" + (f", car {t[0].lower()}{t[1:].rstrip('.')}" if t else ""))
     if not res:
         return ""
     j, f, _ = suivi.paris.score()
