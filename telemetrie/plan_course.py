@@ -385,6 +385,8 @@ def _avec_stock(trains, depart, args):
         r = essai(depart)
         if r["trains_prevus"] == trains:        # le stock est juste employé : aucun autre plan ne fait mieux
             return r
+        if r["trains_prevus"] < trains and essai(0.8 * depart)["trains_prevus"] > trains:
+            return _reste_du_stock(r, trains, args)      # un prix à peine plus bas dépasserait déjà : le stock ne tombe pas juste
     bon = essai(0.0)
     if bon["trains_prevus"] <= trains:
         return bon
@@ -403,7 +405,41 @@ def _avec_stock(trains, depart, args):
             haut, bon = (bas + haut) / 2, x
         else:
             bas = (bas + haut) / 2
-    return bon
+    return _reste_du_stock(bon, trains, args)
+
+
+def _reste_du_stock(r, trains, args):
+    """Le prix par train laisse parfois un train inutilisé (à un prix il en manque, juste au-dessus il en reste). Les arrêts
+    ne bougent plus : on cherche seulement auxquels monter les trains, tous comptés."""
+    restant, _, _, age, arret, deg, _, age_maxi, *_ = args
+    tours = [a["dans_tours"] for a in r["arrets"]] + [int(restant)]
+    prix = arret["pneus_s"] + arret.get("froid_s", PNEUS_FROIDS_S)
+
+    def use(age0, n):
+        fin = age0 + n
+        return deg * (fin * (fin - 1) - age0 * (age0 - 1)) / 2 + 30.0 * max(0, fin - max(age0, age_maxi))
+    # plans[i] : le meilleur plan dont le dernier train monté l'est à l'arrêt i (-1 : celui d'aujourd'hui), par nombre de trains
+    plans = {-1: (0.0, ())}
+    finir = lambda i, c: c + (use(age, tours[-1]) if i < 0 else use(0, tours[-1] - tours[i]))
+    choix = [(finir(-1, 0.0), ())]
+    for _ in range(trains):
+        plans = {k: min((c + prix + (use(age, tours[k]) if i < 0 else use(0, tours[k] - tours[i])), l + (k,)) for i, (c, l) in plans.items() if i < k)
+                 for k in range(len(tours) - 1) if any(i < k for i in plans)}
+        choix += [(finir(i, c), l) for i, (c, l) in plans.items()]
+    avant, dernier, t = 0.0, None, tuple(i for i, a in enumerate(r["arrets"]) if a["pneus"])
+    for k in t:
+        avant += prix + (use(age, tours[k]) if dernier is None else use(0, tours[k] - tours[dernier]))
+        dernier = k
+    avant = finir(-1 if dernier is None else dernier, avant)
+    mieux, l = min(choix)
+    if avant - mieux < 1.0:
+        return r
+    for i, a in enumerate(r["arrets"]):
+        if a["pneus"] != (i in l):
+            a["pneus"], a["pneus_ecart_s"] = i in l, None
+    if r["box"]:
+        r["pneus"] = r["arret"]["pneus"] = r["arrets"][0]["pneus"]
+    return {**r, "trains_prevus": len(l), "cout_s": round(r["cout_s"] - avant + mieux, 2)}
 
 
 def _etape(C, E, fixe, plein, gomme, p_fcy):

@@ -98,6 +98,11 @@ class Plan(unittest.TestCase):
         self.assertEqual(couts, sorted(couts))              # moins de pneus : jamais plus rapide
         self.assertLess(couts[0], couts[-1])
 
+    def test_aucun_train_oublie(self):
+        for trains in range(1, 5):
+            r = self.plan(trains)
+            self.assertEqual(sum(a["pneus"] for a in r["arrets"]), min(trains, len(r["arrets"])), trains)
+
     def test_le_prix_garde_evite_de_tout_refaire(self):
         r = self.plan(2)
         self.assertEqual(self.plan(2, rarete=r["rarete_s"])["arrets"], r["arrets"])
