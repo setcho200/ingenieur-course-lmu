@@ -1,7 +1,7 @@
 """Mise à jour automatique : l'appli trouve la dernière version publiée sur GitHub, la télécharge et l'installe.
 
-- Elle cherche peu après l'ouverture, puis toutes les 30 minutes. Jamais pendant que LMU ou la radio tourne : 180 Mo de
-  téléchargement gêneraient la connexion au jeu. Un téléchargement interrompu reprend où il en était.
+- Elle cherche peu après l'ouverture, puis toutes les 30 minutes, ou quand on clique sur « Rechercher une mise à jour ».
+  Elle ne télécharge jamais pendant que LMU ou la radio tourne : 180 Mo gêneraient la connexion au jeu. Un téléchargement interrompu reprend où il en était.
 - Le fichier est comparé à l'empreinte donnée par GitHub : un fichier abîmé n'est jamais lancé.
 - Elle s'installe au lancement suivant de l'appli, sauf si LMU est ouvert (appli relancée en pleine course), ou tout de
   suite avec le bouton « Installer ». Une appli ouverte n'est jamais coupée toute seule.
@@ -159,60 +159,88 @@ class MiseAJour:
     def __init__(self, version, occupe=lambda: False):
         self.version = version
         self._occupe = occupe           # vrai : la radio tourne
-        self._arret = threading.Event()
-        self.etape, self.nouvelle = "", ""      # "", telechargement, prete, ratee, a_la_main
+        self._arret, self._reveil = threading.Event(), threading.Event()
+        self._demandee = False          # l'utilisateur a cliqué sur « Rechercher une mise à jour »
+        self._fil = None
+        # "" (pas encore cherché), recherche, a_jour, hors_ligne ; puis, une nouvelle version étant sortie :
+        # attente (jeu ouvert), telechargement, echec, prete, ratee, a_la_main
+        self.etape, self.nouvelle, self.recu_pct = "", "", 0
         p = _lire()
         self.faite = bool(p.get("essayee")) and p.get("version") == version    # on sort tout juste de l'installation
 
     def etat(self):
-        return {"etape": self.etape, "version": self.nouvelle, "faite": self.faite}
+        return {"etape": self.etape, "version": self.nouvelle, "pct": self.recu_pct, "faite": self.faite}
 
     def demarrer(self):
         if getattr(sys, "frozen", False):       # le code lancé avec Python se met à jour avec git
-            threading.Thread(target=self._boucle, daemon=True, name="miseajour").start()
+            self._fil = threading.Thread(target=self._boucle, daemon=True, name="miseajour")
+            self._fil.start()
 
     def arreter(self):
         self._arret.set()
+        self._reveil.set()
+
+    def rechercher(self):
+        """Le bouton : cherche tout de suite, même si le jeu est ouvert (chercher ne pèse rien, télécharger si)."""
+        if self._fil is None:
+            return "Lancée depuis le code, l'appli ne se met pas à jour toute seule."
+        if self.etape not in ("recherche", "telechargement"):
+            self._demandee = True
+            if not self.nouvelle:
+                self.etape = "recherche"
+            self._reveil.set()
+        return None
 
     def _gene(self):
         return self._arret.is_set() or self._occupe() or diagnostic.jeu_lance()
 
     def _boucle(self):
         pause = PREMIERE_S
-        while not self._arret.wait(pause):
-            pause = OCCUPE_S
-            try:
-                if not self._gene():
-                    self.chercher()
-                    pause = PAUSE_S
-            except Interrompu:
-                pass
-            except Exception as err:    # pas de réseau, GitHub en panne, disque plein : on réessaiera
-                print(f"Mise à jour : {type(err).__name__}: {err}")
-                pause = OCCUPE_S * 5
+        while not self._arret.is_set():
+            self._reveil.wait(pause)
+            self._reveil.clear()
+            if not self._arret.is_set():
+                pause = self._passer()
+
+    def _passer(self):
+        """Une recherche ; renvoie le temps à attendre avant la suivante."""
+        demandee, self._demandee = self._demandee, False
+        if self.etape == "attente" and not demandee and self._gene():
+            return OCCUPE_S         # version déjà connue : inutile de redemander à GitHub tant que le jeu est ouvert
+        try:
+            self.chercher()
+        except Interrompu:
+            self.etape = "attente"
+        except Exception as err:    # pas de réseau, GitHub en panne, disque plein : on réessaiera
+            print(f"Mise à jour : {type(err).__name__}: {err}")
+            if self.etape not in ("prete", "ratee", "a_la_main"):     # déjà téléchargée : elle reste à installer
+                self.etape = "echec" if self.nouvelle else "hors_ligne"
+            return OCCUPE_S * 5
+        return OCCUPE_S if self.etape == "attente" else PAUSE_S
 
     def chercher(self):
         import httpx
         with httpx.Client(timeout=20, follow_redirects=True) as client:
             r = client.get(ADRESSE, headers={"Accept": "application/vnd.github+json"})
-            if r.status_code == 404:    # dépôt en cours de remplacement
+            if r.status_code != 404:    # 404 : dépôt en cours de remplacement
+                r.raise_for_status()
+            a = lire_annonce(r.json()) if r.status_code != 404 else None
+            if a is None or not plus_recente(a["version"], self.version):
+                self.etape, self.nouvelle = "a_jour", ""
+                if a:
+                    _nettoyer()
                 return
-            r.raise_for_status()
-            a = lire_annonce(r.json())
-            if a is None:
-                return
-            if not plus_recente(a["version"], self.version):
-                self.etape = self.nouvelle = ""
-                _nettoyer()
-                return
+            self.nouvelle = a["version"]
             if not installee():
-                self.etape, self.nouvelle = "a_la_main", a["version"]
+                self.etape = "a_la_main"
                 return
             p = prete(self.version)
             if not p or (p["version"], p["sha256"]) != (a["version"], a["sha256"]):
-                self.etape, self.nouvelle = "telechargement", a["version"]
+                if self._gene():
+                    raise Interrompu
+                self.recu_pct, self.etape = 0, "telechargement"
                 p = self._telecharger(client, a)
-            self.etape, self.nouvelle = "ratee" if p.get("essayee") else "prete", a["version"]
+            self.etape = "ratee" if p.get("essayee") else "prete"
 
     def _telecharger(self, client, a):
         d = _dossier()
@@ -225,9 +253,11 @@ class MiseAJour:
             with client.stream("GET", a["url"], headers={"Range": f"bytes={deja}-"} if deja else {}) as r:
                 r.raise_for_status()
                 with open(partiel, "ab" if r.status_code == 206 else "wb") as f:
-                    controle = 0.0
+                    controle, recu = 0.0, f.tell() if r.status_code == 206 else 0
                     for morceau in r.iter_bytes(MORCEAU):
                         f.write(morceau)
+                        recu += len(morceau)
+                        self.recu_pct = min(100, recu * 100 // max(1, a["taille"]))
                         if time.monotonic() > controle:     # chercher le jeu prend un instant : pas à chaque morceau
                             if self._gene():
                                 raise Interrompu
