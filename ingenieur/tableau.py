@@ -372,7 +372,9 @@ def _age_pneus(suivi):
 
 
 def usure_essais(liste):
-    """La droite d'usure des essais de la voiture du dernier essai (jamais mêlée à une autre ni à la fausse course)."""
+    """La droite d'usure des essais de la voiture du dernier essai (jamais mêlée à une autre ni à la fausse course).
+    Les qualifications n'y comptent pas."""
+    liste = [e for e in liste if not e["qualif"]]
     ref = next((e for e in liste if not e["simulation"]), liste[0] if liste else None)
     les = [e for e in liste if e["voiture"] == ref["voiture"] and bool(e["simulation"]) == bool(ref["simulation"])] if ref else []
     p, gardes = usure.pente([[(a, corr) for a, _, corr in e["l"]] for e in les])
@@ -601,6 +603,11 @@ def revoir(c):
 
 
 # ====================================================================== préparer
+def en_qualif(type_):
+    """Une qualification : réservoir presque vide et tour à fond, rien d'un relais de course."""
+    return (type_ or "").startswith("qualif")
+
+
 def essais(archives, circuit, voiture=None):
     """Les relais déjà roulés sur ce circuit (au moins 3 tours propres), du plus récent au plus ancien."""
     res = []
@@ -616,7 +623,7 @@ def essais(archives, circuit, voiture=None):
                 continue
             courbe = (c.get("vitesses") or {}).get(str(r["num"])) or {}
             res.append({
-                "id": f"{nom}/{r['num']}", "date": c.get("debut"), "type": c.get("type"), "simulation": c.get("simulation"),
+                "id": f"{nom}/{r['num']}", "date": c.get("debut"), "type": c.get("type"), "qualif": en_qualif(c.get("type")), "simulation": c.get("simulation"),
                 "voiture": modele(c.get("voiture")), "pilote": pilotes[r["d"]], "relais": r["num"], "ecartes": len(tous) - len(les), "piste": _r(_moy([t.get("temp_piste_c") for t in les]), 0),
                 # Âge des pneus, temps, temps sans le poids de l'essence (sinon la voiture qui s'allège cache l'usure)
                 "l": [[t.get("age_pneus") or i + 1, round(t["temps"], 3),

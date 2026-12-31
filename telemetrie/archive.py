@@ -181,6 +181,13 @@ class Archives:
         self.dossier = dossier
         self._lues = {}   # nom -> (date du fichier, contenu)
 
+    def version(self):
+        """Change dès qu'un tour est rangé : la page relit alors les essais."""
+        try:
+            return max((f"{x.stat().st_mtime_ns}" for x in self.dossier.glob("*.json")), default="")
+        except OSError:                 # un fichier vient d'être remplacé : on relira dans 2 s
+            return ""
+
     def toutes(self):
         res = []
         for chemin in sorted(self.dossier.glob("*.json"), reverse=True) if self.dossier.is_dir() else []:

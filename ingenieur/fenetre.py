@@ -130,7 +130,9 @@ class Pont:
         self._ferme = threading.Event()
         self._suivi_seul = None         # course suivie sans la voix (l'équipe au muret)
         self._suivi_refuse = False      # il a arrêté l'enregistrement : on ne le relance pas tout seul
+        self._prepa = None              # (circuit, texte) : la course préparée, telle que la page la calcule, pour la voix
         self._essais = None             # ce que la session en cours a déjà rangé, pour l'accueil
+        self._lu = ""                   # repère du dernier tour rangé
         self._cerveau = None            # IA de l'assistant écrit, ouverte à la première question
         self._cerveau_cfg = None
         self._demande = {}              # {id, page, texte, action, fini, erreur}
@@ -176,7 +178,7 @@ class Pont:
                 "regle": self._cfg.get("interface", "regle") == "oui",
                 "taille": self._cfg.get("interface", "taille"),
                 "suivi": self._suivi() is not None,
-                "essais": self._essais,
+                "essais": self._essais, "lu": self._lu,
                 "demande": dict(self._demande) if self._demande else None,
                 "controle": self._controle.bilan() if self._controle else None,
                 "export": self._export["etat"] if self._export else None,
@@ -462,6 +464,10 @@ class Pont:
         if circuit not in [c for c, _, _ in self.circuits()]:
             return None
         return tableau.preparer(self._archives.toutes(), circuit, voiture or None)
+
+    def preparation(self, circuit, texte):
+        """Le plan de la course préparée, relu par la page à chaque tour : l'ingénieur le connaît à la radio pendant les essais."""
+        self._prepa = (circuit, str(texte)[:20000]) if circuit and texte else None
 
     def plans(self):
         """Les plannings enregistrés, dans l'ordre où ils ont été créés."""
@@ -917,7 +923,9 @@ class Pont:
                         self._verifier_jeu()
                         if self._lampes["jeu"]["ok"] and not self._suivi_refuse:
                             self.suivre()
-                    self._essais = self._resumer_essais()
+                    self._essais, self._lu = self._resumer_essais(), self._archives.version()
+                    if suivi := self._suivi():
+                        suivi.preparation = self._prepa
                     self._lancer_toute_seule()
                 if n % 8 == 0 and time.monotonic() < self._connexion_jusqua and not self._lampes["claude"]["ok"]:
                     self._verifier_claude(discret=True)
@@ -931,7 +939,7 @@ class Pont:
             self.rouler()
 
     def _resumer_essais(self):
-        """{circuit, course, tours, avant} : les tours propres gardés dans cette session, et ce que les
+        """{circuit, course, qualif, tours, avant} : les tours propres gardés dans cette session, et ce que les
         sessions passées ont déjà appris sur ce circuit avec cette voiture. None si rien n'est suivi."""
         suivi = self._suivi()
         if suivi is None or suivi.memoire is None or not suivi.pret():
@@ -939,7 +947,7 @@ class Pont:
         with suivi._verrou:
             s, connu = suivi.dernier["session"], suivi.acquis
             return {"circuit": tableau.nom_court(s.get("circuit"), s.get("longueur_circuit_m")),
-                    "course": bool(s.get("est_course")), "tours": sum(bool(t.get("propre")) for t in suivi.tours_joueur),
+                    "course": bool(s.get("est_course")), "qualif": tableau.en_qualif(s.get("type")), "tours": sum(bool(t.get("propre")) for t in suivi.tours_joueur),
                     "avant": connu.get("tours", 0)}
 
     # ------------------------------------------------------------------ vérifications
