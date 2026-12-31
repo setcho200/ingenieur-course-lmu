@@ -187,7 +187,7 @@ class TestFenetre(unittest.TestCase):
         fiche.write_text("{}", encoding="utf-8")
         self.assertIsNone(self.pont.agir("donnees", "effacer_donnees"))
         self.assertTrue(fiche.exists())
-        self.assertIn(["effacer_donnees", "Confirmer : tout effacer"], self.pont.panneau("donnees")["boutons"])
+        self.assertIn(["effacer_donnees", "Confirmer (temps et arrêts gardés)"], self.pont.panneau("donnees")["boutons"])
         self.assertIsNone(self.pont.agir("donnees", "effacer_donnees"))
         self.assertFalse(fiche.exists())
         self.assertIn(["effacer_donnees", "Effacer ces données"], self.pont.panneau("donnees")["boutons"])
@@ -229,7 +229,7 @@ class TestFenetre(unittest.TestCase):
 
     def test_page_complete(self):
         page = fenetre.dossier_page()
-        for nom in ("index.html", "style.css", "outils.js", "endurance.js", "arret.js", "courses.js", "tuiles.js", "page.js", "polices/Saira.woff2"):
+        for nom in ("index.html", "style.css", "outils.js", "endurance.js", "arret.js", "pneus.js", "courses.js", "tuiles.js", "page.js", "polices/Saira.woff2"):
             self.assertTrue((page / nom).exists(), nom)
 
     def test_tache_en_echec_ne_bloque_pas(self):

@@ -6,7 +6,9 @@ SEUL endroit de l'appli qui envoie des données de course ailleurs qu'à l'IA, e
   lire un depuis l'appli, même avec un code.
 - Ce qui est effacé, APRÈS avoir vérifié l'empreinte du fichier reçu : les carnets envoyés et la boîte noire. La boîte
   noire n'est pas envoyée (des centaines de Mo, l'espace gratuit fait 1 Go) : la fenêtre le dit avant de confirmer.
-- Ce qui reste : courses, mémoire des essais, circuits, historique, radio, réglages. Les prévisions s'en servent.
+- Ce qui reste : courses, mémoire des essais, circuits, historique, radio, réglages. Les prévisions s'en servent, et le pilote
+  veut retrouver ses temps et ses arrêts à son retour sur un circuit. courses/ garde TOUS les tours, même lents : le coût de
+  la chauffe et des tours de sortie en est recalculé. Une mesure utile plus tard ne va donc jamais seulement dans le carnet.
 """
 
 import hashlib

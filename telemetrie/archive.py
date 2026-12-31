@@ -145,6 +145,7 @@ def contenu(suivi):
         "tours": [{k: v for k, v in t.items() if not k.startswith("_")} for t in suivi.tours_joueur if t.get("temps")],
         "arrets": list(moi.arrets_mesures) if moi else [], "cout_arret": cout,
         "voitures": {str(l["_id"]): {"nom": l.get("voiture"), "position": l.get("position_classe")} for l in lignes},
+        "pneus_total": e.get("pneus_total"), "pneus_inventaire": e.get("pneus_inventaire"), "pneus_montes": suivi.pneus_montes,
         "capacite_l": (e.get("carburant") or {}).get("capacite_l"),
         "virages": [{"nom": suivi.nom_virage(i + 1), "d": round(z[2]), "debut": round(z[0]), "fin": round(z[1])} for i, z in enumerate(suivi.zones)],
         "numeros": suivi.carte.numeros() if suivi.carte else [],
@@ -193,6 +194,13 @@ class Archives:
     def __init__(self, dossier):
         self.dossier = dossier
         self._lues = {}   # nom -> (date du fichier, contenu)
+
+    def version(self):
+        """Change dès qu'un tour est rangé : la page relit alors les essais."""
+        try:
+            return max((f"{x.stat().st_mtime_ns}" for x in self.dossier.glob("*.json")), default="")
+        except OSError:                 # un fichier vient d'être remplacé : on relira dans 2 s
+            return ""
 
     def toutes(self):
         res = []

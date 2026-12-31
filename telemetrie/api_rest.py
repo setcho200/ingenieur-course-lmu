@@ -83,6 +83,18 @@ def lire_reparation_et_ravitaillement(d):
     return res
 
 
+def lire_stock_pneus(d):
+    """Analyse /rest/garage/UIScreen/TireManagement : le total, et le reste de l'inventaire tel quel pour l'enregistrement."""
+    inv = _chercher(d, "tireInventory")
+    if not isinstance(inv, dict):
+        return {}
+    res = {"pneus_inventaire": inv} if len(json.dumps(inv)) < 4000 else {}
+    n = inv.get("maxAvailableTires")
+    if isinstance(n, (int, float)) and not isinstance(n, bool) and 4 <= n < 200:      # au-delà : pas de limite
+        res["pneus_total"] = int(n)
+    return res
+
+
 def lire_previsions(d, type_session):
     cle = next((v for k, v in SESSIONS_PREVISION.items() if type_session.startswith(k)), "RACE")
     bloc = d.get(cle) if isinstance(d, dict) else None
@@ -114,6 +126,7 @@ class ApiRestLMU(threading.Thread):
         self._verrou = threading.Lock()
         self._arret = threading.Event()
         self._derniere_meteo = 0.0
+        self._stock, self._dernier_stock = {}, None
         self._session_meteo = None      # type de session des prévisions gardées
         self.disponible = False
 
@@ -157,6 +170,13 @@ class ApiRestLMU(threading.Thread):
                         pass
                 if ancien:
                     nouveau["previsions"] = ancien
+                if self._dernier_stock is None or time.monotonic() - self._dernier_stock > 30:
+                    self._dernier_stock = time.monotonic()
+                    try:
+                        self._stock = lire_stock_pneus(_get("/rest/garage/UIScreen/TireManagement")) or self._stock
+                    except Exception:
+                        pass
+                nouveau.update(self._stock)
             with self._verrou:
                 self._donnees = nouveau
             self._arret.wait(self.periode_s)

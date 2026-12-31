@@ -6,8 +6,11 @@ les consignes que le pilote lui a données et le besoin derrière la question (c
 juste avant la question).
 """
 
+import re
+
 from ingenieur import agents, besoin as B, pretraitement, scenarios, tableau_bord
-from ingenieur.contexte import construire_contexte, temps_de_reference
+from ingenieur.contexte import _sans_accents, construire_contexte, temps_de_reference
+from telemetrie.circuits import identifiant
 
 PILOTE = "\n=== PILOTE ===\n"
 
@@ -22,6 +25,21 @@ def separer(tableau):
         avant, apres = tableau.split(PILOTE, 1)
         return avant, apres.strip()
     return tableau, ""
+
+
+_SUR_LA_COURSE = re.compile(r"\b(prepar|cours[ea]|endurance|plan|relais|strateg|arret|plein|autonomie|train|energie|conso|usure|pneus?\b|\d+ ?h(eures?)?\b)")
+
+
+def course_preparee(suivi, question):
+    """Le plan de l'endurance préparée sur ce circuit, si la question en parle. Pendant la course, c'est la stratégie en direct qui compte."""
+    prepa = getattr(suivi, "preparation", None)
+    if not isinstance(prepa, tuple) or not question or not _SUR_LA_COURSE.search(_sans_accents(question)):
+        return ""
+    s = (suivi.dernier or {}).get("session") or {}
+    if s.get("est_course") or (s.get("circuit") and identifiant(s["circuit"], s.get("longueur_circuit_m")) != prepa[0]):
+        return ""
+    return ("\nLA COURSE QU'IL PRÉPARE (pas encore commencée ; recalculée avec ses tours d'essais, jamais avec ceux de qualification ; "
+            "n'en parle que s'il le demande) :\n" + prepa[1])
 
 
 def volume(memoire):
@@ -56,6 +74,7 @@ def tableau(suivi, question, agent=None, memoire=None, cfg=None, autre=None, ave
         bloc = scenarios.bloc(suivi)
         if bloc:
             texte += "\n\n" + bloc
+    texte += course_preparee(suivi, question)
     if autre:
         nom, qa, ra = autre
         texte += (f"\n\nDERNIER ÉCHANGE DU PILOTE AVEC {nom.upper()} : « {qa} » → « {ra} » "
@@ -63,11 +82,12 @@ def tableau(suivi, question, agent=None, memoire=None, cfg=None, autre=None, ave
     return texte + _partie_pilote(question, suivi, memoire)
 
 
-def hors_piste(question, memoire=None, agent=None, dernier_debrief=""):
+def hors_piste(question, memoire=None, agent=None, dernier_debrief="", suivi=None):
     """Le pilote parle à son ingénieur sans être en piste : avant, il n'obtenait qu'un message d'erreur."""
     texte = HORS_PISTE
     if agent:
         texte += f"\nAGENT : {'stratège' if agent == agents.STRATEGIE else 'ingénieur'}"
     if dernier_debrief:
         texte += f"\nDÉBRIEF DE SA DERNIÈRE SESSION : {dernier_debrief}"
+    texte += course_preparee(suivi, question)
     return texte + _partie_pilote(question, None, memoire)
