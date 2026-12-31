@@ -1,4 +1,4 @@
-"""Choix de la source de télémétrie : vrai jeu (LMU) ou fausse course (simulation réaliste)."""
+"""Choix de la source de télémétrie : le vrai jeu (LMU) ou une course enregistrée. La fausse course ne sert qu'aux tests."""
 
 from ingenieur import config
 
@@ -7,7 +7,8 @@ NON = ("non", "no", "0", "false", "off")
 
 def ouvrir_source(nom):
     """« lmu » (le vrai jeu, enregistré dans la boîte noire), « rejeu » (une course enregistrée, fichier donné
-    par [telemetrie] rejeu) ou « simulation » (fausse course)."""
+    par [telemetrie] rejeu) ou « simulation » (fausse course,
+    pour les tests et la vérification de l'exe : jamais proposée dans l'appli)."""
     if nom == "lmu":
         from telemetrie.lecteur_lmu import SourceLMU
         if config.charger().get("telemetrie", "boite_noire", fallback="oui").strip().lower() in NON:
