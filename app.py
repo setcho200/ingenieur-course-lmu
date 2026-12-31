@@ -27,7 +27,7 @@ if sys.stdout is None or sys.stderr is None:
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.13.6"
+VERSION = "0.13.7"
 WEBVIEW2 = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"      # l'installeur officiel de Microsoft
 
 
@@ -154,6 +154,10 @@ def verifier_fenetre(chemin_rapport):
     for section, cle, valeur in (("cerveau", "mode", "api"), ("cerveau", "cle_api", "essai"),
                                  ("ecoute", "modele", "tiny"), ("voix", "choix", "windows")):
         config.modifier(section, cle, valeur)
+    # LMU n'est pas là et l'appli n'a plus de fausse course : sans chiffres, les tuiles ne se modifient pas. Ici seulement, une course simulée.
+    from ingenieur import sources
+    ouvrir = sources.ouvrir_source
+    sources.ouvrir_source = lambda nom: ouvrir("simulation")
     lignes, ok = [], []
 
     def attendre(f, script, secondes=20):

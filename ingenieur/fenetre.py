@@ -137,7 +137,7 @@ class Pont:
         self._cerveau = None            # IA de l'assistant écrit, ouverte à la première question
         self._cerveau_cfg = None
         self._demande = {}              # {id, page, texte, action, fini, erreur}
-        self._archives = Archives(config.dossier() / DOSSIER)
+        self._archives = Archives(config.dossier() / DOSSIER, simulees=False)
         self._session_vue = None        # dernière session ouverte sur Revoir, pour l'assistant
         self._diag = diagnostic.DiagnosticLMU()
         self._carnet = None             # tout ce que l'appli calcule et répond (ingenieur/carnet.py)
@@ -203,8 +203,6 @@ class Pont:
         if cle == "claude":
             self._panneau_ia(p)
         elif cle == "jeu":
-            p["menus"] = [["source", "Que lire ?", self._cfg["telemetrie"]["source"],
-                           [["lmu", "Le Mans Ultimate"], ["simulation", "Une fausse course, pour essayer"]]]]
             en_cours = self._controle and self._controle.bilan()["en_cours"]
             p["boutons"] = [["lancer_jeu", "Lancer le jeu"], ["ne_plus_controler", "Arrêter la vérification"] if en_cours
                             else ["controler", "Vérifier la télémétrie"]]
@@ -530,7 +528,7 @@ class Pont:
             if self._demande and not self._demande["fini"]:
                 return None
             numero = self._demande.get("id", 0) + 1
-            self._demande = {"id": numero, "page": page, "texte": "", "action": None, "fini": False, "erreur": False}
+            self._demande = {"id": numero, "page": page, "texte": "", "action": None, "dite": False, "fini": False, "erreur": False}
 
         def au_fil(morceau):
             with self._verrou:
@@ -545,8 +543,8 @@ class Pont:
             rate = isinstance(r, Exception)
             t, action = (str(r), None) if rate else assistant.separer(r or brut[0])
             with self._verrou:
-                self._demande.update(texte=t or "Je n'ai pas de réponse.", action=action if page == "preparer" else None,
-                                     erreur=rate, fini=True)
+                self._demande.update(texte=t or "Je n'ai pas de réponse.", action=action if assistant.permis(page, action) else None,
+                                     dite=assistant.dite(question, action), erreur=rate, fini=True)
             if self._carnet:
                 self._carnet.noter("echange", ou=page, question=question, tableau=envoye[0], brut=brut[0] or r, dit=None if rate else t,
                                    erreur=t if rate else None, ia=quelle_ia(self._cfg), duree_s=round(time.monotonic() - debut, 1))
@@ -594,12 +592,12 @@ class Pont:
             return self._changer_ia(action, valeur)
         elif action == "tester_ia":
             self._tester_ia()
-        elif action == "pneus":         # cle = le circuit, valeur = {total ou avant : nombre, None pour effacer}
+        elif action == "pneus":         # cle = le circuit, valeur = {nom : nombre, None pour effacer}, voir stock_pneus.LIMITES
             regles = stock_pneus.reglages(config.dossier())
-            r = {**regles.get(cle, {}), **{k: v for k, v in (valeur or {}).items() if k in ("total", "avant")}}
-            if any(v is not None and (isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 200) for v in r.values()):
-                return "Écris un nombre de pneus entre 0 et 200."
-            regles[cle] = {k: v for k, v in r.items() if v}
+            refus = stock_pneus.refuser(valeur or {})
+            if refus:
+                return refus
+            regles[cle] = {k: v for k, v in {**regles.get(cle, {}), **(valeur or {})}.items() if v}
             self._ranger(stock_pneus.FICHIER, regles)
             suivi = self._suivi()
             if suivi is not None:
@@ -663,13 +661,6 @@ class Pont:
             {"claude": self._verifier_claude, "micro": self._verifier_micro}[cle]()
         elif action == "connecter":
             self._connecter()
-        elif action == "source":
-            if valeur not in ("lmu", "simulation"):
-                return "Source inconnue."
-            self._modifier("telemetrie", "source", valeur)
-            self._ne_plus_controler()
-            self._controle = None       # ce résultat parlait de l'autre source
-            self._verifier_jeu()
         elif action == "controler":
             self._controler()
         elif action == "ne_plus_controler":
@@ -1073,7 +1064,7 @@ class Pont:
 
     def _verifier_jeu(self):
         if self._cfg["telemetrie"]["source"] != "lmu":
-            self._lampe("jeu", True, "Fausse course : parfait pour essayer sans le jeu.")
+            self._lampe("jeu", True, "Course enregistrée, relue sans le jeu.")
             return
 
         def fin(r):

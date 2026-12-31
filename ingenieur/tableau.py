@@ -379,7 +379,7 @@ def _age_pneus(suivi):
     except Exception:
         return None
     les = plan_course.tours_pneus(suivi)
-    return {"pente": _r(pente, 4), "source": source, "mouille": all(etiquette(t) == "Pluie" or tour_mouille(t) for t in suivi.tours_joueur if t.get("propre")), "tours": len(les), "changer": (suivi.chauffe_pneus() or {}).get("cout_s", plan_course.PNEUS_FROIDS_S),
+    return {"pente": _r(pente, 4), "source": source, "mouille": all(etiquette(t) == "Pluie" or tour_mouille(t) for t in suivi.tours_joueur if t.get("propre")), "tours": len(les), "changer": plan_course.froid(suivi)["cout_s"],
             "k": _r(k, 4), "g": [[[x["age"], _r(x["temps"], 3), _r(x["carbu"], 1)] for x in les[-60:]]]}
 
 
@@ -678,7 +678,7 @@ def cout_par_defaut(voie_s=None):
     """Un arrêt type tant qu'aucun n'a été mesuré sur ce circuit : arrets_mesures = 0, la page écrit « estimée »."""
     fixe, plein, pneus = plan_course.ARRET_DEFAUT
     return {"voie_s": float(voie_s or plan_course.VOIE_STANDS_DEFAUT_S), "fixe_s": float(fixe), "plein_s": float(plein),
-            "pneus_s": float(pneus), "arrets_mesures": 0}
+            "pneus_s": float(pneus), "arrets_mesures": 0, "voie_connue": voie_s is not None}
 
 
 def preparer(archives, circuit, voiture=None):

@@ -20,11 +20,11 @@ function repartirTrains(L, maxi, prix, deg, vie) {
   return new Set(mieux[1]);
 }
 
-const champPneus = (k, v, nom) => `<label class="hyc seul"><input data-f="pneus-${k}" value="${v ?? ''}" placeholder="n.c." inputmode="numeric" aria-label="${nom}" autocomplete="off"></label>`;
+const champPneus = (k, v, nom) => `<label class="hyc seul"><input data-f="pneus-${k}" value="${v ?? ''}" placeholder="?" inputmode="numeric" aria-label="${nom}" autocomplete="off"></label>`;
 // Le petit tableau. trains : ce que la stratégie affichée veut monter à partir de maintenant.
 function pneusDispo(s, w, veut, libre) {
   if (!s) return '';
-  const src = s.source === 'jeu' ? 'donné par le jeu' : s.source === 'toi' ? `réglé par toi${s.jeu && s.jeu !== s.total ? `, le jeu dit ${s.jeu}` : ''}` : 'le jeu ne l\'a pas donné : écris-le ici';
+  const src = s.source === 'jeu' ? 'donné par le jeu' : s.source === 'toi' ? `réglé par toi${s.jeu && s.jeu !== s.total ? `, le jeu dit ${s.jeu}` : ''}` : '<b class="al">données manquantes</b> : écris-le ici ou dis-le à l\'assistant';
   const manque = s.trains != null && veut > s.trains, L = (nom, v, sous = '', c = '') => `<tr><td class="l">${nom}${sous ? `<span class="sou" style="display:block;white-space:normal">${sous}</span>` : ''}</td>${v[0] === '<' ? `<td>${v}</td>` : td(v, c)}</tr>`;
   const T = [L('Total pour la course', champPneus('total', s.total, 'Pneus disponibles pour la course'), src + (s.source === 'toi' ? ', <button class="lien" data-a="pneus-jeu">effacer</button>' : '')),
     L('Déjà montés avant', champPneus('avant', s.avant, 'Pneus déjà montés avant la course'), 'qualification comprise, à régler ici')];
@@ -32,5 +32,5 @@ function pneusDispo(s, w, veut, libre) {
   T.push(L(s.course ? 'Restent à monter' : 'Pour la course', s.restants == null ? ND : `<b>${s.restants}</b>`, s.trains == null ? '' : `${s.trains} train${s_(s.trains)} complet${s_(s.trains)}${s.restants % 4 ? ` et ${s.restants % 4} pneu${s_(s.restants % 4)}` : ''}${s.course ? '' : ', celui du départ compris'}`));
   if (veut != null) T.push(L('Ta stratégie en monte', `${veut * 4}`, `${veut} train${s_(veut)}${manque ? ', il n\'y en a pas assez' : ''}`, manque ? 'al' : ''));
   return pn(w, 'pneu', 'Pneus disponibles', 'pneus secs, compte par pneu', dt(['<', 'Pneus'], T)
-    + (s.trains == null ? '<p class="nt">Sans ce nombre, la stratégie suppose qu\'il y a toujours un train neuf.</p>' : libre || ''), s.source === 'jeu' ? verifier('le total lu dans le jeu n\'a pas encore été comparé à une vraie course') : '');
+    + (s.trains == null ? '<p class="nt">Sans ce nombre, aucune limite n\'est comptée : la stratégie peut demander plus de trains que tu n\'en as.</p>' : libre || ''), s.source === 'jeu' ? verifier('le total lu dans le jeu n\'a pas encore été comparé à une vraie course') : '');
 }

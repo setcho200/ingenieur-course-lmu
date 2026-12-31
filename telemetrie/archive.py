@@ -132,7 +132,7 @@ def contenu(suivi):
     moi = suivi.voitures.get(j["_id"])
     lignes = [l for l in e.get("classement", []) if l.get("classe") == j.get("classe")]
     try:
-        cout = plan_course.cout_arret(suivi)
+        cout = plan_course.cout_arret(suivi, avec_main=False)
     except Exception:   # rien de mesuré : l'écran dira « n.c. »
         cout = None
     return {
@@ -191,8 +191,8 @@ def chauffes(dossier, etat, n=8):
 class Archives:
     """Les sessions enregistrées, de la plus récente à la plus ancienne. Un fichier n'est relu que s'il a changé."""
 
-    def __init__(self, dossier):
-        self.dossier = dossier
+    def __init__(self, dossier, simulees=True):
+        self.dossier, self.simulees = dossier, simulees     # l'appli ne montre plus les fausses courses roulées avant la 0.13.7
         self._lues = {}   # nom -> (date du fichier, contenu)
 
     def version(self):
@@ -211,7 +211,8 @@ class Archives:
                 continue
             if self._lues.get(chemin.stem, (None,))[0] != date:
                 self._lues[chemin.stem] = (date, lire(chemin))
-            if self._lues[chemin.stem][1]:
-                res.append((chemin.stem, self._lues[chemin.stem][1]))
+            c = self._lues[chemin.stem][1]
+            if c and (self.simulees or not c.get("simulation")):
+                res.append((chemin.stem, c))
         return res
 

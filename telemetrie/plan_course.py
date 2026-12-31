@@ -128,8 +128,9 @@ def fin_de_course(suivi, tour_moyen, autonomie=None, relais=None, perte=None):
 
 
 # ====================================================================== ce qu'on mesure
-def cout_arret(suivi):
-    """Décompose un arrêt : voie des stands, part fixe, plein complet, pneus (s). Mesuré sur toute la classe."""
+def cout_arret(suivi, avec_main=True):
+    """Décompose un arrêt : voie des stands, part fixe, plein complet, pneus (s). Mesuré sur toute la classe.
+    avec_main=False : sans ce que le pilote a donné à la main, qui ne doit jamais être rangé comme une mesure."""
     moi = suivi.voitures.get(suivi.dernier["joueur"]["_id"])
     voitures = [v for v in suivi.voitures.values() if moi is None or v.classe == moi.classe]
     lignes, voies = [], []
@@ -157,10 +158,17 @@ def cout_arret(suivi):
         voie = appris.get("voie_s")
     if voie is None and suivi.carte:
         voie = suivi.carte.voie_s()
-    return {"voie_s": VOIE_STANDS_DEFAUT_S if voie is None else voie, "fixe_s": float(coef[0]),
-            "plein_s": float(coef[1]), "pneus_s": float(coef[2]), "arrets_mesures": len(lignes),
-            "froid_s": (suivi.chauffe_pneus() or {}).get("cout_s", PNEUS_FROIDS_S),
+    main = stock_pneus.regle(suivi) if avec_main else {}
+    return {"voie_s": main.get("voie_s") or (VOIE_STANDS_DEFAUT_S if voie is None else voie), "fixe_s": float(coef[0]),
+            "plein_s": float(coef[1]), "pneus_s": float(main.get("pneus_s") or coef[2]), "arrets_mesures": len(lignes),
+            "froid_s": froid(suivi, avec_main)["cout_s"], "voie_connue": voie is not None, "regle": main,
             "voie_mesuree": bool(voies), "des_essais": bool(appris) and appris.get("voie_s") is not None}
+
+
+def froid(suivi, avec_main=True):
+    """Ce que coûte un train neuf : donné par le pilote, sinon chronométré, sinon supposé (sans « trains »)."""
+    dit = stock_pneus.regle(suivi).get("froid_s") if avec_main else None
+    return {"cout_s": dit, "regle": True} if dit else suivi.chauffe_pneus() or {"cout_s": PNEUS_FROIDS_S}
 
 
 def arret_defaut(etat):
@@ -215,7 +223,7 @@ def tours_pneus(suivi):
 
 def pneus(suivi):
     """LA référence de l'usure : le plan, l'écran et l'IA partent tous de cette pente.
-    (s perdues par tour d'âge, s par litre à bord, âge maxi, d'où ça vient : "course", "essais" ou None)"""
+    (s perdues par tour d'âge, s par litre à bord, âge maxi, d'où ça vient : "course", "essais", "toi" ou None)"""
     lignes = tours_pneus(suivi)
     eff = _estimer_effets(lignes) if len(lignes) >= 6 else {}
     n, b = len(lignes), eff.get("degradation")
@@ -230,12 +238,15 @@ def pneus(suivi):
     depart, poids, source = DEGRADATION_DEFAUT, 8, None
     if connu.get("degradation") is not None and connu["tours"] >= 6 and comparable:
         depart, poids, source = max(0.0, connu["degradation"]), min(POIDS_USURE_MAX, connu["tours"]), "essais"
+    dit = (stock_pneus.regle(suivi).get("hyp") or {}).get("usure")
+    if source is None and dit is not None and not suivi.piste_mouillee():       # rien de mesuré avant la course : ce que le pilote a donné
+        depart, source = dit, "toi"
     if b is None:
         deg = depart
     else:
         # Peu de tours : la pente mesurée est bruitée, on la mélange à celle des essais ou à l'hypothèse de départ.
         deg = (max(0.0, b) * n + depart * poids) / (n + poids)
-        source = "essais" if source and n < poids else "course"
+        source = source if source and n < poids else "course"
     if len(usures) < TOURS_POUR_JUGER:
         par_tour = completer(usures, usure_essais, ECART_USURE)[0]
     age_maxi = int((100 - USURE_MINI_PCT) / par_tour) if par_tour else 40
@@ -574,7 +585,7 @@ def fiche_arret(suivi):
         try:
             p = analyse(suivi)
             suivi._memo["fiche_arret"] = None if p.get("infaisable") else arret_precis.fiche(
-                suivi, p, cout_arret(suivi), suivi.chauffe_pneus() or {"cout_s": PNEUS_FROIDS_S})      # rien de chronométré : supposé
+                suivi, p, cout_arret(suivi), froid(suivi))
         except (KeyError, TypeError, ZeroDivisionError):      # une donnée manque : mieux vaut rien qu'un chiffre faux
             suivi._memo["fiche_arret"] = None
     return suivi._memo["fiche_arret"]
