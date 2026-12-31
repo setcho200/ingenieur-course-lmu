@@ -597,6 +597,8 @@ class Pont:
             self._ouvrir_fichier(config.dossier())
         elif action == "installer_maj":
             return self._installer_maj()
+        elif action == "chercher_maj":
+            return self._maj.rechercher()
         elif action == "page_maj":
             webbrowser.open(miseajour.PAGE)
         elif action == "ouvrir_journal":
@@ -702,11 +704,15 @@ class Pont:
                     "menus": self._menus(cle), "boutons": []}
         m = self._maj.etat()
         texte = {"telechargement": f"La version {m['version']} se télécharge.",
-                 "prete": f"La version {m['version']} s'installera à la prochaine ouverture.",
+                 "prete": f"La version {m['version']} est prête. Redémarre l'appli pour l'installer.",
                  "ratee": f"La version {m['version']} n'a pas pu s'installer toute seule.",
-                 "a_la_main": f"La version {m['version']} est sortie."}.get(m["etape"], "Elle se met à jour toute seule.")
-        maj = {"prete": [["installer_maj", "Installer maintenant"]], "ratee": [["installer_maj", "Réessayer"]],
-               "a_la_main": [["page_maj", "Télécharger"]]}.get(m["etape"], [])
+                 "a_la_main": f"La version {m['version']} est sortie.", "a_jour": "C'est la dernière.", "recherche": "Je cherche une mise à jour...",
+                 "attente": f"La version {m['version']} est sortie. Je la télécharge dès que LMU et la radio sont fermés.",
+                 "echec": f"La version {m['version']} est sortie, mais le téléchargement a échoué.",
+                 "hors_ligne": "Impossible de chercher une mise à jour : pas de réponse d'internet."}.get(m["etape"], "Elle se met à jour toute seule.")
+        maj = {"prete": [["installer_maj", "Redémarrer maintenant"]], "ratee": [["installer_maj", "Réessayer"]],
+               "a_la_main": [["page_maj", "Télécharger"]],
+               "recherche": [], "telechargement": []}.get(m["etape"], [["chercher_maj", "Rechercher une mise à jour"]])
         return {"titre": "L'appli", "texte": f"Version {self._version}. {texte}", "menus": self._menus(cle),
                 "boutons": maj + [["revoir_depart", "Refaire le réglage de départ"], ["voir_recu", "Voir ce que l'ingénieur reçoit"],
                             ["ouvrir_dossier", "Dossier des réglages"], ["ouvrir_journal", "Journal technique"]]}

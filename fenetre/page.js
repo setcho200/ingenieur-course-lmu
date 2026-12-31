@@ -20,7 +20,7 @@ async function aller(p, mode) { // mode : garde la page dans Course (ses trois d
   if (mode) E.mode = mode; else if (p === 'course' || (p === 'direct' && E.mode === 'historique')) { E.mode = 'course'; p = 'direct'; } else if (['courses', 'creer', 'preparer'].includes(p)) E.mode = 'courses'; else if (p === 'historique') E.mode = p;
   page = p; if (etat) ajuster(); R.cle = ''; R.msg = {}; E.sel = E.fiche_v = null; E.choix = false; E.avant = null; souris = null;
   const ici = PAR_MODE.includes(p) ? E.mode : p, lien = ([k, n, i]) => `<button data-go="${k}" ${k === ici ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`;
-  $('rail').innerHTML = `<img src="icone.svg" alt="suboptimal">${RAIL.map(lien).join('')}<i></i>${RAIL_BAS.map(lien).join('')}`; cacher($('rail'), p === 'depart');
+  $('rail').innerHTML = `<img src="icone.svg" alt="suboptimal">${RAIL.map(lien).join('')}<i></i>${RAIL_BAS.map(lien).join('')}<button id="maj-rail" data-a="maj">${ic('maj')}<span role="status"><b></b><small>Rechercher une mise à jour</small></span></button>`; cacher($('rail'), p === 'depart');
   cacher($('accueil'), p !== 'accueil'); cacher($('page'), !VUES[p]);
   const assiste = !!SUGGESTIONS[p]; cacher(document.querySelector('aside'), !assiste); $('app').className = p === 'depart' ? 'seul' : assiste ? 'assiste' : '';
   E.assorti = null; $('dashs').dataset.cle = ''; onglets(); if (VUES[p]) rendre(); if (assiste) discussion(); $('page').scrollTop = 0;
@@ -117,7 +117,7 @@ const ACT = {
   essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
   async suivre() { await pont().suivre(); if (page !== 'direct') aller('direct'); },
   async rouler() { $('lancer').disabled = $('rouler').disabled = true; await pont().rouler(); await lire(); $('lancer').disabled = $('rouler').disabled = false; },
-  maj() { agir('appli', etat.maj.etape === 'a_la_main' ? 'page_maj' : 'installer_maj'); },
+  maj() { const M = MAJ[etat.maj.etape], quoi = M ? M[3] : 'chercher_maj'; if (quoi) { majClic = Date.now(); agir('appli', quoi); } },
   'regler-manque'() { if (etat.manque) ouvrir(etat.manque.cle); },
   dire() { E.tb.msg++; afficher(); },
   arret(v) { E.tb.releve = +v[0]; E.tb.neufs = +v[1]; rendre(); },
@@ -207,6 +207,7 @@ $('poser').addEventListener('submit', (ev) => { ev.preventDefault(); const q = $
 function afficher() {
   const roule = etat.radio !== 'arret';
   if (roule !== roulait) { roulait = roule; if (roule && page === 'accueil') aller('course'); }
+  annoncerMaj(roule);
   if (page === 'accueil') avantDeRouler(roule);
   bandeau(roule);
   suivreReponse(); vivants();
@@ -219,14 +220,29 @@ function phraseEssais(e) { // ce que l'appli garde pendant qu'il roule, et ce qu
   return e.course ? `Course à ${e.circuit}.${e.avant ? ` Je m'appuie sur ${nTours(e.avant)} déjà roulés ici.` : ' Aucun essai enregistré ici avec cette voiture.'}`
     : `J'enregistre à ${e.circuit} : ${nTours(e.tours)}${e.tours ? ', gardé' + (e.tours > 1 ? 's' : '') + ' pour la course' : ' pour l\'instant'}.${avant}`;
 }
-const MAJ = { prete: ['est prête. Elle s\'installe à la prochaine ouverture.', 'Installer maintenant'], ratee: ['n\'a pas pu s\'installer toute seule.', 'Réessayer'], a_la_main: ['est sortie.', 'Télécharger'] };
-function annoncerMaj(roule) { // la nouvelle version : jamais pendant qu'on roule
-  const m = etat.maj, [t, b] = MAJ[m.etape] || [], dit = t ? `La version ${m.version} ${t}` : m.faite ? `Mise à jour faite : version ${etat.version}.` : '';
-  cacher($('maj'), roule || !dit); if ($('maj').hidden) return;
-  texte($('maj').firstElementChild, dit); const bouton = $('maj').lastElementChild; cacher(bouton, !b); texte(bouton, b || '');
+// La mise à jour : un bouton en bas du rail, sur toutes les pages. Orange dès qu'une nouvelle version existe.
+const MAJ = { // étape : [bouton du rail, phrase de l'accueil, bouton de l'accueil, action]
+  attente: ['Version # : ferme LMU', 'est sortie. Ferme LMU et la radio, je la télécharge.', 'Réessayer', 'chercher_maj'],
+  telechargement: ['Version # : % %', 'se télécharge : % %.', '', ''],
+  echec: ['Version # : réessayer', 'est sortie, mais le téléchargement a échoué.', 'Réessayer', 'chercher_maj'],
+  prete: ['Redémarrer pour la version #', 'est prête. L\'appli se ferme, se met à jour et se rouvre.', 'Redémarrer maintenant', 'installer_maj'],
+  ratee: ['Installer la version #', 'n\'a pas pu s\'installer toute seule.', 'Réessayer', 'installer_maj'],
+  a_la_main: ['Télécharger la version #', 'est sortie.', 'Télécharger', 'page_maj'],
+};
+const MAJ_CHERCHE_MS = 1000; let majClic = 0; // « Je cherche... » reste lisible même quand la réponse est immédiate
+function annoncerMaj(roule) {
+  const m = etat.maj, M = MAJ[m.etape], mots = (t) => t.replace('#', m.version).replace('%', m.pct), b = $('maj-rail');
+  const cherche = !M && (m.etape === 'recherche' || Date.now() - majClic < MAJ_CHERCHE_MS), ok = !M && !cherche && m.etape === 'a_jour';
+  if (b) {
+    b.classList.toggle('neuf', !!M); b.classList.toggle('ok', ok);
+    texte(b.querySelector('b'), M ? mots(M[0]) : cherche ? 'Je cherche...' : ok ? `À jour ${etat.version}` : m.etape === 'hors_ligne' ? 'Pas de réponse' : `Version ${etat.version}`);
+    cacher(b.querySelector('small'), !!M || cherche);
+  }
+  const dit = M ? `La version ${m.version} ${mots(M[1])}` : `${m.faite ? 'Mise à jour faite. ' : ''}Version ${etat.version}${ok ? ', tu es à jour.' : m.etape === 'hors_ligne' ? '. Impossible de vérifier s\'il y en a une plus récente.' : '.'}`;
+  cacher($('maj'), roule); $('maj').classList.toggle('neuf', !!M); if ($('maj').hidden) return;
+  texte($('maj').firstElementChild, dit); const bouton = $('maj').lastElementChild; cacher(bouton, !M?.[2]); texte(bouton, M?.[2] || '');
 }
 function avantDeRouler(roule) {
-  annoncerMaj(roule);
   const attente = etat.lampes.some((l) => l.attente), m = etat.capture ? { titre: 'Appuie sur ton volant.', aide: 'Ou sur une touche du clavier. Je la retiens.' } : etat.manque;
   texte($('titre'), roule ? 'Je suis à la radio.' : m ? m.titre : attente ? 'Je vérifie tout.' : 'Je suis prêt.');
   texte($('aide'), roule ? '' : m ? m.aide : attente ? '' : 'Je te parle dès que tu roules.');
