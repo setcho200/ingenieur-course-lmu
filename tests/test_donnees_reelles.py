@@ -18,7 +18,7 @@ def page(code):
     """Exécute du code avec les calculs de la page, sans navigateur."""
     outils = "const window = {}, document = {}, page = 'preparer', RL = {}, maintenantPlan = () => null, figes = () => 0; let etat = null;\n"
     source = "\n".join((FENETRE / f).read_text(encoding="utf-8") for f in ("outils.js", "endurance.js", "pneus.js", "arret.js", "courses.js"))
-    r = subprocess.run(["node", "-e", outils + source + code], capture_output=True, text=True)
+    r = subprocess.run(["node", "-"], input=outils + source + code, capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         raise AssertionError(r.stderr[-1500:])
     return json.loads(r.stdout)
