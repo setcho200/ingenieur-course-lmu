@@ -187,7 +187,7 @@ def verifier_fenetre(chemin_rapport):
             lignes.append("OK   chiffres : " + str(f.evaluate_js("document.querySelector('#page .kp').innerText")))
             lignes.append("OK   bandeau de la voix : " + str(f.evaluate_js("document.getElementById('voix').innerText")))
             time.sleep(8)
-            for nom, repere in (("reglages", "#r-appli"), ("donnees", "#r-donnees"), ("historique", ".gr"), ("course", ".kp"), ("creer", ".fiche"), ("preparer", ".plan"), ("courses", ".moments"), ("direct", ".kp"),
+            for nom, repere in (("reglages", "#r-appli"), ("donnees", "#r-donnees"), ("solo", "[data-a=partir]"), ("course", ".kp"), ("creer", ".fiche"), ("preparer", ".plan"), ("equipe", "[data-a=ouvrir-plan]"), ("direct", ".kp"),
                                 ("revoir", ".pn")):
                 if nom == "preparer":   # une course inventée, dans les réglages temporaires
                     f.evaluate_js("Object.assign(E.fiche, {circuit: 'le_mans', duree: '6', pil: ['Léo', 'Zoé']}); ACT.creer()")
@@ -195,11 +195,17 @@ def verifier_fenetre(chemin_rapport):
                     f.evaluate_js(f"void aller('{nom}')")
                 attendre(f, f"!document.getElementById('page').hidden && !!document.querySelector('#page {repere}')", 40)
                 lignes.append(f"OK   page {nom} affichée")
-                if nom == "courses":   # les trois onglets, puis la course en cours
-                    for onglet in ("venir", "passees", "cours"):
-                        f.evaluate_js(f"document.querySelector('[data-a=onglet][data-v={onglet}]').click()")
-                        attendre(f, f"!!document.querySelector('[data-v={onglet}][aria-selected=true]')")
-                    lignes.append("OK   onglets À venir, Passées, En cours")
+                if nom == "equipe":     # l'endurance créée s'ouvre depuis la page de l'équipe, et n'est pas dans Courses
+                    f.evaluate_js("document.querySelector('#page button[data-a=ouvrir-plan]').click()")
+                    attendre(f, "page === 'preparer' && E.mode === 'equipe' && !!document.querySelector('#page .plan')")
+                    f.evaluate_js("void aller('solo')")
+                    attendre(f, "page === 'solo' && !!document.querySelector('#page [data-a=partir]') && !document.querySelector('#page [data-a=ouvrir-plan]')")
+                    f.evaluate_js("ACT.nouvelle('solo'); Object.assign(E.fiche, {circuit: 'le_mans', duree: '1'}); ACT.creer()")
+                    attendre(f, "page === 'preparer' && E.mode === 'solo' && !!document.querySelector('#page .plan')")
+                    f.evaluate_js("void aller('solo')")
+                    attendre(f, "page === 'solo' && !!document.querySelector('#page [data-a=ouvrir-plan]')")
+                    f.evaluate_js("E.mode = 'equipe'")
+                    lignes.append("OK   endurance ouverte depuis l'équipe, course en solo rangée dans Courses")
                 if nom == "reglages":   # une touche du clavier choisie dans la page
                     f.evaluate_js("ACT.reg('volant|choisir_bouton|radio')")
                     attendre(f, "etat.capture === 'radio'")

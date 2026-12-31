@@ -19,6 +19,7 @@ async function aller(p, mode) { // mode : course (les trois dashboards calculés
   if (enModif()) ACT.fini();
   if (etat?.capture && p !== page) pont().agir('volant', 'annuler_bouton', null);
   if (mode) E.mode = mode; else if (p === 'course' || (p === 'direct' && E.mode === 'solo')) { E.mode = 'course'; p = 'direct'; } else if (p === 'preparer') E.mode = solo(E.plans[E.i]) ? 'solo' : 'equipe';
+  if (p !== page) $('page').replaceChildren(); // les graphiques de l'ancienne page n'ont plus leurs données : les redessiner bloquait le clic
   page = p; if (etat) ajuster(); R.cle = ''; R.msg = {}; E.sel = E.fiche_v = null; E.choix = false; E.avant = null; souris = null;
   const ici = PAR_MODE.includes(p) ? (E.mode === 'equipe' ? 'equipe' : 'solo') : p, lien = ([k, n, i]) => `<button data-go="${k}" ${k === ici ? 'aria-current="page"' : ''}>${ic(i)}${n}</button>`;
   $('rail').innerHTML = `<img src="icone.svg" alt="suboptimal">${RAIL.map(lien).join('')}<i></i>${RAIL_BAS.map(lien).join('')}<button id="maj-rail" data-a="maj">${ic('maj')}<span role="status"><b></b><small>Rechercher une mise à jour</small></span></button>`; cacher($('rail'), p === 'depart');
