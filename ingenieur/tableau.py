@@ -10,7 +10,7 @@ import re
 import unicodedata
 import statistics
 
-from telemetrie import arrets as arrets_classe, plan_course
+from telemetrie import arrets as arrets_classe, face_a_face, plan_course
 from telemetrie.archive import temps_entre
 from telemetrie.circuits import CIRCUITS, CarteCircuit, identifiant, longueur_circuit, nom_circuit
 from telemetrie.ecarts import classe_a_energie
@@ -336,11 +336,20 @@ def direct(suivi, equipe=None):
                                      for p in meteo.get("previsions") or []]},
             "trace": suivi.plan_circuit, "numeros": [[n, _r(d / suivi.longueur, 4)] for n, d in suivi.carte.numeros()] if suivi.carte else [],
             "moi": _ma_voiture(e), "age_pneus": _age_pneus(suivi),
+            "face": _face(suivi, lignes[:i][::-1], lignes[i + 1:], course),
             "bornes": [_r(b / suivi.longueur, 4) if b else None for b in suivi.carte.bornes_secteurs]
             if suivi.carte else [None, None],
             "journal": [[_r((x.get("et") or 0) / 3600, 4), _pluriel(x.get("texte"))] for x in list(suivi.evenements)[-12:]][::-1],
             "dire": _a_dire(plan if course else None, j, derriere, devant, gomme),
         }
+
+
+def _face(suivi, devant, derriere, course):
+    """Virage par virage face aux deux voisins. Une lecture bizarre ne doit pas faire tomber tout l'écran."""
+    try:
+        return face_a_face.voisins(suivi, devant, derriere, course)
+    except Exception:
+        return None
 
 
 def _age_pneus(suivi):

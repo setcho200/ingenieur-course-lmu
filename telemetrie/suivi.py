@@ -40,6 +40,7 @@ from .memoire_longue import HORS_GARAGE
 ROUES = ("AVG", "AVD", "ARG", "ARD")
 PAS_CP_M = 50.0             # un point de passage tous les 50 m
 TOURS_CP_GARDES = 4         # points de passage gardés par voiture (derniers tours)
+TOURS_CP_ANCIENS = 10       # et les temps de passage seuls, jusqu'à ce nombre de tours
 TOURS_VOITURE_GARDES = 40   # tours gardés par voiture adverse
 FENETRES_MOYENNE = (3, 5, 10)   # moyennes sur N tours propres données à l'IA
 PAS_METEO_S = 30            # un point d'historique météo toutes les 30 s
@@ -76,6 +77,7 @@ class Voiture:
         self.id = ligne["_id"]
         self.tours = deque(maxlen=TOURS_VOITURE_GARDES)  # dicts : num, temps, secteurs, stands
         self.cp = {}            # n° de tour -> liste des temps de passage (s) aux points
+        self.cp_anciens = {}    # les mêmes, pour les tours d'avant : face_a_face.py en compare plus que les virages
         self.cp_vitesse = {}    # n° de tour -> vitesses (km/h) aux points
         self.vmin = {}          # n° de tour -> vitesse mini (km/h) mesurée dans chaque virage
         self.vmax_tour = {}     # n° de tour -> vitesse de pointe (km/h)
@@ -406,8 +408,10 @@ class SuiviCourse:
                     liste[idx] = v.dernier_t + f * (et - v.dernier_t)
                     vitesses[idx] = v.dernier_v + f * (vit - v.dernier_v)
                 for vieux in [n for n in v.cp if n < ligne["tours"] - TOURS_CP_GARDES]:
-                    del v.cp[vieux]
+                    v.cp_anciens[vieux] = v.cp.pop(vieux)
                     v.cp_vitesse.pop(vieux, None)
+                for vieux in [n for n in v.cp_anciens if n < ligne["tours"] - TOURS_CP_ANCIENS]:
+                    del v.cp_anciens[vieux]
             avant_t, avant_v = v.dernier_t, v.dernier_v
             v.dernier_c, v.dernier_t, v.dernier_v = c, et, vit
             if self.zones and vit > 0:
