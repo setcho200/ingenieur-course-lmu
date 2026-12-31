@@ -96,6 +96,45 @@ tes essais. Ouvre-la une première fois avant de désinstaller l'ancienne.
 
 **🖥️ Une application simple**
 - Un **Accueil** qui vérifie tout (IA, jeu, micro, voix, volant) et te montre la prochaine chose à régler.
+- **Courses** : ton dashboard prêt à rouler, tes plans de course et tes anciennes courses. **Endurance et équipe** : des courses longues à préparer, à suivre et à revoir : relais, arrêts, énergie, pneus, météo, classement.
+- **Mes données** : tout ce que l'appli a lu, calculé, affiché et répondu dans un dossier à télécharger, et un bouton pour l'envoyer
+  puis libérer la place sur ton PC.
+- Une **fausse course** intégrée pour tout essayer sans lancer le jeu.
+
+---
+
+## Ce qu'il te faut
+
+| | |
+|---|---|
+| **PC** | Windows 10 ou 11. Pas besoin de carte graphique pour l'IA : la reconnaissance vocale tourne sur le processeur. |
+| **Jeu** | Le Mans Ultimate (Steam), avec l'option **Enable Plugins** activée (voir plus bas). |
+| **Micro et casque** | N'importe lesquels (casque gaming, micro USB...). |
+| **Volant** | Facultatif. N'importe quelle marque : tu lies le bouton de ton choix. Sans volant, choisis une touche du clavier. |
+| **Cerveau (IA)** | L'IA de ton choix : **Claude** ou **ChatGPT** avec ton abonnement, ou une clé API **Claude, ChatGPT, Gemini** (offre gratuite), **Mistral, Grok** ou **DeepSeek**. |
+| **Internet** | Conseillé (IA et voix les plus naturelles). |
+
+---
+
+## Installation en 3 minutes
+
+1. Clique sur **[⬇️ Télécharger suboptimal](https://github.com/setcho200/ingenieur-course-lmu/releases/latest/download/IngenieurCourseIA-Equipe-Setup.exe)** :
+   le fichier `IngenieurCourseIA-Equipe-Setup.exe` se télécharge.
+2. Double-clique dessus et suis l'installation (pas besoin de droits administrateur).
+   Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**.
+3. Ouvre **suboptimal (équipe)** depuis le Bureau.
+
+**Mettre à jour** : rien à faire à partir de la 0.13.0. L'appli télécharge la nouvelle version quand LMU est fermé, puis
+l'installe à sa prochaine ouverture (ou tout de suite avec **Redémarrer maintenant**). Le bouton **Rechercher une mise à jour**, en bas à gauche, passe en orange dès qu'une version sort. Elle ne se coupe jamais toute seule, et
+ne s'installe pas si LMU est ouvert. Tes réglages sont conservés. Avant la 0.13.0 ou avec la version portable : télécharge la
+nouvelle version et installe-la par-dessus l'ancienne. Le numéro de version est dans **Réglages > L'appli**.
+Les nouveautés de chaque version sont sur la page **[Toutes les versions](https://github.com/setcho200/ingenieur-course-lmu/releases)**.
+
+---
+
+## La fenêtre
+
+- **Accueil** : cinq vérifications (ton IA, le jeu, ton micro, sa voix, ton volant). Une case ouvre son réglage.
 - **Courses** : en solo. « Prendre la piste » lance la radio, et le dashboard se remplit dès que tu roules. Tu peux aussi
   créer le plan d'une course à venir, et rouvrir tour par tour tout ce que tu as roulé.
 - **Endurance et équipe** : crée ou rejoins ton équipe, prépare vos endurances et ouvre leur salon. Toute l'équipe y voit
