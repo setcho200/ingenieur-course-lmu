@@ -122,7 +122,13 @@ def sections(suivi):
         meteo += ". Sur 10 min : " + ", ".join(tend)
     meteo += (f". Pneus pluie plus rapides dès {mt.get('seuil_pneus_pluie_pct', 5)} % d'humidité moyenne"
               + (f" : {mt['avis_pneus'].upper()}" if mt.get("avis_pneus") else ""))
-    if mt.get("previsions"):
+    if mt.get("pluie_stable_min"):
+        meteo += f". Pluie et eau sur la piste inchangées depuis {mt['pluie_stable_min']} min"
+    if mt.get("prevision_dementie"):
+        meteo += (f". PRÉVISION DU JEU DÉMENTIE : elle annonçait {mt['prevision_dementie']['risque_annonce_pct']} % de risque et il a plu. Ne "
+                  "donne aucune heure ni aucun pourcentage de pluie à venir. S'il demande quand elle s'arrête ou arrive : dis que la prévision du "
+                  "jeu n'est pas fiable ici, et ce que la mesure montre")
+    elif mt.get("previsions"):
         meteo += ". Prévisions : " + " ; ".join(
             f"{'EN CE MOMENT' if p.get('en_cours') else dans(p['dans_s']) if p.get('dans_s') is not None else p['moment']} "
             f"({p['moment']} de la session) "
@@ -769,7 +775,7 @@ SUJETS = {
     "rythme": ("rythme", "chrono", "temps au tour", "temps autour", "pointe", "top speed", "vmax", "moyenne", "derniers tours", "mon tour", "dernier tour", "meilleur tour", "rapide", "lent",
                "perd", "gagne", "secteur", "virage", "ameliore", "freinage", "freine", "trop tot", "trop tard",
                "apex", "trajectoire", "corde", "sortie de virage", "vitesse", "progress", "regulier",
-               "delta", "attaque", "pousse"),
+               "delta", "attaque", "pousse", "tour ideal", "optimal", "potentiel"),
     "rivaux": ("devant", "derriere", "ecart", "rival", "adversaire", "leader", "rattrap", "revient", "depass",
                "position", "place", "classement", "trafic", "bleu", "concurrent", "toyota", "porsche", "ferrari",
                "cadillac", "bmw", "alpine", "peugeot", "aston", "genesis", "lamborghini", "corvette", "mercedes", "mclaren",
@@ -912,7 +918,10 @@ def briefing(suivi, agent=None, role=None):
 # Ce que chaque besoin (ingenieur/besoin.py) fait partir : le sens d'abord, les chiffres seulement s'ils servent.
 SANS_CHIFFRES = ("emotion",)                    # il se livre : la lecture suffit
 SENS_ET_RESUME = ("point",)                     # il veut se resituer : la lecture + le briefing
-RESUME_SANS_SUJET = ("reponse", "remarque")      # phrase hors des cases : le résumé suffit, et la réponse part plus vite
+RESUME_SANS_SUJET = ("reponse", "remarque")      # phrase hors des cases : le résumé, plus ce que montrent les tuiles
+# Sujet pas reconnu : les tuiles du dashboard. Le résumé seul donnait « je n'ai pas ça » (essai du 31 déc. 2026) ; tout envoyer
+# ajouterait deux secondes d'attente.
+TUILES = ("moyennes", "vitesses", "carburant", "strategie", "pneus", "meteo", "degats")
 SENS_ET_SUJET = ("avis",)                       # il veut un verdict : la lecture + le détail du seul sujet
 
 
@@ -921,7 +930,10 @@ def contexte_besoin(suivi, question, agent, besoin):
     from ingenieur import lecture
     lu = lecture.bloc(suivi)
     if lu and besoin.nature in RESUME_SANS_SUJET and not sujets_question(question):
-        return briefing(suivi, agent=agent) + "\n" + lu
+        R = sections(suivi)
+        manque = [txt for rub, txt in R.manques if rub in TUILES]
+        return "\n".join([briefing(suivi, agent=agent), lu] + [txt for rub, txt in R.textes if rub in TUILES]
+                         + (["NON DISPONIBLE POUR L'INSTANT : " + " ; ".join(manque) + "."] if manque else []))
     if not lu or besoin.nature not in SANS_CHIFFRES + SENS_ET_RESUME + SENS_ET_SUJET:
         return None
     if besoin.nature in SANS_CHIFFRES:
@@ -954,20 +966,22 @@ def construire_contexte(suivi, question=None, agent=None, role=None, besoin=None
     if not e.get("joueur"):
         return "PAS DE TÉLÉMÉTRIE : le pilote n'est pas en piste. " + e.get("message", "")
     agent = _agent(agent, role)
-    if besoin is not None:
+    from ingenieur import tableau_bord
+    insiste = tableau_bord.conteste(question)     # « si, tu les as » : tout le tableau, pour que l'IA cherche vraiment
+    if besoin is not None and not (insiste and besoin.nature not in SANS_CHIFFRES):
         reduit = contexte_besoin(suivi, question, agent, besoin)
         if reduit:
             return reduit
     R = sections(suivi)
     permises = set(RUBRIQUES_AGENT[agent]) if agent else None
-    sujets = sujets_question(question) if question is not None else set()
+    sujets = sujets_question(question) if question is not None and not insiste else set()
     if not sujets:
         textes = [txt for rub, txt in R.textes if permises is None or rub in permises]
         manque = [txt for rub, txt in R.manques if permises is None or rub in permises]
     else:
         voulues = {rub for sujet in sujets for rub in RUBRIQUES_SUJET[sujet]}
         if permises is not None:
-            voulues &= permises
+            voulues = voulues & permises or voulues     # hors de son métier, mais demandé : mieux que « je n'ai pas ça »
         textes = [briefing(suivi, agent=agent)] + [txt for rub, txt in R.textes if rub in voulues]
         manque = [txt for rub, txt in R.manques if rub in voulues]
         textes.append("(Détail envoyé seulement pour : " + ", ".join(sorted(sujets)) + ". Le reste est dans le briefing.)")

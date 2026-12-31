@@ -70,6 +70,9 @@ _MUET = (r"(arrete|evite|cesse|inutile|(pas|plus) (besoin|la peine)|pas necessai
          r"(dire|parler|donner|annoncer|repeter|rappeler|prevenir|savoir|que tu (me )?(dises|parles|donnes))",
          r"(ne )?me (dis|parle|donne|annonce|rappelle|previens) (plus|pas)\b", r"(je m.en|je me) (fous|fiche|moque|tape)",
          r"m.interesse(nt)? pas")
+# « Je m'en fiche des chronos de l'Hypercar, ce qui m'intéresse c'est les siens » : il précise sa question, il ne coupe rien
+_DEDAIN = r"(je m.en|je me) (fous|fiche|moque|tape)|m.interesse(nt)? pas"
+_PRECISE = r"hypercars?|\blmp[23]\b|\bgte\b|ce qui m.interesse\b(?! pas)|ce que je (veux|demande)|moi je veux"
 _REMETTRE = (r"(re)?parle.moi (a nouveau|encore|de nouveau)", r"reparle.moi", r"redonne.moi (les infos|les annonces)",
              r"remets?.{0,15}(annonces|infos)", r"tu peux (me )?(reparler|redonner|redire)")
 _PREVENIR = (r"previens?.moi", r"alerte.moi", r"avertis.moi")
@@ -329,6 +332,8 @@ class MemoirePilote:
             return Reaction("Oublié." if c else "Je n'avais rien retenu.", note=f"oublié : {c['texte']}" if c else "")
         if _m(q, _REMETTRE) and themes:
             return self._remettre(themes)
+        if re.search(_DEDAIN, q) and re.search(_PRECISE, q):
+            return None
         if _m(q, _MUET) and not re.search(r"^(pourquoi|est.ce que)|\btu (ne )?(me|m) ?(dis|parle|donne|annonce|rappelle|previens)", q):
             # « ne me donne plus ma position, et dis-moi combien d'essence » : la consigne s'arrête à la question
             fin = min((m.start() for motif in _QUESTION for m in re.finditer(motif, q)
