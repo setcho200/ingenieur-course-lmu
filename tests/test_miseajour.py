@@ -4,6 +4,7 @@ import hashlib
 import json
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -87,7 +88,7 @@ class TestMiseAJour(unittest.TestCase):
 
     def test_telecharge_puis_installe_au_lancement_une_seule_fois(self):
         m = self.chercher(annonce())
-        self.assertEqual(m.etat(), {"etape": "prete", "version": "1.2.0", "faite": False})
+        self.assertEqual(m.etat(), {"etape": "prete", "version": "1.2.0", "pct": 100, "faite": False})
         self.lance.assert_not_called()          # appli ouverte : elle n'est jamais coupée toute seule
         self.assertTrue(M.au_lancement("1.1.0"))
         commande = self.lance.call_args[0][0]
@@ -104,7 +105,7 @@ class TestMiseAJour(unittest.TestCase):
         m = M.MiseAJour("1.2.0")
         self.assertTrue(m.etat()["faite"])
         m.chercher()
-        self.assertEqual((m.etape, list(self.maj.glob("*.exe"))), ("", []))      # l'installeur ne reste pas sur le disque
+        self.assertEqual((m.etape, list(self.maj.glob("*.exe"))), ("a_jour", []))      # l'installeur ne reste pas sur le disque
         self.assertFalse(M.MiseAJour("1.2.0").faite)
 
     def test_jeu_ouvert_rien_ne_s_installe(self):
@@ -116,14 +117,57 @@ class TestMiseAJour(unittest.TestCase):
 
     def test_interrompu_par_le_jeu_puis_repris(self):
         Serveur.reponse = annonce()
-        m = M.MiseAJour("1.1.0", lambda: True)
-        with self.assertRaises(M.Interrompu):
+        m, gene = M.MiseAJour("1.1.0"), iter([False, False, True])      # le jeu démarre pendant le téléchargement
+        with mock.patch.object(m, "_gene", lambda: next(gene)), mock.patch.object(M, "CONTROLE_S", 0), self.assertRaises(M.Interrompu):
             m.chercher()
         partiel = next(self.maj.glob("*.part")).stat().st_size
         self.assertTrue(0 < partiel < len(CONTENU))
         self.assertIsNone(M.prete("1.1.0"))
         self.assertEqual(self.chercher(annonce()).etape, "prete")
         self.assertEqual(Serveur.plages, [None, f"bytes={partiel}-"])
+
+    def test_annoncee_meme_jeu_ouvert_mais_pas_telechargee(self):
+        Serveur.reponse = annonce()
+        m = M.MiseAJour("1.1.0")
+        with mock.patch.object(M.diagnostic, "jeu_lance", lambda: True):
+            self.assertEqual(m._passer(), M.OCCUPE_S)
+            self.assertEqual((m.etape, m.nouvelle, Serveur.plages), ("attente", "1.2.0", []))
+            with mock.patch.object(m, "chercher") as c:     # GitHub n'est pas interrogé chaque minute...
+                m._passer()
+                c.assert_not_called()
+                m._demandee = True                          # ... sauf si on clique
+                m._passer()
+                c.assert_called_once()
+        self.assertEqual((m._passer(), m.etape), (M.PAUSE_S, "prete"))      # jeu fermé
+
+    def test_sans_reseau(self):
+        Serveur.statut = 500
+        m = M.MiseAJour("1.1.0")
+        m._passer()
+        self.assertEqual(m.etape, "hors_ligne")
+        Serveur.statut, Serveur.reponse, Serveur.fichier = 200, annonce(), b"abime"
+        m._passer()
+        self.assertEqual((m.etape, m.nouvelle), ("echec", "1.2.0"))
+        Serveur.fichier = CONTENU
+        m._passer()
+        Serveur.statut = 500
+        m._passer()
+        self.assertEqual(m.etape, "prete")                  # déjà téléchargée : toujours installable
+
+    def test_bouton_rechercher(self):
+        m = M.MiseAJour("1.1.0")
+        self.assertIn("code", m.rechercher())               # lancée avec Python : rien à chercher
+        Serveur.reponse = annonce()
+        with mock.patch.object(M.sys, "frozen", True, create=True), mock.patch.object(M, "PREMIERE_S", 600):
+            m.demarrer()
+            self.assertIsNone(m.rechercher())               # tout de suite, sans attendre le prochain passage
+            fin = time.monotonic() + 10
+            while m.etape != "prete" and time.monotonic() < fin:
+                time.sleep(0.01)
+            m.arreter()
+            m._fil.join(5)
+        self.assertEqual(m.etape, "prete")
+        self.assertFalse(m._fil.is_alive())
 
     def test_fichier_abime_jamais_lance(self):
         Serveur.fichier = CONTENU[:-1] + b"X"
@@ -147,9 +191,9 @@ class TestMiseAJour(unittest.TestCase):
 
     def test_rien_de_neuf_ou_depot_absent(self):
         for r in (annonce("1.1.0"), annonce("1.0.0")):
-            self.assertEqual(self.chercher(r).etape, "")
+            self.assertEqual(self.chercher(r).etat()["version"], "")
         Serveur.statut = 404
-        self.assertEqual(self.chercher({"message": "Not Found"}).etape, "")
+        self.assertEqual(self.chercher({"message": "Not Found"}).etape, "a_jour")
         self.assertEqual(Serveur.plages, [])
 
     def test_version_portable_prevenue_seulement(self):

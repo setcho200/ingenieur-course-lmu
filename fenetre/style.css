@@ -221,3 +221,7 @@ html:not(.grand) .pn{grid-column:span 12}html:not(.grand) .pn.lar{grid-column:sp
 .arr .frc{width:38%;padding-block:0}.arr th:nth-child(4){width:38%}.fr{position:relative;height:26px;margin:0 14px}.fr.ech{height:16px}.fr.ech span{position:absolute;transform:translateX(-50%);white-space:nowrap}.fr.ech span:first-child{transform:translateX(-12px)}
 .fr .re{position:absolute;top:0;bottom:0;width:1px;background:#1c3b35}.fr .nous{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--acte);opacity:.45}
 .fr .fen{position:absolute;top:10px;height:6px;border-radius:3px;background:#3a6b5f}.fr b{position:absolute;top:3px;transform:translateX(-50%);min-width:26px;height:20px;line-height:20px;text-align:center;border-radius:4px;background:#a9cfc0;color:#08221a;font-size:12px;padding:0 4px}.fr b.moi{background:var(--acte)}
+#maj-rail small{display:block;font-size:11px;font-weight:500;margin-top:3px}#rail #maj-rail.ok b{color:var(--acte)}
+/* une nouvelle version est sortie : orange plein, impossible à rater */
+#rail #maj-rail.neuf{background:#ff9a2e;color:#1a0d00;border-left-color:#ff9a2e;font-weight:800;box-shadow:0 0 18px #ff9a2e99}#rail #maj-rail.neuf:hover{background:#ffb45e;color:#1a0d00}#maj-rail.neuf .ic{stroke:#1a0d00}
+#maj.neuf{background:#ff9a2e;color:#1a0d00;font-weight:700;padding:10px 16px;border-radius:6px;box-shadow:0 0 24px #ff9a2e66}#maj.neuf .bt{background:#1a0d00;border-color:#1a0d00;color:#ffd9ad;min-height:36px;font-size:14px}
