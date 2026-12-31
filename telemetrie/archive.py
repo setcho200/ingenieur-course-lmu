@@ -47,18 +47,18 @@ def courbe(num, temps, points, longueur, eau=False):
 
 
 def comparaison(suivi):
-    """Mon dernier tour, et ce à quoi on le compare : mon meilleur autre tour, et le meilleur tour du premier de ma classe
-    (du deuxième si c'est moi le premier), faits sur la même piste : sec avec sec, pluie avec pluie. None tant que je n'ai pas fait un tour complet hors des stands."""
+    """Mon dernier tour, et ce à quoi on le compare : mon meilleur autre tour, et le meilleur tour de chaque voiture
+    de ma classe, faits sur la même piste : sec avec sec, pluie avec pluie. None tant que je n'ai pas fait un tour complet hors des stands."""
     d = suivi.courbe_derniere
     if d is None:
         return None
     e = suivi.dernier
     lignes = sorted((l for l in e.get("classement", []) if l.get("classe") == e["joueur"].get("classe") and not l.get("est_joueur")),
                     key=lambda l: l.get("position_classe") or 999)
-    lui = suivi.voitures.get(lignes[0]["_id"]) if lignes else None
-    sien = lui.meilleures_courbes.get(d["mouille"]) if lui else None
+    rivaux = [{**v.meilleures_courbes[d["mouille"]], "nom": v.voiture, "place": l.get("position_classe")} for l in lignes
+              if (v := suivi.voitures.get(l["_id"])) and d["mouille"] in v.meilleures_courbes]    # il choisit la voiture à l'écran
     return {"dernier": d, "meilleur": next((c for c in suivi.mes_meilleures if c["tour"] != d["tour"] and c["mouille"] == d["mouille"]), None),
-            "premier": {**sien, "nom": lui.voiture, "place": lignes[0].get("position_classe")} if sien else None}
+            "rivaux": rivaux}
 
 
 def _combler(cp, trou_max=3):

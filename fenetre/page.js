@@ -115,7 +115,6 @@ const ACT = {
   'h-tour': regler('tour'), 'h-conso': regler('conso'), 'h-usure': regler('usure'), 'h-max': regler('max'),
   mesure(v) { delete plan().hyp[v]; sauver(); rendre(); },
   strat(v) { modifier((P) => { P.strat = +v; }); },
-  ref(v) { E.ref = v; rendre(); },
   zoom(v) { E.zoom = +v; rendre(); },
   essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
   async suivre() { await pont().suivre(); if (page !== 'direct') aller('direct'); },
@@ -143,6 +142,7 @@ $('page').addEventListener('keydown', (ev) => {
 });
 $('page').addEventListener('change', async (ev) => {
   const f = ev.target.dataset.f, v = ev.target.value; if (!f) return;
+  if (f === 'ref') { E.ref = v; ev.target.blur(); rendre(); return; }
   if (f === 'duree-rapide') { E.rapideT = +v; E.sel = E.avant = null; chargerRapide().then(rendre); return; }
   if (f.startsWith('h-')) { // une hypothèse écrite à la main : 1:25,7 ; 85,7 ; 2,45 ; 3 h 30
     const k = f.slice(2), m = /^\D*(\d+(?:[.,]\d+)?)\s*(?:[:hH]\s*(\d+(?:[.,]\d+)?)?)?/.exec(v), n = (x) => +String(x).replace(',', '.'), P = plan();
@@ -326,7 +326,7 @@ async function boucle() {
   try {
     if (!document.hidden) {
       await lire(); await suivreReglages();
-      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (page === p && !TU.geste && !RL.geste) { rendre(); garderAffichage(); } }
+      const p = page; if ((p === 'direct' || (p === 'courses' && E.onglet === 'cours')) && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste) { prochainDirect = Date.now() + DIRECT_MS; await (p === 'direct' ? chargerDirect() : chargerCourses()); if (p === 'direct' && heberge('preparer') && toursVus !== (toursVus = etat.essais?.tours ?? toursVus)) await relireEssais(); if (page === p && !TU.geste && !RL.geste) { rendre(); garderAffichage(); } }
       else if (p !== 'direct' && MOMENTS[p] && heberge('direct') && etat.suivi && Date.now() > prochainDirect && !enSaisie() && !TU.geste && !RL.geste && !enModif()) { prochainDirect = Date.now() + DIRECT_MS; const d = await pont().direct(!rapide()); if (page === p && !enSaisie() && !TU.geste && !RL.geste) { E.direct = d; rendre(); } } // des tuiles du direct sur un autre dashboard : elles vivent aussi
       else if (p === 'preparer' && etat.suivi && !enSaisie() && !TU.geste && !RL.geste && !enModif() && toursVus !== (toursVus = etat.essais?.tours ?? toursVus)) { await relireEssais(); if (page === p && !enSaisie() && !RL.geste) rendre(); } // un tour de plus : tout se met à jour
       else if (page !== 'direct') garderAffichage();

@@ -76,6 +76,7 @@ class TestToursComparables(unittest.TestCase):
             r = tableau.comparer([pluie, sec])
             self.assertTrue(r["mouille"])
             self.assertEqual((r["meilleur"]["temps"], r["meilleur"]["date"]), (92.9, None))
+            self.assertEqual([x["num"] for x in r["rivaux"]], ["397"])
             self.assertEqual(tableau.comparer([self.session("2026-12-31 15:00", [86.4, 86.1], False, marque), pluie, sec])["meilleur"]["temps"], 85.1)
             pluie["comparaison"]["meilleur"] = None
             pluie["vitesses"] = {}
@@ -85,6 +86,10 @@ class TestToursComparables(unittest.TestCase):
         sec, pluie = tableau.meilleurs_tours([self.session("2026-12-31 11:00", [93.9, 92.9], True), self.session("2026-12-30 16:00", [85 + i / 10 for i in range(14)], False)])
         self.assertEqual([x["s"] for x in sec], [round(85 + i / 10, 3) for i in range(10)])
         self.assertEqual([x["s"] for x in pluie], [92.9, 93.9])
+        jaune = self.session("2026-12-31 11:00", [93.9, 92.9, 92.0], True)["tours"]      # son record, avec un drapeau jaune ailleurs, puis un tour invalidé
+        jaune[1]["secteur_jaune"] = 1
+        jaune[2]["invalide"] = True
+        self.assertEqual([x["s"] for x in tableau.tops(jaune)[1]], [92.9, 93.9])
 
     def test_l_ingenieur_ne_vise_pas_un_tour_au_sec_sous_la_pluie(self):
         s = SuiviCourse(None)
@@ -129,7 +134,7 @@ class TestTableaux(CourseRoulee):
     def test_dernier_tour_compare_tout_seul(self):
         c = self.archives[0][1]
         r = net(tableau.comparer([c]))
-        self.assertTrue(r["dernier"]["v"] and r["meilleur"]["v"] and r["premier"]["v"])
+        self.assertTrue(r["dernier"]["v"] and r["meilleur"]["v"] and len(r["rivaux"]) > 1 and all(x["v"] and x["num"] for x in r["rivaux"]))
         self.assertNotEqual(r["dernier"]["tour"], r["meilleur"]["tour"])
         plus_vite = {**c, "debut": "2020-01-01T10:00:00", "vitesses": {"1": {**r["meilleur"], "temps": 100.0}}}
         self.assertEqual(tableau.comparer([c, plus_vite])["meilleur"]["date"], plus_vite["debut"])

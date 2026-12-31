@@ -98,6 +98,7 @@ select{min-height:30px;border:1px solid var(--trait);border-radius:4px;padding:2
 .avis{flex:none;margin:8px 8px 0;padding:7px 14px;border:1px dashed #a9772f;border-radius:7px;color:var(--alerte)}
 
 /* dashboard modifié : une grille de 24 colonnes et de crans de 20 px, chaque tuile défile si elle est trop petite */
+.gr:not(.perso){gap:12px;padding:10px 12px 18px}.gr:not(.perso) .tl .tw{max-height:640px}.gr h3.theme{grid-column:1/-1;font-size:17px;font-weight:700;margin:14px 2px 0;padding-top:12px;border-top:1px solid var(--trait)}.gr h3.theme:first-of-type{border:0;margin-top:0;padding-top:2px}.gr.perso h3.theme{display:none}
 .gr.perso{grid-auto-rows:12px;grid-auto-flow:row}
 .perso .pn{overflow:auto;scrollbar-width:thin;scrollbar-color:#2c6356 transparent}.perso .pn>*{flex-shrink:0}.perso .pn>header{position:sticky;top:0;z-index:5}
 .perso .gf{flex:1 0 auto;min-height:min(var(--h),90px)}.perso .tl{flex:1 1 0;min-height:90px;display:flex;flex-direction:column}.perso .tl .tw{max-height:none;flex:1 1 0}
@@ -193,7 +194,7 @@ dialog{margin:auto;width:min(720px,92vw);max-height:84vh;overflow-y:auto;backgro
 dialog::backdrop{background:rgba(2,6,5,.72)}dialog h2{font-size:22px;outline:none}dialog>*+*{margin-top:12px}
 #p-journal{white-space:pre-line;list-style:none;padding:0;display:grid;gap:7px;user-select:text}#p-journal b{color:var(--acte)}#p-journal .pilote b{color:var(--encre)}#p-journal .erreur b{color:var(--alerte)}#p-journal .info{color:var(--doux)}
 
-.grand #app.assiste{grid-template-columns:78px minmax(0,1fr) 340px}.grand body,.grand .dt{font-size:14px}.grand .lg,.grand .pn header>span,.grand .gf text,.grand .dt th,.grand .r,.grand .axe,.grand .leg{font-size:13px}.grand .pn h2{font-size:15px}.grand .kp b{font-size:27px}.grand .kp .ti b{font-size:27px}.grand .kp .ps b{font-size:40px;line-height:.8}.grand #dit{font-size:21px}
+.grand #app.assiste{grid-template-columns:78px minmax(0,1fr) 340px}.grand body,.grand .dt{font-size:14px}.grand .dt .nom{max-width:190px}.grand .dt .vo,.grand .dt .vo.et{max-width:230px}.grand .lg,.grand .pn header>span,.grand .gf text,.grand .dt th,.grand .r,.grand .axe,.grand .leg{font-size:13px}.grand .pn h2{font-size:15px}.grand .kp b{font-size:27px}.grand .kp .ti b{font-size:27px}.grand .kp .ps b{font-size:40px;line-height:.8}.grand #dit{font-size:21px}
 html:not(.grand) .pn{grid-column:span 12}html:not(.grand) .pn.lar{grid-column:span 24}
 @media(max-width:1100px){#lampes{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* Numéros de virages sur les plans du circuit : en jaune, sans rond, pour ne pas les confondre avec la place des voitures. */
@@ -219,3 +220,4 @@ html:not(.grand) .pn{grid-column:span 12}html:not(.grand) .pn.lar{grid-column:sp
 /* une nouvelle version est sortie : orange plein, impossible à rater */
 #rail #maj-rail.neuf{background:#ff9a2e;color:#1a0d00;border-left-color:#ff9a2e;font-weight:800;box-shadow:0 0 18px #ff9a2e99}#rail #maj-rail.neuf:hover{background:#ffb45e;color:#1a0d00}#maj-rail.neuf .ic{stroke:#1a0d00}
 #maj.neuf{background:#ff9a2e;color:#1a0d00;font-weight:700;padding:10px 16px;border-radius:6px;box-shadow:0 0 24px #ff9a2e66}#maj.neuf .bt{background:#1a0d00;border-color:#1a0d00;color:#ffd9ad;min-height:36px;font-size:14px}
+@media(max-width:1250px){html:not(.grand) .dt{font-size:12px}html:not(.grand) .dt td,html:not(.grand) .dt th{padding-left:4px;padding-right:4px}}

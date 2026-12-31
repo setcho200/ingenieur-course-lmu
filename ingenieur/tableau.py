@@ -606,7 +606,7 @@ def revoir(c):
         "depart": c.get("position_depart"), "cible": rang and {"rang": rang, "num": numero(c["voitures"][cle]["nom"]),
                                                                "devant": rang < c["position_classe"]},
         "ecart": ecart, "pertes": perdu, "sans_erreur": c["position_classe"] - gagnees if gagnees else None,
-        "pil": pilotes, "tours": tours_page(tours, pilotes), "meilleurs": _records(tours, pilotes), "relais": relais,
+        "pil": pilotes, "tours": tours_page(tours, pilotes), "tops": tops(tours), "meilleurs": _records(tours, pilotes), "relais": relais,
         "arrets": arrets, "pilotes": par_pilote, "noms_virages": noms, "virages": virages, "energie": energie,
         "moyen": _r(_moy([t["temps"] for t in propres]), 3), "trace": c.get("trace"),
         "final": final, "perdu": _r(sum(p["s"] for p in perdu), 1),
@@ -660,8 +660,9 @@ def tops(tours, n=10):
     """Les n meilleurs tours complets d'une session : [au sec, sous la pluie]."""
     res = [[], []]
     for x, t in zip(tours_page(tours, pilotes_de(tours)), (t for t in tours if t.get("temps"))):
-        if t.get("complet") and x["note"] in ("", "Lent", "Trafic", "Pluie"):
-            eau = x["note"] == "Pluie"
+        # un drapeau jaune ailleurs sur le circuit n'empêche pas un record : un tour vraiment ralenti sort tout seul de la liste
+        if t.get("complet") and not t.get("invalide") and x["note"] not in ("Stand", "Sortie"):
+            eau = tour_mouille(t) or (t.get("pluie_pct") or 0) > 0
             res[eau].append({**{k: x[k] for k in ("n", "s", "sec", "age", "l", "e")}, "qui": t.get("pilote") or "Pilote", "eau": eau})
     return [sorted(x, key=lambda t: t["s"])[:n] for x in res]
 
@@ -713,7 +714,7 @@ def _mouille(c, tour):
 
 
 def comparer(memes):
-    """Mon dernier tour face à mon meilleur ici (toutes sessions, même voiture) et face au premier de la classe, sur la même
+    """Mon dernier tour face à mon meilleur ici (toutes sessions, même voiture) et à chaque voiture de la classe, sur la même
     piste : un tour sous la pluie ne se compare jamais à un tour au sec.
     memes : les sessions du circuit, la plus récente d'abord ; celle en cours y est, réécrite à chaque tour."""
     c = next((x for x in memes if x.get("comparaison")), None)
@@ -728,15 +729,15 @@ def comparer(memes):
         for v in (autre.get("vitesses") or {}).values():
             if v.get("v") and _mouille(autre, v) == eau and (meilleur is None or v["temps"] < meilleur["temps"]):
                 meilleur = {**v, "date": autre.get("debut")}
-    p = x["premier"]    # avant la 0.13.4, son tour ne disait pas la piste : on ne le garde que si la session n'en a connu qu'une
-    if p and "mouille" not in p and len({tour_mouille(t) for t in c["tours"]}) > 1 or p and p.get("mouille", eau) != eau:
-        p = None
-    premier = p and {**x["premier"], "num": numero(p["nom"]), "nom": modele(p["nom"])}
+    # avant la 0.13.4 : une seule voiture, dont le tour ne disait pas la piste ; on ne la garde que si la session n'en a connu qu'une
+    une = len({tour_mouille(t) for t in c["tours"]}) < 2
+    rivaux = [{**p, "cle": p["nom"], "num": numero(p["nom"]), "nom": modele(p["nom"])}
+              for p in x.get("rivaux", [x.get("premier")]) if p and (p["mouille"] == eau if "mouille" in p else une)]
     bornes = c.get("bornes_secteurs") or [None, None]
     return {"date": c.get("debut"), "course": bool(c.get("est_course")), "longueur": longueur, "trace": c.get("trace"),
             "bornes": [_r(b / longueur, 4) if b else None for b in bornes],
             "numeros": _numeros(c), "mouille": eau,
-            "dernier": x["dernier"], "meilleur": meilleur, "premier": premier}
+            "dernier": x["dernier"], "meilleur": meilleur, "rivaux": rivaux}
 
 
 def liste_sessions(archives):

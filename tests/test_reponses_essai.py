@@ -66,6 +66,12 @@ class TestReponses(unittest.TestCase):
 
     def test_temps_de_reference(self):
         class S:
+            tours_joueur = [{"temps": 85.7, "compose": "medium"}, {"temps": 93.0, "compose": "pluie"}]
+            pluie = False
+
+            def piste_mouillee(self):
+                return self.pluie
+
             def instantane(self):
                 autres = [{"classe": "GT3", "meilleur_tour_s": x} for x in (84.6, 85.0, 85.4, 85.8, None)]
                 return {"joueur": {"classe": "GT3", "meilleur_tour_s": 85.7},
@@ -75,6 +81,10 @@ class TestReponses(unittest.TestCase):
         self.assertIn("1:24.6", txt)
         self.assertIn("1:25.2", txt)
         self.assertIn("0.5 s plus lent que le milieu", txt)
+        self.assertNotIn("mouillée", txt)
+        s = S()
+        s.pluie = True
+        self.assertIn("ne pas les viser tant que la piste est mouillée", temps_de_reference(s))
 
     def test_transcription(self):
         try:
