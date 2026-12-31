@@ -6,7 +6,7 @@ const COUL = ['#2fc08a', '#dcae38', '#7c9cf5', '#e0709f', '#5cc7d6'], SECT = ['#
 const coul = (d) => COUL[d % COUL.length];
 // Tout texte venu du jeu (noms de pilotes, de voitures) passe par esc : n'importe qui peut choisir son nom en ligne.
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
-const ND = '<span class="nd">n.c.</span>';
+const ND = '<span class="nd" title="Données manquantes">n.c.</span>';
 const mix = (a, b, t) => a.map((q, i) => Math.round(q + (b[i] - q) * t)); // entre deux couleurs
 const su = (x, f = (v) => v) => (x == null || Number.isNaN(x) ? ND : f(x));
 const fr = (x, n = 1) => x.toFixed(n).replace('.', ',');
@@ -35,6 +35,8 @@ const tete = (icone, titre, plus = '', droite = '') => `<header>${ic(icone)}<h2>
 // Son titre est aussi son nom dans la disposition choisie (tuiles.js) : Essence et Énergie sont la même carte.
 const pn = (w, icone, titre, plus, corps, droite = '', large = false) => `<section class="pn ${large ? 'lar' : ''}" data-k="${titre === 'Essence' ? 'Énergie' : titre}" style="--w:${w}">${tete(icone, titre, plus, droite)}${corps}</section>`;
 const vide = (t) => `<div class="vd">${t}</div>`;
+// Rien de mesuré ni de donné : on le dit, avec ce qu'il faut faire. Jamais un chiffre à la place.
+const manque = (t) => vide(`<span><b>Données manquantes</b><br>${t}</span>`);
 const gf = (n, h, t) => `<div class="gf" data-g="${n}" data-t="${esc(t)}" style="--h:${h}px"></div>`;
 const lg = (k, t) => `<span class="lg" style="--k:${k}"><i></i>${t}</span>`;
 const verifier = (t) => `<em class="av_" title="${esc(t)}">à vérifier en jeu</em>`;

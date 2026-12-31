@@ -13,7 +13,12 @@ import json
 
 from .circuits import identifiant
 
-FICHIER = "pneus.json"          # {circuit: {total, avant}} : ce que le pilote a réglé, dans le dossier des réglages
+FICHIER = "pneus.json"          # {circuit: {total, avant, voie_s...}} : ce que le pilote a donné, dans le dossier des réglages
+# Ce qu'il peut donner pour un circuit : (de, à, ce que c'est). Une valeur donnée passe avant la mesure, jusqu'à ce qu'il l'efface.
+LIMITES = {"total": (0, 200, "un nombre de pneus"), "avant": (0, 200, "un nombre de pneus"),
+           "voie_s": (5, 180, "la voie des stands, en secondes,"), "pneus_s": (1, 120, "le changement de pneus, en secondes,"),
+           "change_s": (1, 300, "le changement de pilote, en secondes,"), "froid_s": (0.1, 30, "les pneus froids, en secondes,")}
+HYPOTHESES = {"tour": (40, 600), "conso": (0.3, 40), "usure": (0, 1)}     # celles de la préparation, gardées ici pour le mode Course
 TRAIN = 4
 REMONTE_PCT = 4                # une roue dont la gomme remonte d'autant est neuve
 NEUF_PCT = 99
@@ -25,6 +30,29 @@ def reglages(dossier):
         return r if isinstance(r, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def refuser(valeur):
+    """Pourquoi ces valeurs ne peuvent pas être gardées, ou None."""
+    nombre = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    for k, v in valeur.items():
+        if k in ("hyp", "hypEau"):
+            if not (isinstance(v, dict) and all(x in HYPOTHESES and nombre(n) and HYPOTHESES[x][0] <= n <= HYPOTHESES[x][1] for x, n in v.items())):
+                return "Hypothèse illisible."
+        elif k not in LIMITES:
+            return "Donnée inconnue."
+        elif v is not None:
+            a, b, quoi = LIMITES[k]
+            if not nombre(v) or not a <= v <= b or (k in ("total", "avant") and v != int(v)):
+                return f"Écris {quoi} entre {a} et {b}.".replace(".1", ",1")
+    return None
+
+
+def regle(suivi):
+    """Ce que le pilote a donné à la main pour le circuit où il roule."""
+    tous = getattr(suivi, "pneus_regles", None)
+    s = (getattr(suivi, "dernier", None) or {}).get("session") or {}
+    return tous.get(identifiant(s.get("circuit"), s.get("longueur_circuit_m"))) or {} if isinstance(tous, dict) and tous else {}
 
 
 def compter(suivi, tours, compose, usure):

@@ -26,10 +26,10 @@ DEFAUTS = {
     # mode : abonnement (ton Claude Code connecté à ton abonnement) ou api (clé API, facturée à l'usage)
     "cerveau": {"mode": "abonnement", "modele": "claude-haiku-5-5", "effort": "low", "cle_api": ""},
     # seuil_pluie_pct : humidité moyenne de la piste (%) à partir de laquelle les pneus pluie sont plus rapides
-    # source : simulation (fausse course), lmu (le vrai jeu) ou rejeu (une course enregistrée, fichier dans rejeu)
+    # source : lmu (le vrai jeu) ou rejeu (une course enregistrée, fichier dans rejeu)
     # boite_noire : oui = chaque session du vrai jeu est enregistrée en entier dans le dossier boite_noire des
     # réglages (telemetrie/boite_noire.py ; 2 Go au plus, les plus vieilles sont effacées)
-    "telemetrie": {"source": "simulation", "seuil_pluie_pct": "5", "boite_noire": "oui", "rejeu": ""},
+    "telemetrie": {"source": "lmu", "seuil_pluie_pct": "5", "boite_noire": "oui", "rejeu": ""},
     # Analyse continue de la télémétrie par Claude : arret, eco, normal ou intense (voir ingenieur/veille.py).
     # modele vide = le même que pour les questions.
     "veille": {"niveau": "arret", "modele": ""},
@@ -103,6 +103,9 @@ def charger():
         ton = lu.get("ingenieur", "ton", fallback="")
         if ton == "motivant" or (ton == "calme" and not lu.has_option("ingenieur", "ton_choix")):
             config.set("ingenieur", "ton", "energique")
+        # V0.13.7 : la fausse course n'est plus dans l'appli. Elle était la source par défaut, écrite dans les vieux fichiers.
+        if lu.get("telemetrie", "source", fallback="") == "simulation":
+            config.set("telemetrie", "source", "lmu")
         migrer_voix(lu, config)
     return config
 
