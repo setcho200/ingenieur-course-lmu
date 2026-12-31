@@ -8,7 +8,7 @@ const ETATS_Q = { attente: 'En attente', acceptee: 'L\'IA répond...', refusee: 
 const heureDe = (d) => { const x = new Date(d); return `${x.getHours()} h ${String(x.getMinutes()).padStart(2, '0')}`; };
 
 function pageEquipe() {
-  const Q = etat?.equipe, seul = (t) => `<div class="gr">${pn(24, 'pilote', 'Équipe', '', vide(t), '', true)}</div>`, msg = EQ.msg || Q?.erreur, avis = msg ? `<p class="avis" role="status">${esc(msg)}</p>` : '';
+  const Q = etat?.equipe, seul = (t) => `<div class="gr">${pn(24, 'pilote', 'Équipe', '', vide(t), '', true)}${nosEndurances(null)}</div>`, msg = EQ.msg || Q?.erreur, avis = msg ? `<p class="avis" role="status">${esc(msg)}</p>` : '';
   if (!Q?.pret) return seul('Le service de l\'équipe n\'est pas encore ouvert.<br>Tout le reste de l\'appli marche.');
   if (!Q.connecte) return avis + seul(Q.connexion ? 'Termine la connexion dans ton navigateur.<br>Cette page change toute seule ensuite.' : 'Même course, mêmes plannings, mêmes dashboards pour toute l\'équipe.<br>Pas de compte à créer : ton compte Discord suffit.<br><br><button class="go" data-a="eq" data-v="connecter">Se connecter avec Discord</button>');
   const off = EQ.occupe ? 'disabled' : '', champs = `${pn(12, 'plus', 'Créer une équipe', '', `<div class="lig2"><input id="eq-nom" maxlength="60" placeholder="Nom de l'équipe" aria-label="Nom de l'équipe"><button class="bt" data-a="eq" data-v="creer" ${off}>Créer</button></div>`)}${pn(12, 'pilote', 'Rejoindre une équipe', '', `<div class="lig2"><input id="eq-code" maxlength="14" placeholder="Code d'invitation" aria-label="Code d'invitation"><button class="bt" data-a="eq" data-v="rejoindre" ${off}>Rejoindre</button></div>`)}`;
@@ -30,17 +30,26 @@ function pageEquipe() {
     ${champs}</div>
     <div class="lig2 compte">${Q.salles.length > 1 ? `<label for="eq-salle" class="lg">Équipe ouverte</label><select id="eq-salle" data-f="eq-salle">${Q.salles.map((x) => `<option value="${esc(x.id)}" ${x.id === S.id ? 'selected' : ''}>${esc(x.nom)}</option>`).join('')}</select>` : ''}<button class="bt" data-a="eq-sur" data-v="quitter">Quitter cette équipe</button></div>${compte}`;
 }
-// Les endurances de l'équipe : chacune a son salon, c'est-à-dire son tableau, le même sur tous les PC.
-const dansSalon = (Q, id) => (Q?.salle ? Q.membres.filter((m) => m.salon === id) : []);
+// Les endurances : avec une équipe, chacune a son salon, c'est-à-dire son tableau, le même sur tous les PC.
+const dansSalon = (Q, id) => (Q?.salle ? Q.membres.filter((m) => m.en_ligne && m.salon === id) : []);
 function nosEndurances(Q) {
-  const L = E.plans.filter((P) => !solo(P)), venir = tri(L.filter((P) => !finie(P))), passe = L.filter(finie), nous = !!Q?.salle, T = [...TP_, '<Pilotes', ...(nous ? ['<Dans le salon'] : []), ''];
-  const ligne_ = (P) => { const M = dansSalon(Q, P.id); return lignePlan(P, `<td class="l lib">${esc(P.pil.join(', '))}</td>${nous ? `<td class="l lib">${M.length ? M.map((m) => esc(m.nom)).join(', ') : '<span class="nd">Personne</span>'}</td>` : ''}<td><button class="bt plein" data-a="ouvrir-plan" data-v="${esc(P.id)}">${!nous ? 'Ouvrir' : M.length ? 'Rejoindre le salon' : 'Ouvrir le salon'}</button></td>`); };
-  return pn(24, 'plan', nous ? 'Nos endurances' : 'Tes endurances', nous ? 'chaque endurance a son salon : le même tableau pour toute l\'équipe' : 'sur ce PC seulement, tant que tu n\'as pas d\'équipe', venir.length ? dt(T, venir.map(ligne_), 'd6') : vide('Aucune endurance pour l\'instant.'), '<button class="bt" data-go="creer">+ Nouvelle endurance</button>', true)
-    + (passe.length ? pn(24, 'podium', 'Endurances passées', '', dt(T, passe.map(ligne_), 'd6'), '', true) : '');
+  const nous = !!Q?.salle, L = E.plans.filter((P) => !solo(P)), venir = parDate(L.filter((P) => !finie(P) || enCours(P))), sans = jamaisRoulees(L), roulees = E.sessions.filter((s) => s.course && planDe(s) && !solo(planDe(s)));
+  const T = [...TP, '<Pilotes', ...(nous ? ['<Dans le salon'] : []), ''];
+  const ligneE = (P) => { const M = dansSalon(Q, P.id); return ligneP(P, `<td class="l lib">${esc(P.pil.join(', '))}</td>${nous ? `<td class="l lib">${M.length ? M.map((m) => esc(m.nom)).join(', ') : '<span class="nd">Personne</span>'}</td>` : ''}<td><button class="bt plein" data-a="ouvrir-plan" data-v="${esc(P.id)}">${!nous ? 'Ouvrir' : M.length ? 'Rejoindre le salon' : 'Ouvrir le salon'}</button></td>`); };
+  return (E.direct && directEquipe() ? courseEnCours() : '')
+    + pn(24, 'plan', nous ? 'Nos endurances' : 'Tes endurances', nous ? 'chaque endurance a son salon : le même tableau pour toute l\'équipe' : 'sur ce PC seulement, tant que tu n\'as pas d\'équipe', venir.length ? dt(T, venir.map(ligneE), 'd6') : vide('Aucune endurance à préparer pour l\'instant.'), '<button class="bt" data-a="nouvelle" data-v="equipe">+ Nouvelle endurance</button>', true)
+    + (roulees.length ? pn(24, 'podium', 'Endurances passées', 'touche une course pour la revoir', dt(TS, roulees.map(ligneS), 'd6'), '', true) : '')
+    + (sans.length ? pn(24, 'plan', 'Préparées, jamais enregistrées', 'le jour est passé, l\'appli n\'a pas roulé avec', dt(T, sans.map(ligneE), 'd6'), '', true) : '');
 }
-function barreSalon() { // en haut de l'endurance ouverte : qui voit ce tableau en ce moment
-  const Q = eq(), P = plan(), la = page === 'preparer' && P && !solo(P) && Q?.salle; cacher($('salon'), !la); if (!la) return;
-  $('salon').innerHTML = `<b>Salon ouvert</b><span>${dansSalon(Q, P.id).map((m) => `<em><i class="pt"></i>${esc(m.nom)}${m.moi ? ' (toi)' : ''}</em>`).join('')}</span><small>Tout le monde voit ce tableau. Ce que l'un change, les autres le voient.</small><button class="bt" data-a="eq-copier" data-v="${esc(Q.salle.code)}">Inviter</button>`;
+// En haut de l'endurance ouverte : qui regarde ce tableau en ce moment. Les autres PC savent ainsi dans quel salon je suis.
+const salonOuvert = () => (E.mode === 'equipe' && ['preparer', 'direct', 'revoir'].includes(page) && eq()?.salle && !solo(plan()) ? plan()?.id ?? null : null);
+function barreSalon() {
+  const Q = eq(), id = salonOuvert(), z = $('salon'), dit = JSON.stringify([Q?.salle?.id, id]);
+  if (Q?.salle && EQ.salon !== dit) { EQ.salon = dit; pont().equipe('salon', id); }
+  cacher(z, !id || enModif()); if (z.hidden) { z.dataset.cle = ''; return; }
+  const M = Q.membres.filter((m) => m.moi || (m.en_ligne && m.salon === id)), autre = page === 'preparer' ? (courseConnue() ? ['direct', 'Voir le direct'] : null) : page === 'direct' ? ['preparer', 'Voir le plan'] : null, cle = JSON.stringify([id, M.map((m) => m.nom), autre, Q.salle.code]);
+  if (z.dataset.cle === cle) return; z.dataset.cle = cle;
+  z.innerHTML = `<b>Salon ouvert</b><span>${M.map((m) => `<em><i class="pt"></i>${esc(m.nom)}${m.moi ? ' (toi)' : ''}</em>`).join('')}</span><small>Tout le monde voit ce tableau. Ce que l'un change, les autres le voient.</small><div>${autre ? `<button class="bt" data-a="salon-page" data-v="${autre[0]}">${autre[1]}</button>` : ''}<button class="bt" data-a="eq-copier" data-v="${esc(Q.salle.code)}">Copier le code d'invitation</button></div>`;
 }
 async function agirEquipe(action, valeur) {
   if (EQ.occupe) return; EQ.occupe = true; EQ.msg = '';
@@ -50,6 +59,7 @@ async function agirEquipe(action, valeur) {
   if (page === 'equipe') rendre();
 }
 const ACT_EQUIPE = {
+  'salon-page'(v) { aller(v, 'equipe'); },
   eq(v) { const [a, x] = v.split(':'), champ = { creer: 'eq-nom', rejoindre: 'eq-code' }[a]; agirEquipe(a, champ ? $(champ).value : x); },
   'eq-mode'(v) { agirEquipe('central', v); },
   'eq-sur'(v, b) { if (b.dataset.sur !== '1') { b.dataset.sur = '1'; b.textContent = 'Appuie encore pour confirmer'; return; } agirEquipe(v); },
@@ -63,6 +73,7 @@ const ACT_EQUIPE = {
 
 // Sur toutes les pages : la question d'un équipier qui attend mon accord. En direct : de quel PC viennent les chiffres.
 function barresEquipe() {
+  barreSalon();
   const Q = eq(), q = Q?.salle?.central === Q?.moi && Q?.questions.find((x) => x.etat === 'attente' && x.de !== Q.moi);
   cacher($('attente'), !q);
   if (q && $('attente').dataset.id !== String(q.id)) { $('attente').dataset.id = q.id; texte($('attente-qui'), `${q.nom} demande à ton IA`); texte($('attente-q'), q.texte); $('attente-oui').dataset.v = $('attente-non').dataset.v = q.id; }

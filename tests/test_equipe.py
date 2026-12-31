@@ -5,6 +5,7 @@ import json
 import re
 import sqlite3
 import tempfile
+import threading
 import time
 import unittest
 import zipfile
@@ -180,6 +181,45 @@ class TestRelaisPartages(AvecEquipe):
         # et dans l'autre sens, pendant la course
         self.assertIsNone(zoe.enregistrer_plans([{**zoe.plans()[0], "blocs": [[1, 0, 5], [0, 5, 8]]}]))
         attendre(lambda: leo.plans()[0]["blocs"][0][2] == 5, "relais allongé reçu")
+
+    def test_chacun_voit_qui_est_dans_le_salon(self):
+        leo, zoe = self.pc("leo"), self.pc("zoe")
+        ou = lambda e, u: next(m["salon"] for m in e.etat()["membres"] if m["id"] == u)
+        leo.entrer("p1")
+        attendre(lambda: ou(zoe, "leo") == "p1", "Léo dans le salon")
+        self.volant["leo"] = {"tour": 3}                    # son direct ne doit pas le faire sortir
+        attendre(lambda: zoe.recu(), "direct de Léo")
+        self.assertEqual((ou(zoe, "leo"), ou(leo, "leo"), ou(zoe, "zoe")), ("p1", "p1", None))
+        tom = self.pc("tom")                                # celui qui arrive après le voit aussi
+        attendre(lambda: ou(tom, "leo") == "p1", "Tom voit Léo")
+        leo.entrer(None)
+        attendre(lambda: ou(zoe, "leo") is None, "Léo sorti")
+
+    def test_une_course_solo_reste_sur_mon_pc(self):
+        ponts = []
+        locaux = [{"id": "p1", "nom": "Endurance pas encore partagée"}]
+        for nom in ("leo", "zoe"):
+            pont = fenetre.Pont.__new__(fenetre.Pont)
+            pont._ligne, pont._plans_donnes, pont._verrou = self.pc(nom), {}, threading.RLock()
+            ponts.append(pont)
+        leo, zoe = ponts
+        (self.dossier / "plannings.json").write_text(json.dumps(locaux), encoding="utf-8")
+        solo, equipe_ = {"id": "p2", "solo": True, "circuit": "indy"}, {"id": "p3", "circuit": "indy"}
+        with mock.patch.object(fenetre.config, "dossier", lambda: self.dossier):
+            self.assertIsNone(leo.enregistrer_plans([solo, equipe_]))
+            attendre(lambda: "plan:p3" in self.nuage.documents, "endurance partagée")
+            time.sleep(0.1)
+            self.assertNotIn("plan:p2", self.nuage.documents)
+            self.assertEqual(leo.plans(), [solo, equipe_])
+            self.assertEqual(json.loads((self.dossier / "plannings.json").read_text(encoding="utf-8")), locaux + [solo])
+            self.assertEqual([p["id"] for p in leo.plans_locaux()], ["p1"])
+            suivi = mock.Mock(dernier={"session": {}})      # une course solo plus récente ne donne pas les relais de l'équipe
+            leo.enregistrer_plans([equipe_, {**solo, "id": "p9"}])
+            with mock.patch.object(fenetre, "identifiant", lambda *a: "indy"):
+                self.assertEqual(leo._equipe(suivi)["id"], "p3")
+            leo.enregistrer_plans([equipe_])
+            self.assertEqual(leo.plans(), [equipe_])
+        attendre(lambda: zoe._ligne.lire("plan:p3"), "endurance chez Zoé")
 
 
 class TestQuestions(AvecEquipe):
