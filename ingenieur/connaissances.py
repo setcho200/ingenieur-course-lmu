@@ -28,7 +28,8 @@ def fiche_pluie(seuil=SEUIL_PNEUS_PLUIE_PCT):
 - Piste qui sèche avec les pneus pluie : ils surchauffent et s'usent vite ; repasse en slicks dès que l'humidité moyenne redescend sous {seuil} %.
 - LMU n'a pas de trajectoire de pluie : on reste sur la trajectoire sèche, en évitant les flaques et les vibreurs mouillés. Freinages plus tôt, accélérations douces, contrôle de traction plus haut.
 - Sous la pluie, pneus et freins refroidissent : ne t'alarme pas de températures plus basses.
-- Prévisions : le jeu découpe la session en 5 blocs de même durée (0 à 20 %, 20 à 40 %, 40 à 60 %, 60 à 80 %, 80 à 100 %) avec un risque de pluie pour chacun ; on ne sait pas quand il pleut à l'intérieur du bloc. Un risque n'est pas une certitude : surveille l'humidité réelle."""
+- Prévisions : le jeu découpe la session en 5 blocs de même durée (0 à 20 %, 20 à 40 %, 40 à 60 %, 60 à 80 %, 80 à 100 %) avec un risque de pluie pour chacun ; on ne sait pas quand il pleut à l'intérieur du bloc. Un risque n'est pas une certitude : surveille l'humidité réelle.
+- En ligne, la prévision affichée peut ne pas être celle du serveur : s'il pleut alors qu'elle annonce 0 %, elle ne vaut plus rien, seule la mesure compte."""
 
 
 FICHES = {
