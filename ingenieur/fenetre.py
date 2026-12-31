@@ -517,7 +517,7 @@ class Pont:
             "central": lambda: l.devenir_central(valeur), "regarder": lambda: l.regarder(valeur),
             "salon": lambda: l.entrer(valeur),
             "accepter": lambda: l.traiter(valeur, True), "refuser": lambda: l.traiter(valeur, False),
-            "partager_plan": lambda: self._partager_plan(valeur), "compris": lambda: setattr(l, "erreur", "")}
+            "inviter": lambda: self._inviter(valeur), "nommer": lambda: l.nommer(valeur), "compris": lambda: setattr(l, "erreur", "")}
         if action not in actions:
             return "Action inconnue."
         try:
@@ -532,9 +532,17 @@ class Pont:
         return self._ligne if self._ligne and self._ligne.active() else None
 
     def plans_locaux(self):
-        """Les plannings restés sur ce PC, pour les partager avec l'équipe."""
-        return [{"id": p["id"], "nom": p.get("nom")} for p in self._lire("plannings.json", [])
+        """Les endurances restées sur ce PC : elles partent dans l'équipe quand on invite des pilotes."""
+        return [p for p in self._lire("plannings.json", [])
                 if isinstance(p, dict) and not p.get("solo") and re.fullmatch(r"p\d+", str(p.get("id")))]
+
+    def _inviter(self, numero):
+        """Le lien d'invitation d'une endurance : l'équipe est créée si je n'en ai pas, et l'endurance y est mise."""
+        plan = next((p for p in self.plans() + self.plans_locaux() if p.get("id") == numero), {})
+        if not self._ligne.active():
+            self._ligne.creer(plan.get("nom") or "Mon équipe")
+        if f"plan:{numero}" not in self._ligne.cles("plan"):
+            self._partager_plan(numero)
 
     def _partager_plan(self, numero):
         plan = next((p for p in self._lire("plannings.json", []) if isinstance(p, dict) and p.get("id") == numero), None)
@@ -669,6 +677,9 @@ class Pont:
             avant, nouveaux = self._plans_donnes, {p["id"]: p for p in plans if not p.get("solo") and re.fullmatch(r"p\d+", str(p.get("id")))}
             erreurs = [self._ecrire_equipe(f"plan:{n}", nouveaux.get(n)) for n in {**avant, **nouveaux}
                        if avant.get(n) != nouveaux.get(n)]
+            retires = {n for n in avant if n not in nouveaux}
+            if retires & {p["id"] for p in self.plans_locaux()}:      # supprimée ici : sa copie d'avant le partage ne doit pas revenir
+                self._ranger("plannings.json", [p for p in self._lire("plannings.json", []) if p.get("id") not in retires])
             self._plans_donnes = json.loads(json.dumps(nouveaux))
             return next((e for e in erreurs if e), None)
         self._ranger("plannings.json", plans)

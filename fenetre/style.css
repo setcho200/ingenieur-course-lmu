@@ -101,7 +101,7 @@ select{min-height:30px;border:1px solid var(--trait);border-radius:4px;padding:2
 #attente{flex:none;display:flex;align-items:center;gap:8px;margin:8px 8px 0;border:1px solid #a9772f;border-left:4px solid var(--alerte);border-radius:7px;background:#1d1509;padding:7px 14px}
 #attente>div{flex:1}#attente small{display:block;color:var(--alerte);font-size:12px;font-weight:700}#attente p{font-size:16px;font-weight:600;user-select:text}#attente .bt{min-height:36px;padding:2px 14px;font-size:13px}#attente-oui{background:var(--acte);border-color:var(--acte);color:#0a1a18}#attente #attente-oui:hover{background:#dcff94}
 #source{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:8px 8px 0;padding:0 6px;color:var(--doux)}#source p::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#6fe3a6;margin-right:8px}#source.vieux{color:var(--alerte)}#source.vieux p::before{background:var(--alerte)}#source-c:empty{display:none}
-.code{font-size:30px;font-weight:800;letter-spacing:.08em;color:var(--acte);user-select:text}.nt.grand{font-size:14px;margin-top:0}.compte{padding:0 16px 12px;margin-top:4px}.pn #eq-nom,.pn #eq-code{min-height:34px;border:1px solid var(--trait);border-radius:4px;padding:2px 10px;flex:1;max-width:320px;user-select:text}.lig2 .bt{min-height:34px}
+.code{font-size:30px;font-weight:800;letter-spacing:.08em;color:var(--acte);user-select:text}.nt.grand{font-size:14px;margin-top:0}.compte{padding:0 16px 12px;margin-top:4px}.pn #nv{min-height:34px;border:1px solid var(--trait);border-radius:4px;padding:2px 10px;flex:1;max-width:240px;user-select:text}.lig2 .bt{min-height:34px}
 
 /* dashboard modifié : une grille de 24 colonnes et de crans de 20 px, chaque tuile défile si elle est trop petite */
 .gr:not(.perso){gap:12px;padding:10px 12px 18px}.gr:not(.perso) .tl .tw{max-height:640px}.gr h3.theme{grid-column:1/-1;font-size:17px;font-weight:700;margin:14px 2px 0;padding-top:12px;border-top:1px solid var(--trait)}.gr h3.theme:first-of-type{border:0;margin-top:0;padding-top:2px}.gr.perso h3.theme{display:none}
@@ -240,3 +240,12 @@ html:not(.grand) .pn{grid-column:span 12}html:not(.grand) .pn.lar{grid-column:sp
 .bt.plein{background:var(--champ);border-color:#7fcdb0}
 #salon em{font-style:normal}
 .lig2 .sec{min-height:48px}
+
+/* une endurance, étape par étape */
+.par{width:100%;max-width:1240px;margin:0 auto;gap:20px}.par .gr{padding:0;flex:none}.par .avis{margin:0}.par .compte{padding:0}.par .dit{color:var(--doux);font-size:17px;max-width:70ch}.par .tete{display:grid;gap:6px;justify-items:start}
+.pas{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.pas button{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:4px 14px;border:1px solid var(--bord);border-radius:7px;font-weight:600;font-size:15px;text-align:left;color:var(--doux)}
+.pas b{font-size:18px;min-width:14px}.pas button:not(:disabled):hover{border-color:var(--trait)}.pas .fait b{color:#6fe3a6}.pas [aria-current] button{border-color:var(--acte);background:#122a1c;color:var(--encre);opacity:1}.pas [aria-current] b{color:var(--acte)}
+.endus{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}.endu{display:flex;flex-direction:column;gap:4px;min-height:142px;padding:16px 18px;text-align:left;border:1px solid var(--trait);border-radius:9px;background:linear-gradient(#0f211e,#0a1513)}
+.endu:hover{border-color:var(--acte)}.endu b{font-size:20px;line-height:1.2}.endu span{font-size:15px;font-weight:600}.endu small{font-size:14px;color:var(--doux)}.endu em{font-style:normal;font-size:13px;font-weight:600;color:var(--doux);margin-top:auto}.endu em.la{color:#6fe3a6}
+.endu.plus{background:none;border-style:dashed;justify-content:center}.endu.plus b{color:var(--acte)}.endu.plus span{color:var(--doux);font-weight:500}
+.champ{min-height:48px;flex:1 1 280px;max-width:640px;padding:4px 14px;font-size:17px;background:var(--champ);border:1px solid var(--trait);border-radius:7px;user-select:text}

@@ -27,7 +27,7 @@ if sys.stdout is None or sys.stderr is None:
 
 from ingenieur import diagnostic  # noqa: E402
 
-VERSION = "0.14.0"
+VERSION = "0.15.0"
 WEBVIEW2 = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"      # l'installeur officiel de Microsoft
 
 
@@ -191,16 +191,20 @@ def verifier_fenetre(chemin_rapport):
             lignes.append("OK   chiffres : " + str(f.evaluate_js("document.querySelector('#page .kp').innerText")))
             lignes.append("OK   bandeau de la voix : " + str(f.evaluate_js("document.getElementById('voix').innerText")))
             time.sleep(8)
-            for nom, repere in (("reglages", "#r-appli"), ("donnees", "#r-donnees"), ("solo", "[data-a=partir]"), ("course", ".kp"), ("creer", ".fiche"), ("preparer", ".plan"), ("equipe", "[data-a=ouvrir-plan]"), ("direct", ".kp"),
+            for nom, repere in (("reglages", "#r-appli"), ("donnees", "#r-donnees"), ("solo", "[data-a=partir]"), ("course", ".kp"), ("creer", ".fiche"), ("preparer", ".plan"), ("equipe", "[data-a=endurance]"), ("direct", ".kp"),
                                 ("revoir", ".pn")):
                 if nom == "preparer":   # une course inventée, dans les réglages temporaires
-                    f.evaluate_js("Object.assign(E.fiche, {circuit: 'le_mans', duree: '6', pil: ['Léo', 'Zoé']}); ACT.creer()")
+                    f.evaluate_js("Object.assign(E.fiche, {circuit: 'le_mans', duree: '6', pil: ['Léo', 'Zoé']}); E.mode = 'equipe'; ACT.creer()")
+                    attendre(f, "page === 'equipe' && !!document.querySelector('#page [data-a=pas][data-v=vue].sec')")   # l'étape des pilotes ; on passe l'invitation
+                    f.evaluate_js("document.querySelector('#page [data-a=pas][data-v=vue].sec').click()")
                 else:
                     f.evaluate_js(f"void aller('{nom}')")
                 attendre(f, f"!document.getElementById('page').hidden && !!document.querySelector('#page {repere}')", 40)
                 lignes.append(f"OK   page {nom} affichée")
                 if nom == "equipe":     # l'endurance créée s'ouvre depuis la page de l'équipe, et n'est pas dans Courses
-                    f.evaluate_js("document.querySelector('#page button[data-a=ouvrir-plan]').click()")
+                    f.evaluate_js("document.querySelector('#page button[data-a=endurance]').click()")
+                    attendre(f, "!!document.querySelector('#page [data-a=pas][data-v=vue].sec')")
+                    f.evaluate_js("document.querySelector('#page [data-a=pas][data-v=vue].sec').click()")
                     attendre(f, "page === 'preparer' && E.mode === 'equipe' && !!document.querySelector('#page .plan')")
                     f.evaluate_js("void aller('solo')")
                     attendre(f, "page === 'solo' && !!document.querySelector('#page [data-a=partir]') && !document.querySelector('#page [data-a=ouvrir-plan]')")

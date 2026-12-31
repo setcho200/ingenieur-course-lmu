@@ -36,7 +36,7 @@ il le faut (carburant, drapeaux, pluie, dégâts, pénalités).
 La même appli sert aux deux :
 
 - **Seul** : aucun compte à créer. L'ingénieur à la radio, les essais et les tableaux marchent tout de suite.
-- **En équipe** : connecte-toi avec Discord dans la page Endurance et équipe pour partager le planning et la course en direct avec tes équipiers.
+- **En équipe** : dans la page Endurance et équipe, choisis ou crée une endurance, envoie le lien d'invitation à tes équipiers, choisis ton nom : vous voyez tous le même tableau, planning et course en direct.
 
 **Tu avais la version hors ligne ?** Elle n'est plus publiée. Installe celle-ci : au premier lancement, elle reprend tes réglages et
 tes essais. Ouvre-la une première fois avant de désinstaller l'ancienne.
@@ -137,8 +137,8 @@ Les nouveautés de chaque version sont sur la page **[Toutes les versions](https
 - **Accueil** : cinq vérifications (ton IA, le jeu, ton micro, sa voix, ton volant). Une case ouvre son réglage.
 - **Courses** : en solo. « Prendre la piste » lance la radio, et le dashboard se remplit dès que tu roules. Tu peux aussi
   créer le plan d'une course à venir, et rouvrir tour par tour tout ce que tu as roulé.
-- **Endurance et équipe** : crée ou rejoins ton équipe, prépare vos endurances et ouvre leur salon. Toute l'équipe y voit
-  le même tableau.
+- **Endurance et équipe** : quatre étapes. Choisis ou crée l'endurance, envoie le lien d'invitation à tes pilotes,
+  choisis ton nom, et vous arrivez tous sur la même vue partagée.
 - **En piste**, tu n'as que la voix : aucun écran n'est fait pour le pilote. Le dashboard sert à préparer, et à
   l'équipier qui regarde.
 - **Pendant tes essais**, laisse simplement l'appli ouverte : dès que le jeu tourne, elle enregistre tes tours toute
