@@ -125,7 +125,7 @@ tes essais. Ouvre-la une première fois avant de désinstaller l'ancienne.
 3. Ouvre **suboptimal (équipe)** depuis le Bureau.
 
 **Mettre à jour** : rien à faire à partir de la 0.13.0. L'appli télécharge la nouvelle version quand LMU est fermé, puis
-l'installe à sa prochaine ouverture (ou tout de suite avec **Installer maintenant**). Le bouton **Rechercher une mise à jour**, en bas à gauche, passe en orange dès qu'une version sort. Elle ne se coupe jamais toute seule, et
+l'installe à sa prochaine ouverture (ou tout de suite avec **Redémarrer maintenant**). Le bouton **Rechercher une mise à jour**, en bas à gauche, passe en orange dès qu'une version sort. Elle ne se coupe jamais toute seule, et
 ne s'installe pas si LMU est ouvert. Tes réglages sont conservés. Avant la 0.13.0 ou avec la version portable : télécharge la
 nouvelle version et installe-la par-dessus l'ancienne. Le numéro de version est dans **Réglages > L'appli**.
 Les nouveautés de chaque version sont sur la page **[Toutes les versions](https://github.com/setcho200/ingenieur-course-lmu/releases)**.

@@ -225,7 +225,7 @@ const MAJ = { // étape : [bouton du rail, phrase de l'accueil, bouton de l'accu
   attente: ['Version # : ferme LMU', 'est sortie. Ferme LMU et la radio, je la télécharge.', 'Réessayer', 'chercher_maj'],
   telechargement: ['Version # : % %', 'se télécharge : % %.', '', ''],
   echec: ['Version # : réessayer', 'est sortie, mais le téléchargement a échoué.', 'Réessayer', 'chercher_maj'],
-  prete: ['Installer la version #', 'est prête. Elle s\'installe à la prochaine ouverture.', 'Installer maintenant', 'installer_maj'],
+  prete: ['Redémarrer pour la version #', 'est prête. L\'appli se ferme, se met à jour et se rouvre.', 'Redémarrer maintenant', 'installer_maj'],
   ratee: ['Installer la version #', 'n\'a pas pu s\'installer toute seule.', 'Réessayer', 'installer_maj'],
   a_la_main: ['Télécharger la version #', 'est sortie.', 'Télécharger', 'page_maj'],
 };
