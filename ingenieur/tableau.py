@@ -339,6 +339,7 @@ def direct(suivi, equipe=None):
                       "pluie": meteo.get("pluie_pct"), "eau": meteo.get("humidite_piste_moy_pct"),
                       "avis": meteo.get("avis_pneus"), "mouille": bool(meteo.get("pneus_pluie_conseilles")),
                       "monte": meteo.get("compose_monte"),
+                      "dementie": (meteo.get("prevision_dementie") or {}).get("risque_annonce_pct"),
                       "previsions": [[p["debut"], p.get("risque_pluie_pct"), p.get("temp_c"), p.get("ciel")]
                                      for p in meteo.get("previsions") or []]},
             "trace": suivi.plan_circuit, "numeros": [[n, _r(d / suivi.longueur, 4)] for n, d in suivi.carte.numeros()] if suivi.carte else [],
