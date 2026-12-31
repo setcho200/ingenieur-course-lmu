@@ -86,6 +86,10 @@ class TestToursComparables(unittest.TestCase):
         sec, pluie = tableau.meilleurs_tours([self.session("2026-12-31 11:00", [93.9, 92.9], True), self.session("2026-12-30 16:00", [85 + i / 10 for i in range(14)], False)])
         self.assertEqual([x["s"] for x in sec], [round(85 + i / 10, 3) for i in range(10)])
         self.assertEqual([x["s"] for x in pluie], [92.9, 93.9])
+        jaune = self.session("2026-12-31 11:00", [93.9, 92.9, 92.0], True)["tours"]      # son record, avec un drapeau jaune ailleurs, puis un tour invalidé
+        jaune[1]["secteur_jaune"] = 1
+        jaune[2]["invalide"] = True
+        self.assertEqual([x["s"] for x in tableau.tops(jaune)[1]], [92.9, 93.9])
 
     def test_l_ingenieur_ne_vise_pas_un_tour_au_sec_sous_la_pluie(self):
         s = SuiviCourse(None)
