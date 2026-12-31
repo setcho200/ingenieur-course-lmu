@@ -29,6 +29,8 @@ SUSPENSION_GRATUITE_PCT = 7    # vue à 7 % sans une seconde de plus
 RESERVE_L = 0.5                # essence gardée quand l'énergie arrive à zéro
 MARGE_TOURS = 0.3              # énergie gardée au stand, en tours : à zéro, la pénalité est un stop-and-go
 PAS_RATIO = 0.01
+DUREES = {"energie_s": ENERGIE_S_PAR_PCT, "essence_fixe": ESSENCE_FIXE_S, "essence_s": ESSENCE_S_PAR_L, "ratio": RATIO_USUEL,   # pour la page
+          "marge": MARGE_TOURS, "reserve": RESERVE_L, "carrosserie": CARROSSERIE_S, "suspension": SUSPENSION_S}
 
 
 def duree_ravitaillement(energie_pct, litres):

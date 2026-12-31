@@ -352,7 +352,7 @@ def direct(suivi, equipe=None):
                           "autonomie": carburant.get("tours_restants")},
             "plan": {k: plan.get(k) for k in ("arrets", "infaisable", "box", "avantage_s", "economie_pct", "sources")},
             "fenetre": strategie.get("fenetre_prochain_arret"), "tours_restants": strategie.get("tours_avant_arrivee"),
-            "cout": cout, "prochain": plan_course.fiche_arret(suivi), "pneus": _pneus(a.get("pneus") or {}),
+            "cout": cout, "prochain": plan_course.fiche_arret(suivi), "durees": arret_precis.DUREES, "pneus": _pneus(a.get("pneus") or {}),
             "usure": _courbe_usure(tours), "secteurs_classe": _secteurs_classe(classement),
             "meteo": {"piste": meteo.get("temp_piste_c"), "air": meteo.get("temp_air_c"),
                       "pluie": meteo.get("pluie_pct"), "eau": meteo.get("humidite_piste_moy_pct"),
@@ -687,13 +687,13 @@ def preparer(archives, circuit, voiture=None):
     return {
         "circuit": circuit, "nom": nom, "longueur": connue or dernier.get("longueur_m"),
         "essais": vus, "usure": usure_essais(vus), "essais_pluie": mouilles, "usure_pluie": usure_essais(mouilles), "chauffe": tri.par_piste(vraies),
-        "froid_defaut": plan_course.PNEUS_FROIDS_S, "marge_tours": arret_precis.MARGE_TOURS, "reserve_l": arret_precis.RESERVE_L,
+        "froid_defaut": plan_course.PNEUS_FROIDS_S, "durees": arret_precis.DUREES,
         "tops": meilleurs_tours([c for _, c in memes], voiture), "trace": dernier.get("trace"),
         "bornes": [_r(b / longueur, 4) if b else None for b in bornes],
         "virages": [[v["nom"], _r(v["d"] / longueur, 4)] for v in dernier.get("virages") or []],
         "numeros": _numeros(dernier),
         "comparaison": comparer([c for _, c in memes]),
-        "cout": {k: _r(v, 1) if isinstance(v, float) else v for k, v in (cout or cout_par_defaut(CarteCircuit(nom, connue).voie_s() if connue else None)).items()},
+        "cout": {k: _r(v, 1) if isinstance(v, float) else v for k, v in (cout or cout_par_defaut(CarteCircuit(dernier.get("circuit") or nom, dernier.get("longueur_m") or connue).voie_s() if dernier or connue else None)).items()},
         "voitures": sorted({modele(c.get("voiture")) for _, c in memes if c.get("voiture")}),
     }
 

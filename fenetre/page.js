@@ -63,10 +63,10 @@ async function chargerRapide() {
   E.rapide.id = E.prep.fraiche;
 }
 async function chargerEssais(P) {
-  if (E.prep?.circuit !== P.circuit || E.prep.fraiche !== P.id) { E.prep = null; const p = await pont().preparer(P.circuit, null); if (!p) return; p.fraiche = P.id; E.prep = p; E.ess = [p.essais[0]?.id ?? null, p.essais[1]?.id ?? null]; }
+  if (E.prep?.circuit !== P.circuit || E.prep.fraiche !== P.id) { E.prep = null; const p = await pont().preparer(P.circuit, null); if (!p) return; p.fraiche = P.id; E.prep = p; const L = essaisDe(P); E.ess = [L[0]?.id ?? null, L[1]?.id ?? null]; }
 }
 let toursVus = null;
-async function relireEssais() { const P = plan(); if (!P || !E.prep) return; const p = await pont().preparer(P.circuit, null); if (!p || plan() !== P) return; p.fraiche = E.prep.fraiche; const suivre = E.ess[0] === E.prep.essais[0]?.id; E.prep = p; if (suivre || !E.ess[0]) E.ess = [p.essais[0]?.id ?? null, p.essais.find((e) => e.id !== p.essais[0]?.id && (e.id === E.ess[1] || !E.ess[1]))?.id ?? p.essais[1]?.id ?? null]; if (etat?.suivi) E.direct = await pont().direct(!rapide()); }
+async function relireEssais() { const P = plan(); if (!P || !E.prep) return; const p = await pont().preparer(P.circuit, null); if (!p || plan() !== P) return; p.fraiche = E.prep.fraiche; const suivre = E.ess[0] === essaisDe(P)[0]?.id; E.prep = p; const L = essaisDe(P); if (suivre || !E.ess[0]) E.ess = [L[0]?.id ?? null, L.find((e) => e.id !== L[0]?.id && (e.id === E.ess[1] || !E.ess[1]))?.id ?? L[1]?.id ?? null]; if (etat?.suivi) E.direct = await pont().direct(!rapide()); }
 async function assortir(P) { // le planning de la course ouverte : ses tuiles peuvent aller sur le dashboard
   if (!P) { E.assorti = null; return; }
   if (P !== E.rapide) E.i = E.plans.indexOf(P); await chargerEssais(P); E.assorti = P;
@@ -94,7 +94,7 @@ const sauver = () => (rapide() ? null : pont().enregistrer_plans(E.plans));
 const cloner = (x) => JSON.parse(JSON.stringify(x));
 function modifier(f) { const P = plan(), avant = cloner(P); if (f(P) === false) return; E.avant = avant; E.choix = false; sauver(); rendre(); }
 const BORNES = { tour: [40, 600], conso: [0.3, 40], usure: [0, 1], max: [0.5, 24] };
-const regler = (k) => (v) => { const P = plan(), d = +v; P.hyp[k] = +borne(hypotheses(P)[k][0] + d, ...BORNES[k]).toFixed(4); sauver(); rendre(); };
+const regler = (k) => (v) => { const P = plan(), d = +v; reglagesDe(P, k)[k] = +borne(hypotheses(P)[k][0] + d, ...BORNES[k]).toFixed(4); sauver(); rendre(); };
 const ACT = {
   ...ACT_TUILES, ...ACT_COURSES, ...ACT_VOITURE, ...ACT_REGLAGES,
   retirer(v) { E.fiche.pil.splice(+v, 1); rendre(); },
@@ -113,7 +113,9 @@ const ACT = {
     E.plans.splice(E.i, 1); E.i = Math.max(0, E.plans.length - 1); await sauver(); E.onglet = 'venir'; aller('courses');
   },
   'h-tour': regler('tour'), 'h-conso': regler('conso'), 'h-usure': regler('usure'), 'h-max': regler('max'),
-  mesure(v) { delete plan().hyp[v]; sauver(); rendre(); },
+  caler() { modifier((P) => { calerPleins(P); }); E.sel = null; rendre(); },
+  piste(v) { plan().piste = v; const L = essaisDe(plan()); E.ess = [L[0]?.id ?? null, L[1]?.id ?? null]; sauver(); rendre(); },
+  mesure(v) { delete reglagesDe(plan(), v)[v]; sauver(); rendre(); },
   strat(v) { modifier((P) => { P.strat = +v; }); },
   zoom(v) { E.zoom = +v; rendre(); },
   essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
@@ -146,7 +148,7 @@ $('page').addEventListener('change', async (ev) => {
   if (f === 'duree-rapide') { E.rapideT = +v; E.sel = E.avant = null; chargerRapide().then(rendre); return; }
   if (f.startsWith('h-')) { // une hypothèse écrite à la main : 1:25,7 ; 85,7 ; 2,45 ; 3 h 30
     const k = f.slice(2), m = /^\D*(\d+(?:[.,]\d+)?)\s*(?:[:hH]\s*(\d+(?:[.,]\d+)?)?)?/.exec(v), n = (x) => +String(x).replace(',', '.'), P = plan();
-    if (m) { const x = m[2] ? n(m[1]) * (k === 'max' ? 1 : 60) + n(m[2]) / (k === 'max' ? 60 : 1) : n(m[1]); P.hyp[k] = +borne(x, ...BORNES[k]).toFixed(4); sauver(); }
+    if (m) { const x = m[2] ? n(m[1]) * (k === 'max' ? 1 : 60) + n(m[2]) / (k === 'max' ? 60 : 1) : n(m[1]); reglagesDe(P, k)[k] = +borne(x, ...BORNES[k]).toFixed(4); sauver(); }
     ev.target.blur(); rendre(); return;
   }
   if (f === 'quand') { plan().jour = v; sauver(); return; }
@@ -175,7 +177,7 @@ function appliquer(a) {
   modifier((P) => {
     if (a.echange) { const [i, j] = a.echange; [P.blocs[i - 1][0], P.blocs[j - 1][0]] = [P.blocs[j - 1][0], P.blocs[i - 1][0]]; }
     else if (a.pilote) P.blocs[a.pilote[0] - 1][0] = P.pil.indexOf(a.pilote[1]);
-    else Object.assign(P.hyp, a.hypothese);
+    else Object.entries(a.hypothese).forEach(([k, v]) => { reglagesDe(P, k)[k] = v; });
   });
 }
 function discussion() {

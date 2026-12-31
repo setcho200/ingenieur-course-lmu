@@ -512,7 +512,7 @@ def reglages(a, cb, essence=True, energie=True):
         # L'énergie finit le relais : l'essence qui dure autant (plus un demi-tour) suffit, le reste n'est que du poids
         l = min(l, math.ceil(cb["conso_moy"] * (e / cb["conso_ve_moy"] + 0.5)))
     if a.get("ratio"):
-        r = f"ratio {a['ratio']:.2f}".replace(".", ",")
+        r = f"ratio {a['ratio']:.2f}".replace(".", ",") + ("" if energie else f", soit {a['litres_ratio']:.0f} litres")   # « combien d'essence ? »
         return ", ".join(([f"énergie {e} pour cent"] if e and energie else []) + ([r] if essence else [])) or None
     dit = ([f"énergie {e} pour cent"] if e and energie else []) + ([f"essence {l} litres"] if l and essence else [])
     if not dit or (essence and not l):

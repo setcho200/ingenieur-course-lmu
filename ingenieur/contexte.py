@@ -611,7 +611,7 @@ def _rubriques_v07_v10(R, a):
         R.rubrique = "strategie_av"
         L.append("PLAN DE COURSE (le meilleur calculé jusqu'à l'arrivée ; en cas de désaccord, il prime sur le reste) :\n"
                  + "\n".join("  " + x for x in plan))
-    fiche = arret_precis.lignes(plan_course.fiche_arret(suivi))
+    fiche = arret_precis.lignes(a.get("prochain_arret"))
     if fiche:
         R.rubrique = "strategie_av"
         L.append("PROCHAIN ARRÊT (déjà calculé, à dire tel quel) :\n" + "\n".join("  " + x for x in fiche))

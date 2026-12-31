@@ -12,15 +12,15 @@ class Pneus(unittest.TestCase):
     def test_le_temps_de_l_energie_est_retire(self):
         def d(plein, immobile, **k):
             return arrets.deduire_pneus(k.pop("classe", "LMGT3"), {"plein_ajoute_pct": plein, "duree_arret_s": immobile, **k})
-        self.assertIs(d(90, 34.5), False)          # 2,1 + 32 : l'énergie explique tout
-        self.assertIs(d(90, 46.5), True)           # 12 s de plus : quatre pneus
+        self.assertIs(d(90, 36.5), False)          # 0,4 s par % : l'énergie explique tout
+        self.assertIs(d(90, 48.5), True)           # 12 s de plus : quatre pneus
         self.assertIs(d(40, 28.5), True)           # arrêt plus court, mais peu d'énergie : pneus quand même
-        self.assertIs(d(90, 38.5), True)           # un seul pneu
-        self.assertIsNone(d(90, 37.2))             # entre les deux
-        self.assertIsNone(d(90, 75))               # trop long : réparation ou pénalité
+        self.assertIs(d(90, 40.5), True)           # un seul pneu
+        self.assertIsNone(d(90, 39.0))             # entre les deux
+        self.assertIsNone(d(90, 77))               # trop long : réparation ou pénalité
         self.assertIsNone(d(None, 30))
-        self.assertIsNone(d(90, 46.5, reparation=True))
-        self.assertIsNone(d(90, 46.5, classe="LMP2"))   # durées jamais relevées pour l'essence
+        self.assertIsNone(d(90, 48.5, reparation=True))
+        self.assertIsNone(d(90, 48.5, classe="LMP2"))   # durées jamais relevées pour l'essence
 
     def arret(self, usures, energie=(10.0, 100.0), immobile=46.0, vue=False):
         v = N(_arret_en_cours=None, arrets_mesures=[], usure_vue=vue, tour_pneus_neufs=0)

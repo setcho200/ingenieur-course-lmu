@@ -1007,6 +1007,7 @@ class SuiviCourse:
                 "virages": self.analyse_virages(),
                 "muret": muret.analyse_muret(self),
                 "strategie_avancee": strategie.analyse(self),
+                "prochain_arret": plan_course.fiche_arret(self),
                 "coach": self.analyse_coach(),
                 "memoire": self._refs_memoire,
                 "acquis": self.acquis,
