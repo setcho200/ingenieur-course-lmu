@@ -12,7 +12,7 @@ sys.modules.setdefault("sounddevice", types.ModuleType("sounddevice"))
 from ingenieur import config, moteur, reponses_rapides  # noqa: E402
 from ingenieur.cadence import Cadence, essentielle  # noqa: E402
 from ingenieur.memoire_pilote import MemoirePilote  # noqa: E402
-from telemetrie import plan_course  # noqa: E402
+from telemetrie import arret_precis, plan_course  # noqa: E402
 from tests.test_force_majeure import Course  # noqa: E402
 
 DEMANDE = "Je dois mettre quoi comme paramètres pour mon passage au stand ?"
@@ -140,6 +140,15 @@ class TestQuestionArret(unittest.TestCase):
         self.assertRegex(reponses_rapides.repondre("Je mets quoi à l'arrêt, et les pneus ?", c.suivi),
                          r"^Énergie \d+ pour cent, ratio \d,\d\d, (pneus neufs|garde les pneus)\.$")
         self.assertRegex(reponses_rapides.repondre("Je mets combien d'essence à l'arrêt ?", c.suivi), r"^Ratio \d,\d\d, soit \d+ litres\.$")
+
+    def test_aucun_train_neuf_chronometre(self):
+        """L'écran et l'IA ont toujours un coût de pneus froids : supposé, jamais une case vide qui casse la page."""
+        c = Course(tours=5)
+        c.suivi.chauffe_pneus = lambda eau=None: {}
+        c.suivi._memo.clear()
+        f = plan_course.fiche_arret(c.suivi)
+        self.assertEqual(f["froid"], {"cout_s": plan_course.PNEUS_FROIDS_S})
+        self.assertTrue(arret_precis.lignes({**f, "pneus": True}))
 
     def test_pneus_evidents(self):
         c = Course(tours=5)

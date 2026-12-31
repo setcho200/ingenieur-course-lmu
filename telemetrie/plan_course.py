@@ -493,8 +493,8 @@ def fiche_arret(suivi):
     if "fiche_arret" not in suivi._memo:
         try:
             p = analyse(suivi)
-            # aucun train neuf chronométré : la page écrit « supposé »
-            suivi._memo["fiche_arret"] = None if p.get("infaisable") else arret_precis.fiche(suivi, p, cout_arret(suivi), suivi.chauffe_pneus() or {"cout_s": PNEUS_FROIDS_S})
+            suivi._memo["fiche_arret"] = None if p.get("infaisable") else arret_precis.fiche(
+                suivi, p, cout_arret(suivi), suivi.chauffe_pneus() or {"cout_s": PNEUS_FROIDS_S})      # rien de chronométré : supposé
         except (KeyError, TypeError, ZeroDivisionError):      # une donnée manque : mieux vaut rien qu'un chiffre faux
             suivi._memo["fiche_arret"] = None
     return suivi._memo["fiche_arret"]
