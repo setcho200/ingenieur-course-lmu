@@ -7,7 +7,8 @@ const E = {
   sessions: [], rev: null, revId: null, foc: 0, filtre: null,
   rapide: null, rapideT: null, // la stratégie du mode Course, et la durée choisie à la main
   fiche_v: null, // la voiture dont la fiche est ouverte
-  ref: 'meilleur', // à quoi mon dernier tour se compare : 'meilleur' ou 'premier'
+  zoom: 0, // « Vitesse sur un tour » : 0 = le tour entier, 1 à 3 = un secteur en grand
+  ref: 'meilleur', // à quoi mon dernier tour se compare : 'meilleur' (le mien) ou le nom d'une voiture
   face: 'devant', // la voiture comparée virage par virage : 'devant', 'derriere', ou son identifiant
   onglet: null, assorti: null, mode: 'course', // mode : d'où la page est ouverte (course, courses = endurance, historique)
   fiche: { circuit: '', duree: '', jour: '', depart: '14', voiture: '', pil: [] },
@@ -70,29 +71,32 @@ function planRapide(circuit, nom, T, h0, pilote) {
 }
 
 // ================================================================ Préparer
-const duel = () => { const C = E.prep?.comparaison; return C ? { C, B: C.dernier, A: C[E.ref] || null } : {}; }; // mon dernier tour (B) face à la référence choisie (A)
-const refs = () => { const C = E.prep.comparaison, p = C.premier; return E.ref === 'meilleur' ? ['ton meilleur tour', 'Ton meilleur'] : [p ? `le meilleur tour ${p.place === 1 ? 'du premier' : 'du deuxième'}, n° ${esc(p.num || '?')}` : 'le premier', p ? `N° ${esc(p.num || '?')}` : 'Le premier']; };
+const duel = () => { const C = E.prep?.comparaison; return C ? { C, B: C.dernier, A: E.ref === 'meilleur' ? C.meilleur : C.rivaux.find((r) => r.cle === E.ref) || null } : {}; }; // mon dernier tour (B) face à la référence choisie (A)
+const refs = () => { const r = E.prep.comparaison.rivaux.find((x) => x.cle === E.ref); return E.ref === 'meilleur' ? ['ton meilleur tour', 'Ton meilleur'] : [`le meilleur tour de la n° ${esc(r?.num || '?')}, ${esc(r?.nom || '')}`, `N° ${esc(r?.num || '?')}, ${esc(r?.nom || '')}`]; };
 function vitesse() { // la comparaison se fait toute seule, à chaque tour bouclé
-  const { C, A, B } = duel(), choix = segments('ref', [['meilleur', 'Mon meilleur tour'], ['premier', C?.premier?.place > 1 ? 'Le deuxième' : 'Le premier']], E.ref);
-  if (!C) return pn(24, 'direct', 'Vitesse sur un tour', 'ton dernier tour, comparé tout seul', vide('Fais un tour complet : il sera comparé à ton meilleur tour et au premier de la course.'), '', true);
+  if (E.ref !== 'meilleur' && !E.prep?.comparaison?.rivaux.some((r) => r.cle === E.ref)) E.ref = 'meilleur'; // cette voiture n'est plus là
+  const { C, A, B } = duel(), choix = !C ? '' : `<span class="lg">Comparer à</span>${choixVoiture('ref', C.rivaux.map((r) => ({ cle: r.cle, p: r.place, num: r.num, nom: r.nom, plus: tps(r.temps, 3) })), E.ref, [['meilleur', 'Ton meilleur tour' + (C.meilleur ? `, ${tps(C.meilleur.temps, 3)}` : '')]])}`;
+  if (!C) return pn(24, 'direct', 'Vitesse sur un tour', 'ton dernier tour, comparé tout seul', vide('Fais un tour complet : il sera comparé à ton meilleur tour ou à la voiture que tu veux.'), '', true);
   const e = A && B.temps - A.temps, quand = E.ref === 'meilleur' && A?.date ? `, le ${jour(A.date)}` : '';
-  const dit = !A ? (E.ref === 'premier' ? 'pas encore de tour complet mesuré pour le premier' : 'pas encore d\'autre tour propre à comparer') : `ton dernier (${tps(B.temps, 3)}) face à ${refs()[0]}${quand} (${tps(A.temps, 3)}) : <b class="${e > 0 ? 'ro' : 'mo'}">${sg(e, 3)} s</b>`;
-  return pn(16, 'direct', 'Vitesse sur un tour', dit, `<div class="lig2">${choix}</div>` + gf('p-vitesse', 290, 'Vitesse le long du tour'), lg(KE[0], `Dernier tour, n° ${B.tour}`) + (A ? lg(KE[1], refs()[1]) + lg('#ffb45e', 'Temps perdu') : ''), true)
-    + pn(8, 'piste', 'Plan du circuit', A ? 'bleu : là où la référence va plus vite' : 'plus c\'est clair, plus tu vas vite', C.trace ? gf('p-plan', 270, 'Plan du circuit') : vide('Le tracé s\'enregistre au premier tour complet.'), '', true);
+  const piste = C.mouille ? 'sous la pluie' : 'au sec', nomme = C.mouille ? `, ${piste}` : '';
+  const dit = !A ? `aucun autre tour ${piste} de toi : choisis une voiture, ou refais un tour` : `ton dernier (${tps(B.temps, 3)}) face à ${refs()[0]}${quand}${nomme} (${tps(A.temps, 3)}) : <b class="${e > 0 ? 'ro' : 'mo'}">${sg(e, 3)} s</b>`;
+  const zoom = C.bornes[0] && C.bornes[1] ? segments('zoom', [['0', 'Tour entier'], ['1', 'Secteur 1'], ['2', 'Secteur 2'], ['3', 'Secteur 3']], String(E.zoom)) : '';
+  return pn(16, 'direct', 'Vitesse sur un tour', dit, `<div class="lig2">${choix}${zoom}</div>` + gf('p-vitesse', 420, 'Vitesse le long du tour'), lg(KE[0], `Dernier tour, n° ${B.tour}`) + (A ? lg(KE[1], refs()[1]) + lg('#ffb45e', 'Temps perdu') : ''), true)
+    + pn(8, 'piste', 'Plan du circuit', A ? 'bleu : là où la référence va plus vite' : 'plus c\'est clair, plus tu vas vite', C.trace ? gf('p-plan', 400, 'Plan du circuit') : vide('Le tracé s\'enregistre au premier tour complet.'), '', true);
 }
 const essai = (k) => E.prep?.essais.find((e) => e.id === E.ess[k]);
+const relaisDe = (e) => `${jour(e.date)}, relais ${e.relais}`; // « 30/12 à 15 h 33, relais 2 » : le vrai nom d'un essai, partout où il est dessiné
+const nomsEssais = (A, B) => [A, B].map((e) => e && esc(relaisDe(e) + (A && B && A.pilote !== B.pilote ? `, ${e.pilote}` : '')));
 const utiles = () => { const L = E.prep?.essais || [], r = L.find((e) => !e.simulation) || L[0]; return L.filter((e) => e.voiture === r.voiture && !!e.simulation === !!r.simulation); }; // la voiture du dernier essai, jamais mêlée à une autre ni à la fausse course
 function mesures() { // ce que les essais disent, ou null
-  const L = utiles(), pts = [];
-  L.forEach((e) => { const ax = moy(e.l.map((x) => x[0])), ay = moy(e.l.map((x) => x[2])); e.l.forEach((x) => pts.push([x[0] - ax, x[2] - ay])); });
-  const den = pts.reduce((s, p) => s + p[0] ** 2, 0), conso = L.filter((e) => e.conso), eu = L.filter((e) => e.usure);
+  const L = utiles(), conso = L.filter((e) => e.conso), eu = L.filter((e) => e.usure);
   const der = (R, v) => { let n = 0, s = 0; for (const e of R) { const k = Math.min(e.l.length, 45 - n); if (k <= 0) break; s += v(e) * k; n += k; } return n ? s / n : null; }; // d'après les 45 derniers tours propres : ce qu'il roule aujourd'hui compte, pas une vieille séance
   return { n: Math.min(45, L.reduce((s, e) => s + e.l.length, 0)), tour: der(L, (e) => e.moyen), conso: der(conso, (e) => e.conso),
-    usure: pts.length >= 12 && den > 50 ? Math.max(0, pts.reduce((s, p) => s + p[0] * p[1], 0) / den) : null, gomme: der(eu, (e) => e.usure) };
+    usure: E.prep?.usure?.pente ?? null, gomme: der(eu, (e) => e.usure) };
 }
 function hypotheses(P) { // [valeur, d'où elle vient]
-  const m = mesures(), d = memeCourse(P)?.age_pneus, h = P.hyp; if (d?.source === 'course') m.usure = d.pente; // la course en cours a mesuré l'usure : la même pente partout
-  const v = (k, defaut) => (h[k] != null ? [h[k], 'à la main', m[k]] : m[k] != null ? [m[k], k === 'usure' && !m[k] ? 'aucune perte vue' : k === 'usure' ? (d?.source === 'course' ? 'mesuré en course' : 'mesuré') : `mesuré sur ${m.n} tours`] : [defaut, 'à régler']);
+  const m = mesures(), d = memeCourse(P)?.age_pneus, h = P.hyp; if (d?.source === 'course' && !d.mouille) m.usure = d.pente; // la course en cours a mesuré l'usure : la même pente partout
+  const v = (k, defaut) => (h[k] != null ? [h[k], 'à la main', m[k]] : m[k] != null ? [m[k], k === 'usure' && !m[k] ? 'aucune perte vue' : k === 'usure' ? (d?.source === 'course' && !d.mouille ? 'mesuré en course' : 'mesuré') : `mesuré sur ${m.n} tours`] : [defaut, 'à régler']);
   return { tour: v('tour', E.prep?.longueur ? Math.round(E.prep.longueur / 55) : 120), conso: v('conso', 3), usure: v('usure', 0.02), max: v('max', Math.min(14, P.T)), gomme: m.gomme };
 }
 const PLEINS = ['Pneus neufs à chaque arrêt', 'Un train pour deux pleins', 'Un train pour trois pleins'];
@@ -117,7 +121,7 @@ function pagePreparer() {
   if (!P && rapide()) return E.sessions.length ? vide('Je charge tes essais...') : `<div class="gr">${pn(24, 'plan', 'Stratégie et essais', '', vide('Roule trois tours sur un circuit : ta stratégie, tes essais et l\'usure de tes pneus s\'affichent ici.'), '', true)}</div>`;
   if (!P) return `<div class="gr">${pn(24, 'plan', 'Préparer', '', vide('Aucune endurance préparée pour l\'instant.<br><br><button class="go" data-go="creer">Créer une endurance</button>'), '', true)}</div>`;
   if (!E.prep) return vide('Je charge tes essais...');
-  const K = calcul(P), H = K.H, L = E.prep.essais, h = P.pil.map((_, i) => P.blocs.filter((b) => b[0] === i).reduce((s, b) => s + b[2] - b[1], 0)), s = E.sel, A = essai(0), B = essai(1);
+  const K = calcul(P), H = K.H, L = E.prep.essais, h = P.pil.map((_, i) => P.blocs.filter((b) => b[0] === i).reduce((s, b) => s + b[2] - b[1], 0)), s = E.sel, A = essai(0), B = essai(1), [nA, nB] = nomsEssais(A, B);
   const outils = s != null && P.blocs[s] ? (E.choix ? P.pil.map((n, i) => (i === P.blocs[s][0] ? '' : `<button class="bt" data-a="pilote" data-v="${i}">${esc(n)}</button>`)).join('') + '<button class="bt" data-a="retour">Retour</button>'
     : `${P.pil.length > 1 ? '<button class="bt" data-a="changer">Changer de pilote</button>' : ''}<button class="bt" data-a="couper">Couper en deux</button>${P.blocs[s + 1] ? '<button class="bt" data-a="allonger" data-v="-0.25">− 15 min</button><button class="bt" data-a="allonger" data-v="0.25">+ 15 min</button><button class="bt" data-a="fusionner">Réunir avec le suivant</button>' : ''}`)
     : '<span class="lg">Attrape un relais pour le déplacer ou changer de pilote, un bord pour l\'allonger</span>';
@@ -129,13 +133,14 @@ function pagePreparer() {
   const M = L.length ? { m: Math.min(...L.map((e) => e.moyen)), s: [0, 1, 2].map((i) => Math.min(...L.filter((e) => e.secteurs).map((e) => e.secteurs[i]))), c: Math.min(...L.filter((e) => e.conso).map((e) => e.conso)), u: Math.min(...L.filter((e) => e.usure).map((e) => e.usure)) } : null;
   const cel = (v, m, f, x) => (v == null ? td(null) : `<td ${v - m < 0.005 ? 'class="bst"' : chaud(v - m, x)}>${f(v)}</td>`), ref = (a, b, f) => (a == null || b == null ? td(null) : td(f(b - a)));
   const essais = L.length ? pn(15, 'compare', 'Essais', 'touche deux essais pour les comparer', `<div class="tl">${dt(['<Date', '<Pilote', 'Tours', 'Piste', 'Tour moyen', 'Écart', 'Meilleur', 'S1', 'S2', 'S3', 'Énergie', 'Usure'], L.map((e) => `<tr tabindex="0" data-a="essai" data-v="${esc(e.id)}" class="${E.ess.includes(e.id) ? 'on' : ''}"><td class="l">${jour(e.date)}${e.simulation ? ' <span class="sou">fausse course</span>' : ''}</td><td class="l nom" title="${esc(e.pilote)}">${esc(e.pilote)}</td>${td(e.l.length)}${td(e.piste, '').replace('</td>', e.piste == null ? '</td>' : ' °C</td>')}${td(tps(e.moyen, 2), e.moyen === M.m ? 'bst' : '')}${td(e.moyen === M.m ? 'réf.' : sg(e.moyen - M.m, 2))}${td(tps(e.meilleur, 2))}${[0, 1, 2].map((i) => cel(e.secteurs?.[i], M.s[i], (x) => fr(x, 2), M.s[i] * 0.008)).join('')}${cel(e.conso, M.c, (x) => fr(x, 2) + (e.energie ? ' %' : ' L'), M.c * 0.06)}${cel(e.usure, M.u, (x) => fr(x, 2) + ' %', M.u * 0.3)}</tr>`), 'd6')}</div><p class="nt">Un essai = un relais d'au moins trois tours propres, enregistré tout seul quand tu roules. Énergie et usure par tour.</p>`, '', true)
-    + pn(9, 'compare', 'Comparaison', A && B ? `${esc(A.pilote)} et ${esc(B.pilote)}` : '', A && B ? dt(['<', 'Essai A', 'Essai B', 'Écart'], [
+    + pn(9, 'compare', 'Comparaison', A && B ? 'les deux essais choisis dans le tableau' : '', A && B ? dt(['<', ...[nA, nB].map((x) => x.replace(', ', '<br>')), 'Écart'], [
       ['Tour moyen', td(tps(A.moyen, 2)), td(tps(B.moyen, 2)), td(sg(B.moyen - A.moyen, 2) + ' s')], [`Sur ${K.NT} tours`, td('réf.'), td(''), td(sg((B.moyen - A.moyen) * K.NT, 0) + ' s')],
       ['Énergie par tour', td(A.conso && fr(A.conso, 2) + K.unite), td(B.conso && fr(B.conso, 2) + K.unite), ref(A.conso, B.conso, (x) => sg(x, 2))],
       ['Tours par plein', td(A.conso && Math.floor(K.plein / A.conso)), td(B.conso && Math.floor(K.plein / B.conso)), ref(A.conso && Math.floor(K.plein / A.conso), B.conso && Math.floor(K.plein / B.conso), (x) => sg(x, 0))],
       ['Pneus après 2 pleins', td(A.usure && Math.max(0, Math.round(100 - A.usure * K.aut * 2)) + ' %'), td(B.usure && Math.max(0, Math.round(100 - B.usure * K.aut * 2)) + ' %'), ref(A.usure, B.usure, (x) => sg(-x * K.aut * 2, 0) + ' pts')],
-    ].map(([n, ...r]) => `<tr><td class="l" style="color:var(--doux)">${n}</td>${r.join('')}</tr>`), 'd6') : vide('Touche deux essais dans le tableau.'), A && B ? lg(KE[0], 'A') + lg(KE[1], 'B') : '', true)
-    + (A ? pn(8, 'courbe', 'Tour par tour', '', gf('p-essais', 200, 'Temps au tour des essais choisis'), lg(KE[0], 'A') + (B ? lg(KE[1], 'B') : '')) : '')
+    ].map(([n, ...r]) => `<tr><td class="l" style="color:var(--doux)">${n}</td>${r.join('')}</tr>`), 'd6') : vide('Touche deux essais dans le tableau.'), '', true)
+    + (A ? pn(8, 'courbe', 'Tour par tour', 'temps de chaque tour propre des deux essais choisis, au sec', gf('p-essais', 240, 'Temps au tour des essais choisis') + `<div class="lig2">${lg(KE[0], nA)}${B ? lg(KE[1], nB) : ''}</div>`) : '')
+    + tops(E.prep.tops, 16, `les plus rapides sur ce circuit, toutes sessions, ${esc(L[0].voiture || '')}`, true)
     : pn(24, 'compare', 'Essais', '', vide('Aucun essai enregistré sur ce circuit.<br>Laisse l\'appli ouverte pendant tes essais et roule au moins trois tours propres : ils apparaîtront ici, et les hypothèses se régleront toutes seules.'), '', true);
   return kp([[`Départ ${hh(P.h0, 0)}`, esc(P.nom), '', 'ti'], ...(rapide() ? [] : [['Jour', `<input type="date" data-f="quand" value="${esc(P.jour || '')}" aria-label="Jour de la course">`]]), ['Durée', rapide() ? `<select data-f="duree-rapide" aria-label="Durée de la course">${[...new Set([...DUREES, P.T])].sort((a, b) => a - b).map((x) => `<option value="${x}" ${x === P.T ? 'selected' : ''}>${duree(x)}</option>`).join('')}</select>` : P.T + ' h'], ['Tours prévus', K.NT], ['Arrêts', K.F.length - 1], ['Autonomie', K.aut, 'tours'], ['Énergie par tour', fr(K.conso, 2) + K.unite], ['Tour moyen visé', tps(H.tour[0])], ['Au stand', mmss(K.R[P.strat].st)], ...(h.length > 1 ? [['Écart de volant', duree(Math.max(...h) - Math.min(...h))]] : [])])
     + `<div class="gr">${pn(5, 'eclair', 'Hypothèses', 'suivent tes tours', `<div class="hy">${reglage('Tour moyen', 'tour', 0.2, (x) => tps(x))}${reglage('Énergie par tour', 'conso', 0.05, (x) => fr(x, 2), K.unite)}${reglage('Usure par tour', 'usure', 0.002, (x) => fr(x, 3), ' s')}${reglage('Volant maximum', 'max', 0.5, duree)}</div><div class="kvs"><div>Arrêt type, plein seul<b>${Math.round(K.type)} s</b></div><div>Changer les pneus<b>+${Math.round(K.c.pneus_s)} s</b></div><div>Durée des arrêts<b>${K.c.arrets_mesures ? 'mesurée' : 'estimée'}</b></div></div>`)}
@@ -145,8 +150,8 @@ function pagePreparer() {
     ${pn(9, 'liste', 'Feuille de relais', `${P.blocs.length} relais`, dt(['N°', '<Pilote', 'Début', 'Fin', 'Tours', 'Total', 'Pleins', '<'], relais), rapide() ? '' : '<button class="bt" data-a="supprimer">Supprimer cette endurance</button>', true)}
     ${essais}
     ${vitesse()}
-    ${pn(L.length ? 8 : 12, 'pneu', 'Âge des pneus', `temps perdu, sur un ${P.strat ? 'train' : 'relais'} de ${K.R[P.strat].maxi} tours`, gf('p-age', 200, 'Temps perdu selon l\'âge des pneus'))}
-    ${pn(L.length ? 8 : 12, 'pluie', 'Météo de la course', memeCourse(P) && !E.direct.course ? 'session en cours' : '', memeCourse(P)?.meteo.dementie != null ? dementi(memeCourse(P).meteo) : memeCourse(P)?.meteo.previsions.length && E.direct.duree_h ? gf('p-meteo', 200, 'Risque de pluie prévu') + '<p class="nt">Cinq moments seulement : c\'est tout ce que le jeu donne.</p>' : vide('Le jeu donne la prévision une fois la session ouverte.<br>Lance le suivi, elle s\'affichera ici.'), memeCourse(P) ? verifier('la prévision du jeu n\'a pas encore été comparée à une vraie course') : '')}</div>`;
+    ${pn(12, 'pneu', 'Âge des pneus', `${P.strat ? 'train' : 'relais'} de ${K.R[P.strat].maxi} tours${E.prep.usure?.ecartes ? `, ${E.prep.usure.ecartes} tour${E.prep.usure.ecartes > 1 ? 's' : ''} anormal${E.prep.usure.ecartes > 1 ? 'aux' : ''} écarté${E.prep.usure.ecartes > 1 ? 's' : ''}` : ''}`, gf('p-age', 200, 'Temps perdu selon l\'âge des pneus') + (E.prep.usure?.tours ? essenceEgale(nuage(E.prep.usure, H.usure[0]).essence) : ''))}
+    ${pn(12, 'pluie', 'Météo de la course', memeCourse(P) && !E.direct.course ? 'session en cours' : '', memeCourse(P)?.meteo.dementie != null ? dementi(memeCourse(P).meteo) : memeCourse(P)?.meteo.previsions.length && E.direct.duree_h ? gf('p-meteo', 200, 'Risque de pluie prévu') + '<p class="nt">Cinq moments seulement : c\'est tout ce que le jeu donne.</p>' : vide('Le jeu donne la prévision une fois la session ouverte.<br>Lance le suivi, elle s\'affichera ici.'), memeCourse(P) ? verifier('la prévision du jeu n\'a pas encore été comparée à une vraie course') : '')}</div>`;
 }
 const memeCourse = (P) => (E.direct && (E.direct.course || rapide()) && E.circuits.find((c) => c[0] === P.circuit)?.[1] === E.direct.circuit ? E.direct : null);
 // Il a plu alors que le jeu annonçait sec : sa prévision ne vaut plus rien, on le dit au lieu d'afficher ses pourcentages.
@@ -194,7 +199,7 @@ const PRESSION = { psi: (x) => fr(x / 6.894757, 1) + ' psi', bar: (x) => fr(x / 
 const ecartTxt = (v) => (v == null ? null : v[2] ? `${Math.abs(v[2])} tour${Math.abs(v[2]) > 1 ? 's' : ''}` : v[1] == null ? null : fr(Math.abs(v[1])) + ' s');
 // Le même dashboard, prêt avant le départ : chaque tuile dit ce qu'elle montrera.
 const ATTENTE = [[14, 'plan', 'Relais', 'Ton relais et tes prochains arrêts'], [10, 'liste', 'Bilan des relais', 'Chaque relais fini, ses temps et sa conso'], [9, 'courbe', 'Temps au tour', 'Tes tours face à la voiture de devant'], [10, 'podium', 'Classement', 'Écarts, énergie et arrêts de ta classe'], [5, 'piste', 'Piste', 'Les voitures sur le circuit'], [11, 'compare', 'Face à ton rival', 'Où tu gagnes et où tu perds, virage par virage'],
-  [8, 'stand', 'Arrêt au stand', 'Ce que coûte chaque type d\'arrêt'], [5, 'eclair', 'Énergie', 'Ce qu\'il te reste et combien de tours'], [6, 'pneu', 'Pneus', 'Usure et température des quatre roues'], [5, 'pluie', 'Météo', 'La prévision du jeu'], [8, 'pneu', 'Âge des pneus', 'Ce que l\'usure te coûte : changer ou garder'], [16, 'courbe', 'Tour par tour', 'Tes huit derniers tours, secteur par secteur'], [24, 'jour', 'Journal', 'Ce qui vient de se passer']];
+  [8, 'stand', 'Arrêt au stand', 'Ce que coûte chaque type d\'arrêt'], [5, 'eclair', 'Énergie', 'Ce qu\'il te reste et combien de tours'], [6, 'pneu', 'Pneus', 'Usure et température des quatre roues'], [5, 'pluie', 'Météo', 'La prévision du jeu'], [8, 'pneu', 'Âge des pneus', 'Ce que l\'usure te coûte : changer ou garder'], [16, 'courbe', 'Tour par tour', 'Tes huit derniers tours, secteur par secteur'], [24, 'courbe', 'Mes meilleurs tours', 'Tes dix tours les plus rapides, un par ligne, sec et pluie à part'], [24, 'jour', 'Journal', 'Ce qui vient de se passer']];
 const pageAttente = () => kp([['Dès que tu roules', E.mode === 'course' ? 'Course' : 'Endurance', '', 'ti'], ...['Position', 'Tour', 'Reste', 'Dernier tour', 'Meilleur', 'Devant', 'Derrière', 'Arrêt dans', 'Énergie', 'Piste'].map((n) => [n, '<span class="att">–</span>'])])
   + `<div class="gr">${ATTENTE.map(([w, i, n, t]) => pn(w, i, n, '', `<div class="vd prt">${t}</div>`)).join('')}</div>`;
 // Les pilotes déjà vus, puis ceux du planning qui n'ont pas encore de relais : on peut leur en donner un.
@@ -221,7 +226,7 @@ function pageDirect() {
     ${pn(6, 'pneu', 'Pneus', su(pn_.age, (x) => `${x} tour${x > 1 ? 's' : ''}`) + (pn_.compose ? `, ${esc(pn_.compose)}` : ''), pn_.roues[0].u == null ? vide('Usure pas encore lue.') : `<div class="pnx">${['Avant gauche', 'Avant droit', 'Arrière gauche', 'Arrière droit'].map((x, i) => pneu(x, pn_.roues[i])).join('')}</div>${D.usure.length > 1 ? gf('l-usure', 90, 'Usure de chaque pneu et projection') : ''}`)}
     ${pn(5, 'pluie', 'Météo', '', D.meteo.dementie != null ? dementi(D.meteo) : D.meteo.previsions.length && D.duree_h ? gf('meteo', 150, 'Risque de pluie prévu') + '<p class="nt">Cinq moments : c\'est tout ce que le jeu donne.</p>' : vide('Pas de prévision reçue du jeu.'), D.course ? verifier('la prévision comparée à la pluie réelle') : '')}
     ${agePneus(D)}${pn(16, 'courbe', 'Tour par tour', 'huit derniers tours', chrono(D.tours.slice(-8).reverse(), D), legendeChrono, true)}
-    ${pn(D.age_pneus ? 24 : 8, 'jour', 'Journal', '', dt(['<Heure', '<Événement'], D.journal.slice(0, 9).map(([h, x]) => `<tr><td class="l" style="width:76px;color:var(--doux)">${D.h0 == null ? duree(h) : hh(D.h0, h)}</td><td class="l lib">${esc(x)}</td></tr>`)), '', true)}</div>`;
+    ${D.age_pneus ? topsDe(D, 14, 'de cette session') : ''}${pn(D.age_pneus ? 10 : 8, 'jour', 'Journal', '', dt(['<Heure', '<Événement'], D.journal.slice(0, 9).map(([h, x]) => `<tr><td class="l" style="width:76px;color:var(--doux)">${D.h0 == null ? duree(h) : hh(D.h0, h)}</td><td class="l lib">${esc(x)}</td></tr>`)), '', true)}${D.age_pneus ? '' : topsDe(D, 24, 'de cette session')}</div>`;
 }
 // Mes derniers tours lancés face à ceux d'une voiture de ma classe, morceau de piste par morceau de piste (telemetrie/face_a_face.py).
 function leRival(D) {
@@ -230,10 +235,10 @@ function leRival(D) {
 }
 function faceRival(D) {
   const R = leRival(D), autres = D.classement.filter((v) => !v.moi);
-  const choix = autres.length ? choixVoiture('face', autres.map((v) => ({ cle: String(v.id), p: v.p, num: v.num, nom: v.nom })), E.face, [['devant', 'La voiture devant'], ['derriere', 'La voiture derrière']]) : '';
+  const choix = autres.length ? choixVoiture('face', autres.map((v) => ({ cle: String(v.id), p: v.p, num: v.num, nom: v.nom })), E.face, [['devant', 'La voiture devant'], ['derriere', 'La voiture derrière'], ...(R || !D.face || E.face === 'devant' || E.face === 'derriere' ? [] : [[E.face, 'Voiture partie']])]) : '';
   const corps = !autres.length ? vide('Personne d\'autre dans ta classe.') : !D.trace || !D.face ? vide('Le tracé s\'enregistre pendant ton premier tour complet.') : !R ? vide('Cette voiture n\'est plus dans la session.') : !R.g ? vide('Il faut trois tours lancés de chacun, sans arrêt et sur la même piste, sèche ou mouillée.')
     : `<p class="fdit">${esc(R.dit)}</p>${gf('l-face', 300, 'Temps gagné et perdu face au rival à chaque endroit du circuit')}<p class="nt">Tes ${R.n[0]} derniers tours lancés face à ses ${R.n[1]}, en secondes par tour. En gris : pas d'écart net.</p>`;
-  return pn(11, 'compare', 'Face à ton rival', R ? `n° ${esc(R.v.num || '–')} ${esc(R.v.nom)}${R.cote ? ', ' + R.cote : ''}` : '', `<div class="lig2">${choix}${lg(FACE[0], 'tu gagnes')}${lg(FACE[1], 'tu perds')}</div>${corps}`);
+  return pn(11, 'compare', 'Face à ton rival', R ? `n° ${esc(R.v.num || '–')} ${esc(R.v.nom)}${R.cote ? ', ' + R.cote : ''}` : '', `<div class="lig2">${choix ? '<span class="lg">Comparer à</span>' + choix : ''}${lg(FACE[0], 'tu gagnes')}${lg(FACE[1], 'tu perds')}</div>${corps}`);
 }
 const FACE = ['#35e08a', '#ffb45e', '#4a7469'];
 // Garder ou changer au prochain arrêt : ce que l'âge des pneus coûterait jusqu'à l'arrivée, face au temps du changement.
@@ -245,13 +250,20 @@ function verdictPneus(D) {
 function agePneus(D) {
   const U = D.age_pneus; if (!U) return ''; const v = verdictPneus(D);
   const d = U.source === 'course' ? `calée sur ${U.tours} tours roulés` : U.source === 'essais' ? 'd\'après tes essais, se cale en roulant' : 'estimée, se cale dès six tours propres';
-  return pn(8, 'pneu', 'Âge des pneus', d, gf('d-age', 190, 'Temps perdu selon l\'âge des pneus') + `<div class="kvs"><div>Chaque tour d'âge<b>${sg(U.pente, 3)} s</b></div>${v ? `<div>Les garder au tour ${v.tour}<b>${v.garder} s perdues</b></div><div>Les changer<b>${v.changer} s perdues</b></div><div>Verdict<b class="${v.bon ? 'mo' : ''}">${v.dit}</b></div>` : D.course ? '<div>Prochain arrêt<b>pas de choix à faire</b></div>' : ''}</div>`);
+  return pn(8, 'pneu', 'Âge des pneus', d, gf('d-age', 190, 'Temps perdu selon l\'âge des pneus') + (U.g?.flat().length ? essenceEgale(nuage(U, U.pente).essence) : '') + `<div class="kvs"><div>Chaque tour d'âge<b>${sg(U.pente, 3)} s</b></div>${v ? `<div>Les garder au tour ${v.tour}<b>${v.garder} s perdues</b></div><div>Les changer<b>${v.changer} s perdues</b></div><div>Verdict<b class="${v.bon ? 'mo' : ''}">${v.dit}</b></div>` : D.course ? '<div>Prochain arrêt<b>pas de choix à faire</b></div>' : ''}</div>`);
 }
-function droite(w, h, n, { g, X, pts, aut }) { // la perte selon l'âge : pleine là où il a roulé, pointillée au-delà
-  const haut = Math.max(0.6, g * X * 1.1, ...pts.map((p) => p[1])), bas = Math.min(0, ...pts.map((p) => p[1])), vu = Math.min(X, Math.max(0, ...pts.map((p) => p[0])));
-  const c = cadre(w, h, { x: [0, X], y: [bas * 1.1, haut * 1.05], yt: pas(bas, haut, 4).map((v) => [v, sg(v)]), xt: pas(0, X, 6).map((v) => [v, v + ' t']) });
-  GS[n] = { c, tip: (x) => `<b>Pneus de ${Math.round(x)} tours</b><br>${sg(g * x, 2)} s par tour${x > vu ? '<br>prévu, jamais roulé' : ''}` };
-  return c.s + [1, 2, 3].filter((k) => aut && k * aut < X - 0.5).map((k) => vertical(c, k * aut, '#7a9c91', '3 3') + T_(c.X(k * aut) - 4, c.mt + 11, 'plein ' + k, 'end')).join('') + pts.map((p) => `<circle cx="${c.X(p[0]).toFixed(1)}" cy="${c.Y(p[1]).toFixed(1)}" r="2.4" fill="#a9cfc0" fill-opacity=".7"/>`).join('') + ligne(c, [[0, 0], [vu, g * vu]], KE[0], { e: 3 }) + ligne(c, [[vu, g * vu], [X, g * X]], KE[0], { t: '5 4' });
+// Les tours posés autour de la droite : chaque séance part de son propre rythme, à essence égale (la quantité moyenne de ces tours).
+function nuage(U, g) {
+  const T = (U?.g || []).flat(), es = moy(T.map((p) => p[2]).filter((x) => x != null)) || 0, pts = [], bases = [];
+  (U?.g || []).forEach((L) => { if (!L.length) return; const C = L.map(([a, t, c]) => [a, t - U.k * ((c ?? es) - es), t]), b = moy(C.map((p) => p[1] - g * p[0])); C.forEach(([a, x, t]) => { pts.push([a, x - b, t]); bases.push(b); }); });
+  return { pts, t0: bases.length ? moy(bases) : null, essence: es };
+}
+const essenceEgale = (essence) => `<p class="nt">À gauche, les secondes perdues. À droite, le temps au tour${essence ? ` avec ${Math.round(essence)} L à bord` : ''}. Passe sur un point pour son vrai chrono.</p>`;
+function droite(w, h, n, { g, X, pts, aut, t0 }) { // la perte selon l'âge : pleine là où il a roulé, pointillée au-delà
+  const vus = pts.filter((p) => p[0] <= X), haut = Math.max(0.6, g * X * 1.1, ...vus.map((p) => p[1])), bas = Math.min(0, ...vus.map((p) => p[1])), vu = Math.min(X, Math.max(0, ...vus.map((p) => p[0]))), yt = pas(bas, haut, 4);
+  const c = cadre(w, h, { x: [0, X], y: [bas * 1.1, haut * 1.05], mr: t0 ? 54 : 10, yt: yt.map((v) => [v, sg(v)]), xt: pas(0, X, 6).map((v) => [v, v + ' t']) });
+  GS[n] = { c, tip: (x) => { const a = Math.round(x), R = pts.filter((p) => p[0] === a && p[2]).slice(0, 4); return `<b>Pneus de ${a} tours</b><br>${sg(g * x, 2)} s par tour${t0 ? `, soit ${tps(t0 + g * x)}` : ''}${R.length ? `<br>Roulé : ${R.map((p) => tps(p[2], 3)).join(', ')}` : ''}${x > vu ? '<br>prévu, jamais roulé' : ''}`; } };
+  return c.s + (t0 ? yt.map((v) => T_(w - 2, c.Y(v) + 4, tps(t0 + v), 'end')).join('') : '') + [1, 2, 3].filter((k) => aut && k * aut < X - 0.5).map((k) => vertical(c, k * aut, '#7a9c91', '3 3') + T_(c.X(k * aut) - 4, c.mt + 11, 'plein ' + k, 'end')).join('') + vus.map((p) => `<circle cx="${c.X(p[0]).toFixed(1)}" cy="${c.Y(p[1]).toFixed(1)}" r="2.4" fill="#a9cfc0" fill-opacity=".7"/>`).join('') + ligne(c, [[0, 0], [vu, g * vu]], KE[0], { e: 3 }) + ligne(c, [[vu, g * vu], [X, g * X]], KE[0], { t: '5 4' });
 }
 function resumeDirect() { // ce que la page montre en plus de l'analyse : le planning de l'équipe et le tableau des arrêts
   const D = E.direct; if (!D) return ''; const O = optionsArret(D), a = D.plan.arrets?.[0], h = (t) => (D.h0 == null ? 'à ' + duree(t) + ' de course' : 'à ' + hh(D.h0, t));
@@ -264,6 +276,13 @@ const voisins = (D) => (D.course ? D.classement.filter((v) => v.l?.length > 2)
 const dernierPlein = (D) => { const a = D.plan.arrets?.at(-1); return a ? `${a.plein ? 'plein' : D.carburant.energie ? su(a.niveau_energie_pct, (x) => 'jusqu\'à ' + x + ' %') : su(a.niveau_essence_l, (x) => 'jusqu\'à ' + x + ' L')}, tour ${a.tour}` : null; };
 
 // ================================================================ tour par tour
+// Mes meilleurs tours, un par ligne, jusqu'à dix ; le sec et la pluie ne se mélangent jamais. G : [au sec, sous la pluie]
+function tops(G_, w, quoi, dates) {
+  const deux = new Set(G_.flat().map((l) => l.qui)).size > 1, en = G_.flat().some((l) => l.e != null), n = 9 + dates + deux;
+  const lignes = G_.flatMap((L, i) => (L.length ? [`<tr class="grp"><td colspan="${n}"><span class="tg ${i ? 'eau' : ''}">${i ? 'Sous la pluie' : 'Au sec'}</span><small>${L.length > 1 ? `${L.length} meilleurs tours` : 'un seul tour'}</small></td></tr>`, ...L.map((l, k) => `<tr>${td(k + 1)}${dates ? td(jour(l.date), 'l') : ''}${deux ? `<td class="l nom">${esc(l.qui)}</td>` : ''}${td(l.n)}<td class="${k ? '' : 'pb'}"><b>${tps(l.s, 3)}</b></td>${td(k ? sg(l.s - L[0].s, 3) : 'réf.')}${[0, 1, 2].map((j) => (l.sec ? `<td class="${l.sec[j] <= Math.min(...L.filter((x) => x.sec).map((x) => x.sec[j])) ? 'pb' : ''}">${fr(l.sec[j], 3)}</td>` : td(null))).join('')}${td(l.age == null ? null : l.age + ' t')}${td(en ? su(l.e, (x) => Math.round(x) + ' %') : su(l.l, (x) => Math.round(x) + ' L'))}</tr>`)] : []));
+  return pn(w, 'courbe', 'Mes meilleurs tours', quoi, lignes.length ? `<div class="tl dix">${dt(['', ...(dates ? ['<Date'] : []), ...(deux ? ['<Pilote'] : []), 'Tour', 'Temps', 'Écart', 'S1', 'S2', 'S3', 'Pneus', en ? 'Énergie' : 'Essence'], lignes)}</div>` : vide('Aucun tour complet pour l\'instant.'), lignes.length ? '<span class="lg" style="--k:#1b8a4e"><i class="h"></i>le meilleur des dix</span>' : '', true);
+}
+const topsDe = (S, w, quoi) => tops(S.tops || [false, true].map((eau) => S.tours.filter((l) => (eau ? l.note === 'Pluie' : ['Lent', 'Trafic'].includes(l.note) || (l.ok && l.note === ''))).map((l) => ({ ...l, qui: S.pil[l.d] })).sort((a, b) => a.s - b.s).slice(0, 10)), w, quoi, false);
 const legendeChrono = '<span class="lg" style="--k:#6a2bd1"><i class="h"></i>meilleur de tous</span><span class="lg" style="--k:#1b8a4e"><i class="h"></i>meilleur du pilote</span>';
 const CLASSES = { Pluie: 'eau', Trafic: 'tr', Jaune: 'tr', Stand: 'st', Sortie: 'st', Invalidé: 'fa', '': '' };
 function chrono(L, S, grouper) { // S : {pil, h0, meilleurs, relais}
@@ -298,23 +317,31 @@ function pageRevoir() {
       + (R.noms_virages.length ? tete('piste', 'Perte par virage', 'secondes par tour, contre les meilleurs passages') + dt(['<Pilote', ...R.noms_virages.map((v) => esc(v.replace(/^virage (\d+), /, '').replace(/^virage /, 'V').replace(/^(petit) .*/, '$1'))), 'Total'], R.virages.map((v, d) => `<tr>${quiT(d, R.pil[d])}${v.map((x) => (x == null ? td(null) : `<td ${chaud(x, 0.4)}>${fr(x, 2)}</td>`)).join('')}<td><b>${v.every((x) => x == null) ? ND : fr(v.reduce((s, x) => s + (x || 0), 0), 2)}</b></td></tr>`), 'd6 vir') : ''), verifier('les tours des coéquipiers'), true)}
     ${pn(6, 'pilote', 'Dispersion', 'boîte : la moitié des tours', R.pilotes.some((p) => p.v.length > 4) ? gf('r-box', 190, 'Dispersion des temps par pilote') : vide('Il faut au moins cinq tours propres.'))}
     ${pn(5, 'eclair', R.energie ? 'Énergie' : 'Essence', 'restante, par tour', gf('r-energie', 190, 'Énergie restante au fil de la session'))}
+    ${topsDe(R, 24, 'de cette session')}
     ${pn(24, 'courbe', 'Tour par tour', `${vus.length} tours`, `<div class="tl">${chrono(vus, R, true)}</div>`, legendeChrono + (R.pil.length > 1 ? segments('filtre', [['', 'Tous'], ...R.pil.map((n, i) => [String(i), esc(n)])], E.filtre == null ? '' : String(E.filtre)) : ''), true)}</div>`;
 }
 
 // ================================================================ graphiques
 Object.assign(G, {
-  'p-vitesse'(w, h, n) { // le tour de référence, mon dernier tour par-dessus, et le temps qu'il perd (au-dessus de zéro) en bas
-    const { C, A, B } = duel(), N = B.v.length, km = C.longueur / 1000, H = A ? h * 0.68 : h, vm = Math.max(...B.v, ...(A?.v || [0]));
+  'p-vitesse'(w, h, n) { // en haut les deux vitesses, en bas le temps perdu, chacun à l'échelle de ce qu'il montre ; un secteur peut se voir en grand
+    const { C, A, B } = duel(), N = B.v.length, km = C.longueur / 1000, [s1, s2] = C.bornes, S = s1 && s2 ? [0, s1, s2, 1] : null, z = S && E.zoom, [f0, f1] = z ? [S[z - 1], S[z]] : [0, 1], X = [f0 * km, f1 * km];
     const temps = (e) => { const t = e.v.map((v) => 1 / Math.max(v, 5)), s = t.reduce((p, q) => p + q, 0); return t.map((x) => x / s * e.temps); }, tb = temps(B), ta = A && temps(A); let d = 0;
-    const cumul = A ? tb.map((x, i) => (d += x - ta[i])) : [], m = Math.max(0.12, ...cumul.map(Math.abs)) * 1.15, pt = (V) => V.map((v, i) => [i / N * km, v]);
-    const c = cadre(w, H, { x: [0, km], y: [0, vm * 1.16], ml: 52, ...(!A ? { xt: pas(0, km, 7).map((v) => [v, v + ' km']) } : { mb: 4 }), yt: pas(0, vm, 4).filter((v) => v).map((v) => [v, v]) });
-    const e = cadre(w, h, { x: [0, km], y: [-m, m], ml: 52, mt: H + 8, yt: [[m * 0.7, sg(m * 0.7, 2)], [0, '0'], [-m * 0.7, sg(-m * 0.7, 2)]], xt: pas(0, km, 7).map((v) => [v, v + ' km']) }), i = (x) => borne(Math.round(x / km * N), 0, N - 1);
-    GS[n] = { c: { ...c, mb: 0 }, sy: 'v', tip: (x) => `<b>${fr(x, 2)} km</b><br>Dernier tour ${Math.round(B.v[i(x)])} km/h` + (A ? `<br>${refs()[1]} ${Math.round(A.v[i(x)])} km/h<br>${cumul[i(x)] > 0 ? 'Perdu' : 'Gagné'} jusqu'ici : ${fr(Math.abs(cumul[i(x)]), 2)} s` : ''),
+    const total = A ? [0, ...tb.map((x, i) => (d += x - ta[i]))] : [], en = (f) => { const u = f * N, i = Math.min(N - 1, Math.floor(u)); return total[i] + (u - i) * (total[i + 1] - total[i]); }; // temps perdu depuis la ligne jusqu'à cet endroit du tour
+    const de = (V) => V.map((v, i) => [i / N * km, v]).filter(([x]) => x >= X[0] - km / N && x <= X[1] + km / N), pB = de(B.v), pA = A ? de(A.v) : [], vit = [...pB, ...pA].map((p) => p[1]), marge = (Math.max(...vit) - Math.min(...vit)) * 0.05 + 2;
+    const H = A ? Math.round(h * 0.6) : h, y = [Math.max(0, Math.min(...vit) - marge), Math.max(...vit) + marge], xt = pas(...X, 7).map((v) => [v, fr(v, z ? 1 : v % 1 ? 1 : 0) + ' km']), V = C.numeros.filter(([, f]) => f >= f0 && f <= f1);
+    const c = cadre(w, H, { x: X, y, ml: 52, mr: 14, mt: 38, ...(A ? { mb: 6 } : { xt }), yt: pas(...y, 5).map((v) => [v, v]) }), i = (x) => borne(Math.round(x / km * N), 0, N - 1);
+    const perdu = A ? pB.map(([x]) => [borne(x, ...X), en(borne(x, ...X) / km) - en(f0)]) : [], val = perdu.map((p) => p[1]), bas = Math.min(0, ...val), haut = Math.max(0, ...val), ec = Math.max(0.1, haut - bas), gr = pas(bas, bas + ec, 4), dec = gr[1] - gr[0] < 0.1 ? 2 : gr[1] - gr[0] < 1 ? 1 : 0;
+    const e = A && cadre(w, h, { x: X, y: [bas - ec * 0.06, Math.max(haut, bas + ec) + ec * 0.1], ml: 52, mr: 14, mt: H + 26, yt: gr.map((v) => [v, Math.abs(v) < 1e-6 ? '0' : sg(v, dec) + ' s']), xt });
+    GS[n] = { c: { ...c, mb: 0 }, sy: 'v', tip: (x) => `<b>${fr(x, 2)} km</b><br>Dernier tour ${Math.round(B.v[i(x)])} km/h` + (A ? `<br>${refs()[1]} ${Math.round(A.v[i(x)])} km/h<br>${((t) => `${t > 0 ? 'Perdu' : 'Gagné'} ${z ? 'dans ce secteur' : 'depuis la ligne'} : ${fr(Math.abs(t), 2)} s`)(en(x / km) - en(f0))}` : ''),
       suivre: (x) => { const r = document.querySelector('.rep'), P = GS['p-plan']?.plan; if (r && P) { const q = P(x / km * P.N); r.setAttribute('cx', q[0]); r.setAttribute('cy', q[1]); } } };
-    const [s1, s2] = C.bornes, S = s1 && s2 ? [0, s1, s2, 1] : null, V = C.numeros;
-    return (S ? [0, 1, 2].map((k) => `<rect x="${c.X(S[k] * km)}" y="0" width="${c.X(S[k + 1] * km) - c.X(S[k] * km) - 2}" height="4" fill="${SECT[k]}"/>`).join('') : '') + c.s
-      + V.map(([nom, f]) => `<path d="M${c.X(f * km)} ${c.mt + 14}V${h - 20}" stroke="#23463f" stroke-dasharray="2 4"/><text class="vir" x="${c.X(f * km).toFixed(1)}" y="${c.mt + 11}" text-anchor="middle">${esc(nom)}</text>`).join('')
-      + (A ? ligne(c, pt(A.v), KE[1], { e: 1.8 }) : '') + ligne(c, pt(B.v), KE[0], { e: 1.8 }) + (!A ? '' : e.s + `<path d="M${pt(cumul).map((q) => e.X(q[0]).toFixed(1) + ' ' + e.Y(q[1]).toFixed(1)).join('L')}L${e.X(km)} ${e.Y(0)}L${e.X(0)} ${e.Y(0)}Z" fill="#ffb45e" fill-opacity=".22"/>` + ligne(e, pt(cumul), '#ffb45e', { e: 1.8 }));
+    // en haut : ce que coûte chaque secteur ; entre les deux graphiques : ce que coûte chaque virage, de la moitié de la ligne droite d'avant à la moitié de celle d'après
+    const secteurs = !S ? '' : [0, 1, 2].filter((k) => !z || k === z - 1).map((k) => { const a = c.X(S[k] * km), l = c.X(S[k + 1] * km) - a - 2, t = A ? en(S[k + 1]) - en(S[k]) : 0; return `<rect x="${a}" y="0" width="${l}" height="4" fill="${SECT[k]}"/><text class="vir" x="${a + l / 2}" y="18" text-anchor="middle">Secteur ${k + 1}${A ? `<tspan dx="6" fill="${t > 0 ? '#ffb45e' : KE[0]}">${sg(t, 2)} s</tspan>` : ''}</text>`; }).join('');
+    const T = C.numeros, cout = A ? T.map(([, f], k) => { const a = k ? (T[k - 1][1] + f) / 2 : 0, b = k < T.length - 1 ? (f + T[k + 1][1]) / 2 : 1; return [f, en(b) - en(a)]; }).filter(([f]) => f >= f0 && f <= f1) : [], pris = [];
+    cout.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).forEach((q) => { const x = borne(c.X(q[0] * km), 72, w - 34); if (!pris.some((p) => Math.abs(p[0] - x) < 42)) pris.push([x, q[1]]); }); // trop serrés : les plus coûteux d'abord
+    const num = []; let der = -99; V.forEach(([nom, f]) => { const x = c.X(f * km); num.push(`<path d="M${x.toFixed(1)} ${c.mt + 2}V${h - 20}" stroke="#23463f" stroke-dasharray="2 4"/>` + (x - der < 13 ? '' : `<text class="vir" x="${x.toFixed(1)}" y="${c.mt - 4}" text-anchor="middle">${esc(nom)}</text>`)); if (x - der >= 13) der = x; });
+    return secteurs + c.s + num.join('') + (A ? ligne(c, pA, KE[1], { e: 2 }) : '') + ligne(c, pB, KE[0], { e: 2 })
+      + (!A ? '' : e.s + `<path d="M${perdu.map((q) => e.X(q[0]).toFixed(1) + ' ' + e.Y(q[1]).toFixed(1)).join('L')}L${e.X(perdu.at(-1)[0])} ${e.Y(0)}L${e.X(perdu[0][0])} ${e.Y(0)}Z" fill="#ffb45e" fill-opacity=".22"/><path d="M52 ${e.Y(0).toFixed(1)}H${w - 14}" stroke="#7fa79c"/>` + ligne(e, perdu, '#ffb45e', { e: 2.2 })
+        + T_(46, H + 18, 'virage', 'end') + pris.map(([x, t]) => `<text class="vir" x="${x.toFixed(1)}" y="${H + 18}" text-anchor="middle" fill="${t > 0.005 ? '#ffb45e' : KE[0]}" style="fill:${t > 0.005 ? '#ffb45e' : KE[0]}">${sg(t, 2)}</text>`).join(''));
   },
   'p-plan'(w, h, n) {
     const { C, A, B } = duel(), P = C.trace, N = P.length, f = planCircuit(P, w, h, 30), bas = Math.min(...B.v), haut = Math.max(...B.v); f.N = N;
@@ -323,19 +350,18 @@ Object.assign(G, {
     return `<path d="M${P.map((_, i) => f(i).map((v) => v.toFixed(1)).join(' ')).join('L')}Z" fill="none" stroke="#1d3530" stroke-width="13" stroke-linejoin="round"/>` + P.map((_, i) => { const p = f(i), q = f(i + 1); return `<path d="M${p[0].toFixed(1)} ${p[1].toFixed(1)}L${q[0].toFixed(1)} ${q[1].toFixed(1)}" stroke="${!A ? `rgb(${mix([15, 110, 80], [200, 255, 90], (B.v[i] - bas) / ((haut - bas) || 1))})` : g[i] > 0 ? KE[1] : KE[0]}" stroke-width="6" stroke-linecap="round"/>`; }).join('') + numerosPlan(f, N, C.numeros) + '<circle class="rep" r="7" fill="#fff" stroke="#040807" stroke-width="2" cx="-20" cy="-20"/>';
   },
   'p-essais'(w, h, n) {
-    const L = [essai(0), essai(1)].filter(Boolean), v = L.flatMap((e) => e.l.map((x) => x[1])), m = Math.max(0.2, (Math.max(...v) - Math.min(...v)) * 0.12), y = [Math.min(...v) - m, Math.max(...v) + m], x = [0.5, Math.max(...L.map((e) => e.l.length)) + 0.5];
+    const L = [essai(0), essai(1)].filter(Boolean), noms = nomsEssais(essai(0), essai(1)), v = L.flatMap((e) => e.l.map((x) => x[1])), m = Math.max(0.2, (Math.max(...v) - Math.min(...v)) * 0.12), y = [Math.min(...v) - m, Math.max(...v) + m], x = [0.5, Math.max(...L.map((e) => e.l.length)) + 0.5];
     const c = cadre(w, h, { x, y, ml: 56, yt: pas(...y, 4).map((t) => [t, tps(t)]), xt: pas(1, x[1], 6).filter(Number.isInteger).map((t) => [t, t]) });
-    GS[n] = { c, tip: (t) => { const k = Math.round(t); return `<b>Tour propre n° ${k}</b><br>` + L.map((e, i) => `${'AB'[i]} ${e.l[k - 1] ? tps(e.l[k - 1][1], 3) : 'fini'}`).join('<br>'); } };
+    GS[n] = { c, tip: (t) => { const k = Math.round(t); return `<b>${k === 1 ? '1er' : k + 'e'} tour propre du relais</b><br>` + L.map((e, i) => `<span style="color:${KE[i]}">${noms[i]}</span> : ${e.l[k - 1] ? tps(e.l[k - 1][1], 3) : 'fini'}`).join('<br>'); } };
     return c.s + L.map((e, j) => ligne(c, e.l.map((t, i) => [i + 1, t[1]]), KE[j]) + e.l.map((t, i) => `<circle cx="${c.X(i + 1)}" cy="${c.Y(t[1])}" r="3.5" fill="${KE[j]}" stroke="#0b1c1a" stroke-width="1.5"/>`).join('')).join('');
   },
   'p-box'(w, h) { return boites(w, h, plan().pil.map((n, d) => ({ n, k: coul(d), v: E.prep.essais.filter((e) => estPilote(plan().pil, n, e.pilote)).flatMap((e) => e.l.map((x) => x[1])) })).filter((g) => g.v.length > 4)); },
   'p-age'(w, h, n) {
-    const K = calcul(plan()), g = K.H.usure[0], X = Math.max(2, K.R[plan().strat].maxi), pts = utiles().flatMap((e) => { const m = moy(e.l.map((x) => x[2])), a = moy(e.l.map((x) => x[0])); return e.l.map((x) => [x[0], x[2] - m + g * a]); }).filter((p) => p[0] <= X);
-    return droite(w, h, n, { g, X, pts, aut: K.aut });
+    const K = calcul(plan()), g = K.H.usure[0]; return droite(w, h, n, { g, X: Math.max(2, K.R[plan().strat].maxi), aut: K.aut, ...nuage(E.prep.usure, g) });
   },
   'd-age'(w, h, n) { // jusqu'à la fin du relais en cours
     const D = E.direct, U = D.age_pneus, age = D.pneus.age || 0, fin = D.blocs.find((b) => b.etat === 'en piste')?.z, X = Math.max(4, age + 1, fin ? age + fin - D.tour + 1 : 0);
-    return droite(w, h, n, { g: U.pente, X, pts: U.l.filter((p) => p[0] <= X) });
+    return droite(w, h, n, { g: U.pente, X, ...(U.g ? nuage(U, U.pente) : { pts: U.l || [] }) }); // un équipier en 0.13.3 envoie encore l
   },
   // en essais, la prévision est celle de la session en cours
   'p-meteo'(w, h) { return G.meteo(w, h, null, E.direct.course ? plan() : null); },

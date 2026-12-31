@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from ingenieur import assistant, config, fenetre, simulateur, tableau
-from telemetrie import archive
+from telemetrie import usure, archive
 from telemetrie.suivi import SuiviCourse
 
 
@@ -47,6 +47,57 @@ class CourseRoulee(unittest.TestCase):
         cls.archives = archive.Archives(cls.dossier / "courses").toutes()
 
 
+class TestToursComparables(unittest.TestCase):
+    """31 déc. 2026 : une sortie de piste triplait la pente d'usure, et un tour sous la pluie se comparait à un tour au sec."""
+
+    def test_une_sortie_de_piste_ne_deplace_pas_la_droite(self):
+        bruit = [0.2, -0.1, 0.1, -0.2, 0, 0.15, -0.15]
+        g = [(a, 85 + 0.06 * a + bruit[a % 7]) for a in range(1, 20)]
+        sale = [*g[:-1], (19, 95.7)]
+        for x in (g, sale):
+            p, gardes = usure.pente([x])
+            self.assertAlmostEqual(p, 0.06, delta=0.02)
+        self.assertFalse(gardes[0][-1])
+        self.assertGreater(sum(gardes[0]), 15)
+
+    @staticmethod
+    def session(debut, temps, eau, marque=True):
+        def c(n, s):
+            return {"tour": n, "temps": s, "v": [100.0] * 400, **({"mouille": eau} if marque else {})}
+        tours = [{"num": i + 1, "temps": s, "complet": True, "compose": "pluie" if eau else "medium", "humidite_piste_pct": 40 if eau else 0,
+                  "age_pneus": i + 1, "relais": 1} for i, s in enumerate(temps)]
+        m = min(range(len(temps) - 1), key=lambda i: temps[i])
+        return {"debut": debut, "voiture": "Lamborghini", "tours": tours, "longueur_m": 4000, "circuit": "Indianapolis", "vitesses": {"1": c(m + 1, temps[m])},
+                "comparaison": {"dernier": c(len(temps), temps[-1]), "meilleur": c(m + 1, temps[m]), "premier": {**c(3, min(temps) - 1), "nom": "Lexus #397", "place": 1}}}
+
+    def test_la_pluie_ne_se_compare_qu_a_la_pluie(self):
+        for marque in (True, False):       # les sessions d'avant la 0.13.4 ne disent pas la piste sur la courbe
+            pluie, sec = self.session("2026-12-31 11:00", [93.9, 92.9, 93.6], True, marque), self.session("2026-12-30 16:00", [85.4, 85.1, 85.3], False, marque)
+            r = tableau.comparer([pluie, sec])
+            self.assertTrue(r["mouille"])
+            self.assertEqual((r["meilleur"]["temps"], r["meilleur"]["date"]), (92.9, None))
+            self.assertEqual([x["num"] for x in r["rivaux"]], ["397"])
+            self.assertEqual(tableau.comparer([self.session("2026-12-31 15:00", [86.4, 86.1], False, marque), pluie, sec])["meilleur"]["temps"], 85.1)
+            pluie["comparaison"]["meilleur"] = None
+            pluie["vitesses"] = {}
+            self.assertIsNone(tableau.comparer([pluie, sec])["meilleur"])
+
+    def test_dix_meilleurs_tours_sec_et_pluie_a_part(self):
+        sec, pluie = tableau.meilleurs_tours([self.session("2026-12-31 11:00", [93.9, 92.9], True), self.session("2026-12-30 16:00", [85 + i / 10 for i in range(14)], False)])
+        self.assertEqual([x["s"] for x in sec], [round(85 + i / 10, 3) for i in range(10)])
+        self.assertEqual([x["s"] for x in pluie], [92.9, 93.9])
+
+    def test_l_ingenieur_ne_vise_pas_un_tour_au_sec_sous_la_pluie(self):
+        s = SuiviCourse(None)
+        s.tours_joueur = [{"num": n, "temps": t, "propre": True, "relais": 1, "compose": c, "humidite_piste_pct": e}
+                          for n, (t, c, e) in enumerate([(85.1, "medium", 0), (85.4, "medium", 0), (90.2, "pluie", 30), (90.0, "pluie", 40)])]
+        self.assertEqual([t["temps"] for t in s._propres()], [90.2, 90.0])
+        x = s._meilleur_ailleurs(85.1)
+        self.assertEqual(x, {"mouille": False, "comparable": 90.0})
+        from ingenieur import contexte
+        self.assertIn("à ne pas comparer", contexte._meilleur({"meilleur": 85.1, "meilleur_ailleurs": x}))
+
+
 class TestTableaux(CourseRoulee):
     def test_la_session_est_gardee_sur_le_disque(self):
         self.assertEqual(len(self.archives), 1)
@@ -64,7 +115,10 @@ class TestTableaux(CourseRoulee):
         self.assertAlmostEqual(pente, a["degradation"]["s_par_tour"], places=2)
         self.assertAlmostEqual(pente, a["plan"]["degradation_s_par_tour"], places=2)
         # les points affichés sont posés autour de la droite
-        self.assertAlmostEqual(sum(s - pente * age for age, s in d["age_pneus"]["l"]) / len(d["age_pneus"]["l"]), 0, delta=0.05)
+        points = [p for g in d["age_pneus"]["g"] for p in g]
+        self.assertEqual(len(points), d["age_pneus"]["tours"])
+        ecarts = [t - d["age_pneus"]["k"] * (c or 0) - pente * a for a, t, c in points]
+        self.assertLess(max(ecarts) - min(ecarts), 2.5)
 
     def test_une_fiche_par_voiture_et_l_equipe_dans_l_ordre_du_planning(self):
         d = net(tableau.direct(self.suivi, {"pil": ["Zoé", "Max"], "blocs": [[0, 0, 2], [1, 2, 4]], "T": 4}))
@@ -76,7 +130,7 @@ class TestTableaux(CourseRoulee):
     def test_dernier_tour_compare_tout_seul(self):
         c = self.archives[0][1]
         r = net(tableau.comparer([c]))
-        self.assertTrue(r["dernier"]["v"] and r["meilleur"]["v"] and r["premier"]["v"])
+        self.assertTrue(r["dernier"]["v"] and r["meilleur"]["v"] and len(r["rivaux"]) > 1 and all(x["v"] and x["num"] for x in r["rivaux"]))
         self.assertNotEqual(r["dernier"]["tour"], r["meilleur"]["tour"])
         plus_vite = {**c, "debut": "2020-01-01T10:00:00", "vitesses": {"1": {**r["meilleur"], "temps": 100.0}}}
         self.assertEqual(tableau.comparer([c, plus_vite])["meilleur"]["date"], plus_vite["debut"])

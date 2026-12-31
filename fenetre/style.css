@@ -55,7 +55,7 @@ main{overflow-y:auto;display:flex;flex-direction:column;scrollbar-color:#2c6356 
 .tip{position:absolute;top:2px;background:#0d2320;border:1px solid var(--trait);border-radius:4px;padding:5px 8px;font-size:12px;line-height:1.4;pointer-events:none;display:none;white-space:nowrap;z-index:4}
 
 /* tableaux */
-.tw{overflow:auto;scrollbar-width:thin;scrollbar-color:#2c6356 transparent}.tl .tw{max-height:300px;position:relative}
+.tw{overflow:auto;scrollbar-width:thin;scrollbar-color:#2c6356 transparent}.tl .tw{max-height:300px;position:relative}.tl.dix .tw{max-height:356px}
 .dt{width:100%;border-collapse:collapse}
 .dt th{font-weight:500;color:var(--doux);font-size:12px;text-align:right;padding:3px 7px;white-space:nowrap;border-bottom:1px solid #24463f;position:sticky;top:0;background:var(--carte);z-index:1}
 .dt td{text-align:right;padding:4px 7px;white-space:nowrap;border-bottom:1px solid #132824}.dt.d6 td{padding:6px 7px}

@@ -43,6 +43,8 @@ const td = (x, c = '') => `<td class="${c}">${su(x)}</td>`;
 const quiT = (d, n) => `<td class="l nom" title="${esc(n)}"><i class="pt" style="--k:${coul(d)}"></i>${esc(n)}</td>`;
 const chaud = (v, m) => `style="background:rgba(255,150,60,${(borne(v / m, 0, 1) * 0.62).toFixed(2)})"`;
 const compteur = (a, d, v, nom) => `<div class="sg"><button class="bt" data-a="${a}" data-v="-${d}" aria-label="${nom} : moins">−</button><output>${v}</output><button class="bt" data-a="${a}" data-v="${d}" aria-label="${nom} : plus">+</button></div>`;
+// Choisir une voiture, partout pareil. V : [{cle, p, num, nom, plus}] ; debut : les choix d'avant les voitures, [[valeur, texte]].
+const choixVoiture = (champ, V, choisie, debut = []) => `<select data-f="${champ}" aria-label="Voiture à comparer">${debut.map(([k, x]) => `<option value="${esc(k)}" ${k === choisie ? 'selected' : ''}>${esc(x)}</option>`).join('')}${V.length ? `<optgroup label="Une voiture de la classe">${V.map((v) => `<option value="${esc(v.cle)}" ${String(v.cle) === choisie ? 'selected' : ''}>${esc([v.p && 'P' + v.p, 'n° ' + (v.num || '?'), v.nom, v.plus].filter(Boolean).join(', '))}</option>`).join('')}</optgroup>` : ''}</select>`;
 const segments = (a, o, v) => `<div class="sg">${o.map(([k, x]) => `<button class="bt" data-a="${a}" data-v="${k}" aria-pressed="${k === v}">${x}</button>`).join('')}</div>`;
 
 // ---------------------------------------------------------------- graphiques : redessinés à la taille réelle de leur case
@@ -125,11 +127,11 @@ let souris = null; // dernière position de la souris : après un rafraîchissem
 function survol(ev) {
   document.querySelectorAll('.cur,.tip').forEach((x) => { x.style.display = 'none'; });
   const g = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.gf'), S = g && GS[g.dataset.g]; if (!S) return;
-  const R = g.getBoundingClientRect(), c = S.c, v = c.x[0] + (ev.clientX - R.left - c.ml) / (R.width - c.ml - c.mr) * (c.x[1] - c.x[0]);
+  const R = g.getBoundingClientRect(), W = g.clientWidth, c = S.c, v = c.x[0] + ((ev.clientX - R.left) * W / R.width - c.ml) / (W - c.ml - c.mr) * (c.x[1] - c.x[0]); // W : la page peut être réduite
   if (v < c.x[0] || v > c.x[1]) return;
   document.querySelectorAll('.gf').forEach((q) => { const s = GS[q.dataset.g]; if (!s || (q !== g && (!S.sy || s.sy !== S.sy))) return; const k = q.querySelector('.cur'); k.style.display = 'block'; k.style.left = s.c.X(v) + 'px'; });
   S.suivre?.(v);
   const t = S.tip?.(v); if (!t) return;
   const b = g.querySelector('.tip'), x = c.X(v); b.innerHTML = t; b.style.display = 'block';
-  b.style.left = (x + 12 + b.offsetWidth > R.width ? x - 12 - b.offsetWidth : x + 12) + 'px';
+  b.style.left = (x + 12 + b.offsetWidth > W ? x - 12 - b.offsetWidth : x + 12) + 'px';
 }

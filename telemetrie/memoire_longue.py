@@ -44,7 +44,7 @@ from pathlib import Path
 
 import edition
 
-from . import resultats_xml
+from . import resultats_xml, usure
 from .circuits import identifiant, nom_circuit, trouver_circuit
 
 SEUIL_HUMIDE_PCT = 5.0        # humidité de piste (%) à partir de laquelle la piste est « humide »
@@ -126,6 +126,15 @@ def cle_voiture(nom):
     return " ".join(n.split()) or "inconnue"
 
 
+def mouille(compose, eau_pct):
+    """Un tour sous la pluie : pneus pluie montés, ou assez d'eau pour en vouloir. Il ne se compare qu'à un autre tour sous la pluie."""
+    return compose == "pluie" or (eau_pct or 0) >= SEUIL_HUMIDE_PCT
+
+
+def tour_mouille(t):
+    return mouille(t.get("compose"), t.get("humidite_piste_pct"))
+
+
 def cle_conditions(humidite_pct=None, temp_piste_c=None, seuil_humide_pct=SEUIL_HUMIDE_PCT, mouille=None):
     """Conditions -> « sec_25 » (piste sèche, 25 à 30 °C), « humide_15 », « sec_na » (température inconnue).
 
@@ -187,6 +196,18 @@ def _centrer(lignes, champs):
     return res
 
 
+def sans_anomalies(lignes, effet_carburant=None):
+    """Les mêmes lignes sans les tours qui ne disent rien de l'usure (sortie de piste, erreur, gros trafic)."""
+    k = EFFET_CARBURANT_DEFAUT if effet_carburant is None else effet_carburant
+    groupes = {}
+    for l in lignes:
+        if l.get("temps") and l.get("age") is not None:
+            groupes.setdefault(l.get("session"), []).append(l)
+    gardes = usure.normaux([[(l["age"], l["temps"] - k * (l.get("carbu") or 0)) for l in g] for g in groupes.values()])
+    ecartes = {id(l) for g, ok in zip(groupes.values(), gardes) for l, o in zip(g, ok) if not o}
+    return [l for l in lignes if id(l) not in ecartes]
+
+
 def _estimer_effets(lignes, effet_carburant=None):
     """Régression du temps au tour : temps = a + b × âge des pneus + k × litres à bord.
 
@@ -199,6 +220,7 @@ def _estimer_effets(lignes, effet_carburant=None):
     prend l'effet de l'essence par défaut (EFFET_CARBURANT_DEFAUT) et on corrige la pente avec.
     """
     res = {"degradation": None, "effet_carburant": None, "methode": None, "n": 0}
+    lignes = sans_anomalies(lignes, effet_carburant)
     avec_age = [l for l in lignes if l.get("temps") and l.get("age") is not None]
     avec_tout = [l for l in avec_age if l.get("carbu") is not None]
     # 1) Les deux effets d'un coup, si les données le permettent

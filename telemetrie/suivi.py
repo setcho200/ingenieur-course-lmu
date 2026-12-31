@@ -84,7 +84,7 @@ class Voiture:
         self.vmin = {}          # n° de tour -> vitesse mini (km/h) mesurée dans chaque virage
         self.vmax_tour = {}     # n° de tour -> vitesse de pointe (km/h)
         self.courbe = []        # vitesse le long du tour en cours : (m, km/h)
-        self.meilleure_courbe = None   # {tour, temps, v} de son meilleur tour sans passage aux stands
+        self.meilleures_courbes = {}   # piste mouillée ? -> {tour, temps, v} de son meilleur tour sans passage aux stands
         self.freinage = {}      # n° de tour -> début du freinage (m avant le point le plus lent) dans chaque virage
         self.dernier_c = None   # distance continue (tours * longueur + distance dans le tour)
         self.dernier_t = None
@@ -179,7 +179,7 @@ class SuiviCourse:
         self.plan_circuit = None         # tracé vu du dessus : 400 points (x, z) régulièrement espacés
         self.vitesses_relais = {}        # n° de relais -> {tour, temps, v : 400 vitesses} de son meilleur tour propre
         self.courbe_derniere = None      # {tour, temps, v} de mon dernier tour complet, sans passage aux stands
-        self.mes_meilleures = []         # mes deux meilleurs tours propres : le dernier se compare au meilleur des AUTRES
+        self.mes_meilleures = []         # mes deux meilleurs tours propres au sec, et sous la pluie : le dernier se compare au meilleur des AUTRES
         self._debut_session = None       # habitudes / références de la mémoire longue chargées ?
         self._refs_memoire = None
         self.acquis = {}                 # ce que les essais ont appris (telemetrie/acquis.py), {} sans mémoire
@@ -294,6 +294,7 @@ class SuiviCourse:
                 self._memoire_pret = True
                 self._charger_memoire(etat)
             m = etat.get("meteo", {})
+            self.coach.mouille = archive.mouille(etat.get("pneus", {}).get("AVG", {}).get("compose"), m.get("humidite_piste_moy_pct"))
             # À 0 s, le jeu charge encore : sa météo est une valeur par défaut (20 °C), qui ferait croire à une piste qui chauffe.
             if self.meteo_historique and not 0 <= et - self.meteo_historique[-1][0] <= TROU_METEO_S:
                 self.meteo_historique.clear()   # session rejointe ou lecture coupée : comparer à avant inventerait une tendance
@@ -372,11 +373,15 @@ class SuiviCourse:
                 v.stands_pendant_tour = bool(ligne["aux_stands"])
             if v.attente and (ligne["dernier_tour_s"] != v.attente["ancien_temps"] or et - v.attente["et"] > 2.5):
                 if ligne["dernier_tour_s"]:
+                    eau = archive.mouille(ligne.get("compose_avant"), etat.get("meteo", {}).get("humidite_piste_moy_pct"))
                     v.tours.append({"num": v.attente["num"], "temps": ligne["dernier_tour_s"],
                                     "secteurs": ligne["secteurs_dernier_tour"], "stands": v.attente["stands"],
-                                    "fin_et": v.attente["et"], "vmax": _arrondi(v.attente.get("vmax"), 0)})
-                    if not v.attente["stands"] and (v.meilleure_courbe is None or ligne["dernier_tour_s"] < v.meilleure_courbe["temps"]):
-                        v.meilleure_courbe = archive.courbe(v.attente["num"], ligne["dernier_tour_s"], v.attente["courbe"], L) or v.meilleure_courbe
+                                    "fin_et": v.attente["et"], "vmax": _arrondi(v.attente.get("vmax"), 0), "mouille": eau})
+                    ref = v.meilleures_courbes.get(eau)
+                    if not v.attente["stands"] and (ref is None or ligne["dernier_tour_s"] < ref["temps"]):
+                        c = archive.courbe(v.attente["num"], ligne["dernier_tour_s"], v.attente["courbe"], L, eau)
+                        if c:
+                            v.meilleures_courbes[eau] = c
                 v.attente = None
             # Arrêts aux stands
             if ligne["aux_stands"]:
@@ -656,12 +661,13 @@ class SuiviCourse:
             tour["passages"] = archive.passages(moi.cp.get(n))
         c = None
         if tour["complet"] and not tour["sortie_stands"] and not tour["entree_stands"]:
-            c = archive.courbe(tour["num"], tour["temps"], tour["_trace"], self.longueur)
+            c = archive.courbe(tour["num"], tour["temps"], tour["_trace"], self.longueur, archive.tour_mouille(tour))
         if c is None:
             return
         self.courbe_derniere = c
         if tour.get("propre"):
-            self.mes_meilleures = sorted([*self.mes_meilleures, c], key=lambda x: x["temps"])[:2]
+            siennes = sorted([c, *(x for x in self.mes_meilleures if x["mouille"] == c["mouille"])], key=lambda x: x["temps"])[:2]
+            self.mes_meilleures = siennes + [x for x in self.mes_meilleures if x["mouille"] != c["mouille"]]
             garde = self.vitesses_relais.get(str(tour["relais"]))
             if garde is None or tour["temps"] < garde["temps"]:
                 self.vitesses_relais[str(tour["relais"])] = c
@@ -1011,7 +1017,7 @@ class SuiviCourse:
             conso_ve = [t["conso_ve_pct"] for t in tours if t.get("conso_ve_pct")]
         else:
             v = self.voitures.get(id_voiture)
-            tours = [t for t in (list(v.tours) if v else []) if not t["stands"] and t.get("temps")]
+            tours = _meme_piste([t for t in (list(v.tours) if v else []) if not t["stands"] and t.get("temps")])
             if tours:
                 ref = min(t["temps"] for t in tours)
                 tours = [t for t in tours if t["temps"] <= ref * 1.07]
@@ -1182,10 +1188,23 @@ class SuiviCourse:
             self._memo = {}
             self._alerte(("veille", self.dernier_et, texte), priorite, categorie, texte)
 
+    def piste_mouillee(self):
+        """Mon dernier tour chronométré était-il sous la pluie ?"""
+        return next((archive.tour_mouille(t) for t in reversed(self.tours_joueur) if t.get("temps")), False)
+
+    def _meilleur_ailleurs(self, meilleur):
+        """Mon meilleur tour de la session a été fait sur l'autre piste (sec quand il pleut) : {mouille, comparable : le meilleur ici}."""
+        t = next((t for t in self.tours_joueur if t.get("temps") and meilleur and abs(t["temps"] - meilleur) < 0.002), None)
+        if t is None or archive.tour_mouille(t) == self.piste_mouillee():
+            return None
+        return {"mouille": archive.tour_mouille(t), "comparable": min((x["temps"] for x in self._propres()), default=None)}
+
     def _propres(self, n=None, relais=None):
         tours = [t for t in self.tours_joueur if t.get("propre") and t.get("temps")]
         if relais is not None:
             tours = [t for t in tours if t["relais"] == relais]
+        eau = self.piste_mouillee()   # la pluie arrive ou s'en va : les tours d'avant ne servent plus de référence
+        tours = [t for t in tours if archive.tour_mouille(t) == eau]
         if tours:  # on écarte les tours très lents (trafic, faute) : > 107 % du meilleur
             ref = min(t["temps"] for t in tours)
             tours = [t for t in tours if t["temps"] <= ref * 1.07]
@@ -1198,16 +1217,18 @@ class SuiviCourse:
         recents = [t["temps"] for t in propres[-3:]]
         relais = self.relais[-1]["num"] if self.relais else None
         du_relais = [t["temps"] for t in self._propres(relais=relais)]
+        ailleurs = self._meilleur_ailleurs(j.get("meilleur_tour_s"))
         return {
             "dernier": j.get("dernier_tour_s"),
             "dernier_propre": tous[-1].get("propre") if tous else None,
             "meilleur": j.get("meilleur_tour_s"),
+            "meilleur_ailleurs": ailleurs,
             "moyenne_3": _arrondi(_moyenne(recents), 3) if recents else None,
             "moyenne_5": _arrondi(_moyenne([t["temps"] for t in propres[-5:]]), 3) if len(propres) >= 5 else None,
             "moyenne_10": _arrondi(_moyenne([t["temps"] for t in propres[-10:]]), 3) if len(propres) >= 10 else None,
             "regularite": _arrondi(statistics.pstdev(recents), 2) if len(recents) >= 3 else None,
             "tendance_relais_s_par_tour": _arrondi(_pente(du_relais), 2),
-            "delta_live": j.get("delta_meilleur_tour_s"),
+            "delta_live": None if ailleurs else j.get("delta_meilleur_tour_s"),   # le jeu compare au meilleur, sec ou pas
             "tours_propres": len(propres),
             "derniers": [(t["num"], t["temps"], t.get("propre")) for t in tous[-5:]],
         }
@@ -1600,7 +1621,7 @@ class SuiviCourse:
 
         def fiche(l, role):
             v = self.voitures.get(l["_id"])
-            propres = [t["temps"] for t in (list(v.tours) if v else []) if not t["stands"] and t["temps"]]
+            propres = [t["temps"] for t in _meme_piste([t for t in (list(v.tours) if v else []) if not t["stands"] and t["temps"]])]
             if propres:
                 ref = min(propres)
                 propres = [t for t in propres if t <= ref * 1.07]
@@ -1735,7 +1756,7 @@ class SuiviCourse:
         for v in self.voitures.values():
             if v.classe != j["classe"] or v.id == j["_id"]:
                 continue
-            temps = [t["temps"] for t in list(v.tours)[-5:] if not t["stands"] and t["temps"]]
+            temps = [t["temps"] for t in _meme_piste(list(v.tours)[-5:]) if not t["stands"] and t["temps"]]
             if temps and (ref is None or min(temps) < ref):
                 meilleur, ref = v, min(temps)
         return meilleur
@@ -1756,6 +1777,11 @@ ENJEUX = {
               "rythme régulier, éviter les contacts et les pénalités, gérer le trafic multiclasse.",
 }
 
+
+
+def _meme_piste(tours):
+    """Ses tours faits sur la même piste que son dernier : quand la pluie arrive, ceux d'avant ne disent plus son rythme."""
+    return [t for t in tours if t.get("mouille") == tours[-1].get("mouille")]
 
 
 def _meilleurs_secteurs(listes):
