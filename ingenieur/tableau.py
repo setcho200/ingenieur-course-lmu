@@ -15,7 +15,8 @@ from telemetrie import arrets as arrets_classe, plan_course, usure
 from telemetrie.archive import temps_entre, tour_mouille
 from telemetrie.circuits import CIRCUITS, CarteCircuit, identifiant, longueur_circuit, nom_circuit
 from telemetrie.ecarts import classe_a_energie
-from telemetrie.memoire_longue import EFFET_CARBURANT_DEFAUT
+from telemetrie.arrets import pneus_surs
+from telemetrie.memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets
 
 ROUES = ("AVG", "AVD", "ARG", "ARD")
 TOURS_GRAPHE = 60        # tours affichés sur le graphique du direct
@@ -425,7 +426,10 @@ def _age_pneus(suivi):
         return None
     les = plan_course.tours_pneus(suivi)
     return {"pente": _r(pente, 4), "source": source, "mouille": all(etiquette(t) == "Pluie" or tour_mouille(t) for t in suivi.tours_joueur if t.get("propre")), "tours": len(les), "changer": plan_course.froid(suivi)["cout_s"],
-            "k": _r(k, 4), "g": [[[x["age"], _r(x["temps"], 3), _r(x["carbu"], 1)] for x in les[-60:]]]}
+            "vu": max((x["age"] for x in les), default=0), "k": _r(k, 4), "g": [[[x["age"], _r(x["temps"], 3), _r(x["carbu"], 1)] for x in les[-60:]]]}
+
+
+POIDS_CREDIBLE = (0.003, 0.04)       # s par litre : en dehors, la mesure raconte autre chose (trafic, piste qui change)
 
 
 def usure_essais(liste):
@@ -436,9 +440,14 @@ def usure_essais(liste):
     les = [e for e in liste if e["voiture"] == ref["voiture"] and bool(e["simulation"]) == bool(ref["simulation"])] if ref else []
     p, gardes = usure.pente([[(a, corr) for a, _, corr in e["l"]] for e in les])
     p = None if p is None else max(0.0, p)
-    points = [[[a, t, _r((t - corr) / EFFET_CARBURANT_DEFAUT, 1)] for (a, t, corr), o in zip(e["l"], ok) if o] for e, ok in zip(les, gardes)]
+    litres = lambda t, corr: (t - corr) / EFFET_CARBURANT_DEFAUT
+    points = [[[a, t, _r(litres(t, corr), 1)] for (a, t, corr), o in zip(e["l"], ok) if o] for e, ok in zip(les, gardes)]
+    # Dans une même séance, un relais lourd et un relais léger sur des pneus du même âge : le poids de l'essence se mesure, sinon il est supposé.
+    k, mesure = EFFET_CARBURANT_DEFAUT, _estimer_effets([{"temps": t, "age": a, "carbu": l, "session": e["date"]} for e, L in zip(les, points) for a, t, l in L])
+    if mesure["methode"] == "regression" and mesure["n"] >= 12 and POIDS_CREDIBLE[0] <= mesure["effet_carburant"] <= POIDS_CREDIBLE[1]:
+        k, p = mesure["effet_carburant"], max(0.0, mesure["degradation"])
     return {"pente": _r(p, 4), "tours": sum(map(len, points)), "ecartes": sum(not o for ok in gardes for o in ok) + sum(e["ecartes"] for e in les),
-            "k": EFFET_CARBURANT_DEFAUT, "g": points}
+            "k": _r(k, 4), "k_mesure": k != EFFET_CARBURANT_DEFAUT, "g": points}
 
 
 def _chrono(moi, lui):
@@ -735,6 +744,7 @@ def preparer(archives, circuit, voiture=None):
     bornes = dernier.get("bornes_secteurs") or [None, None]
     longueur = dernier.get("longueur_m") or 1
     vus, mouilles = (essais(memes, circuit, voiture, eau)[:30] for eau in (False, True))
+    classe = next((c.get("classe") for _, c in memes if c.get("classe")), None)
     vraies = [c["tours"] for _, c in memes if not c.get("simulation")] or [c["tours"] for _, c in memes]
     return {
         "circuit": circuit, "nom": nom, "longueur": connue or dernier.get("longueur_m"),
@@ -746,7 +756,7 @@ def preparer(archives, circuit, voiture=None):
         "virages": [[v["nom"], _r(v["d"] / longueur, 4)] for v in dernier.get("virages") or []],
         "numeros": _numeros(dernier),
         "comparaison": comparer([c for _, c in memes]),
-        "cout": {k: _r(v, 1) if isinstance(v, float) else v for k, v in (cout or cout_par_defaut(CarteCircuit(dernier.get("circuit") or nom, dernier.get("longueur_m") or connue).voie_s() if dernier or connue else None)).items()},
+        "cout": {k: _r(v, 1) if isinstance(v, float) else v for k, v in (cout or cout_par_defaut(CarteCircuit(dernier.get("circuit") or nom, dernier.get("longueur_m") or connue).voie_s() if dernier or connue else None)).items()} | {"pneus_surs": pneus_surs(classe)},
         "voitures": sorted({modele(c.get("voiture")) for _, c in memes if c.get("voiture")}),
     }
 

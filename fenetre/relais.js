@@ -36,7 +36,7 @@ function etiquetteGeste(g, ev, t) {
   g.bulle ??= document.body.appendChild(Object.assign(document.createElement('div'), { className: 'bulle' })); g.bulle.innerHTML = t;
   const z = +document.documentElement.style.zoom || 1; g.bulle.style.left = Math.min(ev.clientX / z + 14, innerWidth / z - g.bulle.offsetWidth - 8) + 'px'; g.bulle.style.top = (ev.clientY / z + 18) + 'px';
 }
-const direRelais = (P, b, K) => `<b>${esc(P.pil[b[0]])}</b> ${hh(P.h0, b[1])} à ${hh(P.h0, b[2])}<br>${duree(b[2] - b[1])}${K ? `, ${Math.max(1, Math.round((b[2] - b[1]) / P.T * K.NT))} tours` : ''}`;
+const direRelais = (P, j, K) => { const b = relaisReels(P, K)[j]; return `<b>${esc(P.pil[b.d])}</b> ${hh(P.h0, b.a)} à ${hh(P.h0, b.b)}<br>${duree(b.b - b.a)}${K ? `, ${b.z - b.de} tours` : ''}`; };
 const remplacer = (P) => { if (rapide()) E.rapide = P; else E.plans[E.i] = P; };
 
 $('page').addEventListener('pointerdown', (ev) => {
@@ -58,7 +58,7 @@ $('page').addEventListener('pointermove', (ev) => {
     if (g.bord != null) P.blocs = etirer(g.P.blocs, g.bord, l.t, g.now);
     else { const b = g.P.blocs[g.j]; P.blocs = deplacer(g.P.blocs, g.j, l.ligne, (b[1] + b[2]) / 2 + l.t - g.saisie, g.now); g.tenu = P.blocs.place; }
     const cle = JSON.stringify(P.blocs), K = calcul(P);
-    etiquetteGeste(g, ev, g.bord != null ? direRelais(P, P.blocs[g.bord], K) + '<br>' + direRelais(P, P.blocs[g.bord + 1], K) : direRelais(P, P.blocs[g.tenu ?? g.j], K));
+    etiquetteGeste(g, ev, g.bord != null ? direRelais(P, g.bord, K) + '<br>' + direRelais(P, g.bord + 1, K) : direRelais(P, g.tenu ?? g.j, K));
     if (cle === g.cle) return; g.cle = cle; remplacer(P);
   }
   if (!g.image) g.image = requestAnimationFrame(() => { g.image = 0; if (RL.geste === g) rendre(); }); // tout est recalculé pendant le geste

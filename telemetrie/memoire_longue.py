@@ -49,7 +49,10 @@ from .circuits import identifiant, nom_circuit, trouver_circuit
 
 SEUIL_HUMIDE_PCT = 5.0        # humidité de piste (%) à partir de laquelle la piste est « humide »
 TRANCHE_TEMP_C = 5            # tranches de température de piste : 20-25, 25-30...
-EFFET_CARBURANT_DEFAUT = 0.03  # HYPOTHÈSE : secondes perdues par litre d'essence à bord (valeur usuelle)
+# Secondes perdues par litre d'essence à bord. Mesuré sur 14 GT3 rivales à Indianapolis (30 déc. 2026, pneus du même âge, réservoir
+# léger contre lourd : médiane 0,010, la moitié entre 0,009 et 0,015) ; HYPOTHÈSE pour les autres voitures et circuits.
+# L'ancienne valeur, 0,03, n'avait jamais été mesurée : elle gonflait d'autant l'usure des pneus.
+EFFET_CARBURANT_DEFAUT = 0.01
 HORS_GARAGE = "arrêt aux stands, pas au garage"   # noté sur les arrêts mesurés en direct
 MIN_TOURS = 3                 # tours propres minimum pour qu'une référence soit jugée fiable
 RAYON_DOUBLON_NOTE_M = 30     # une note identique à moins de 30 m n'est pas ajoutée deux fois

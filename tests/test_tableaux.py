@@ -249,7 +249,9 @@ class TestAssistant(unittest.TestCase):
         self.assertEqual((t, a), ("Échange-les.", {"echange": [1, 2]}))
 
     def test_proposition_absurde_ignoree(self):
-        for x in ('{"echange": ["a", 2]}', '{"hypothese": {"tour": -5}}', '{"effacer": true}', "n'importe quoi"):
+        for x in ('{"arrets": 8}', '{"strategie": 4}', '{"trains": 5}', '{"relais": [["Léo", 2.5], ["Tom", 1.5]]}'):
+            self.assertEqual(assistant.separer("Je le change.\nPLAN: " + x)[1], json.loads(x))
+        for x in ('{"arrets": -1}', '{"strategie": 9}', '{"trains": 0}', '{"relais": [["Léo"]]}', '{"echange": ["a", 2]}', '{"hypothese": {"tour": -5}}', '{"effacer": true}', "n'importe quoi"):
             self.assertIsNone(assistant.separer("Oui.\nPLAN: " + x)[1], x)
 
     def test_sans_proposition(self):

@@ -6,7 +6,7 @@ import types
 import unittest
 from pathlib import Path
 
-from telemetrie import plan_course as P, stock_pneus as S
+from telemetrie import plan_course as P, stock_pneus as S, usure
 from telemetrie.api_rest import lire_stock_pneus
 from telemetrie.circuits import identifiant
 
@@ -108,11 +108,47 @@ class Plan(unittest.TestCase):
         self.assertEqual(self.plan(2, rarete=r["rarete_s"])["arrets"], r["arrets"])
 
 
+class Qualification(unittest.TestCase):
+    def test_les_pneus_de_la_qualification_suivent_en_course(self):
+        s = types.SimpleNamespace(cle_session=("Spa", "qualification 1"), pneus_avant=0, pneus_montes=8)
+        self.assertEqual(S.reporter(s, "Spa", "course 1"), 8)
+        self.assertEqual(S.reporter(s, "Spa", "qualification 1"), 0)     # la même, recommencée
+        self.assertEqual(S.reporter(s, "Monza", "course 1"), 0)
+        self.assertEqual(S.reporter(s, "Spa", "essais 1"), 0)
+        s.cle_session, s.pneus_avant = ("Spa", "échauffement"), 8
+        self.assertEqual(S.reporter(s, "Spa", "course 1"), 8)            # l'échauffement ne s'ajoute pas
+        s.cle_session, s.pneus_avant = ("Spa", "essais 1"), 0
+        self.assertEqual(S.reporter(s, "Spa", "course 1"), 0)
+
+    def test_le_nombre_ecrit_passe_avant(self):
+        for regle, avant, source in ((None, 8, "compté"), ({"avant": 4}, 4, "toi"), ({"avant": 0}, 0, "toi")):
+            s = faux_suivi(total=26, regle=regle)
+            s.pneus_avant, s.pneus_montes = 8, 4
+            x = S.stock(s)
+            self.assertEqual((x["avant"], x["avant_source"], x["restants"]), (avant, source, 22 - avant))
+
+
+class Usure(unittest.TestCase):
+    def test_la_perte_s_aplatit_apres_les_tours_roules(self):
+        p = [float(usure.perte(a, 0.03, 18)) for a in range(80)]
+        self.assertAlmostEqual(p[18], 0.54)
+        pas = [b - a for a, b in zip(p, p[1:])]
+        self.assertTrue(all(x > 0 for x in pas) and all(b <= a + 1e-12 for a, b in zip(pas, pas[1:])))
+        self.assertLess(p[60], 0.75 * 0.03 * 60)
+
+    def test_la_page_et_la_course_calculent_pareil(self):
+        source = (Path(__file__).parents[1] / "fenetre" / "endurance.js").read_text(encoding="utf-8")
+        ligne = next(x for x in source.splitlines() if x.startswith("const perteAge"))
+        r = json.loads(subprocess.run(["node", "-e", ligne + "console.log(JSON.stringify([5, 18, 40, 70].map((a) => perteAge(a, 0.03, 18))))"], capture_output=True, text=True, check=True).stdout)
+        for a, x in zip((5, 18, 40, 70), r):
+            self.assertAlmostEqual(x, float(usure.perte(a, 0.03, 18)))
+
+
 class Page(unittest.TestCase):
     def test_repartition(self):
         source = (Path(__file__).parents[1] / "fenetre" / "pneus.js").read_text(encoding="utf-8")
         essais = """
-        const f = (...a) => [...repartirTrains(...a)];
+        const f = (L, n, prix, g, vie) => [...repartirTrains(L, n, prix, (t) => g * t * (t + 1) / 2, vie)];
         console.log(JSON.stringify([f([40,40,40,40,40,40], 3, 14, 0.086, 1e9), f([40,40,40], 9, 14, 0.086, 1e9), f([40,40,40], 9, 14, 0.001, 1e9), f([40,40,40,40], 1, 14, 0.1, 50), f([10,40,40,10], 2, 1, 0.05, 1e9)]))"""
         r = json.loads(subprocess.run(["node", "-e", source + essais], capture_output=True, text=True, check=True).stdout)
         self.assertEqual(r[0], [0, 2, 4])       # trois trains pour six pleins : deux pleins chacun

@@ -127,6 +127,7 @@ class SuiviCourse:
         self._arret = threading.Event()
         self._fil = None
         self.erreur = None
+        self.pneus_avant = 0                # pneus montés en qualification, avant cette session (stock_pneus.reporter)
         self.pneus_regles = {}              # {circuit: {total, avant}} réglés par le pilote (telemetrie/stock_pneus.py)
         self.alertes = deque(maxlen=20)     # (priorité, catégorie, texte) à dire à la radio
         self.annonces_faites = deque(maxlen=8)
@@ -279,8 +280,9 @@ class SuiviCourse:
             cle = (s["circuit"], s["type"])
             et = s["temps_ecoule_s"]
             if cle != self.cle_session or (self.dernier_et is not None and et < self.dernier_et - 5):
+                avant = stock_pneus.reporter(self, *cle)
                 self._reinitialiser()
-                self.cle_session = cle
+                self.cle_session, self.pneus_avant = cle, avant
                 self._evenement(et, None, f"Nouvelle session : {s['type']} à {s['circuit']}.")
             self.longueur = s.get("longueur_circuit_m") or self.longueur or 1.0
             if self.carte is None or abs(self.carte.longueur - self.longueur) > 5:

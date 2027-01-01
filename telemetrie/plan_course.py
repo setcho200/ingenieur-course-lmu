@@ -20,8 +20,8 @@ import math
 
 import numpy as np
 
-from . import arret_precis, stock_pneus, tours as tri
-from .arrets import ENERGIE_S, FIXE_S, PNEUS_S
+from . import arret_precis, stock_pneus, tours as tri, usure
+from .arrets import ENERGIE_S, FIXE_S, PNEUS_S, pneus_surs
 from .ecarts import classe_a_energie
 from .acquis import ECART_USURE, POIDS_USURE_MAX, TOURS_POUR_JUGER, completer
 from .memoire_longue import EFFET_CARBURANT_DEFAUT, _estimer_effets, sans_anomalies, tour_mouille
@@ -162,7 +162,7 @@ def cout_arret(suivi, avec_main=True):
     return {"voie_s": main.get("voie_s") or (VOIE_STANDS_DEFAUT_S if voie is None else voie), "fixe_s": float(coef[0]),
             "plein_s": float(coef[1]), "pneus_s": float(main.get("pneus_s") or coef[2]), "arrets_mesures": len(lignes),
             "froid_s": froid(suivi, avec_main)["cout_s"], "voie_connue": voie is not None, "regle": main,
-            "voie_mesuree": bool(voies), "des_essais": bool(appris) and appris.get("voie_s") is not None}
+            "voie_mesuree": bool(voies), "pneus_surs": pneus_surs(moi and moi.classe), "des_essais": bool(appris) and appris.get("voie_s") is not None}
 
 
 def froid(suivi, avec_main=True):
@@ -253,6 +253,11 @@ def pneus(suivi):
     return deg, k, max(8, min(80, age_maxi)), source
 
 
+def age_vu(suivi):
+    """Le plus vieux âge de pneus vraiment roulé dans cette session."""
+    return max((l["age"] for l in tours_pneus(suivi)), default=0)
+
+
 def chance_fcy(suivi, tour_s):
     """À chaque tour : (chance d'arriver devant les stands pendant un FCY, chance que la course perde un tour)."""
     ecoule = max(0.0, (suivi.dernier_et or 0.0) - (suivi.debut_et or 0.0))
@@ -282,15 +287,16 @@ def chances_tours(avance, restant):
 
 # ====================================================================== la recherche
 def optimiser(tours_restants, autonomie, relais, age, arret, deg, k_tour, age_maxi, p_fcy, fcy=None,
-              p_tour_perdu=0.0, chances=(0.0, 1.0, 0.0), trains=None, rarete=0.0):
+              p_tour_perdu=0.0, chances=(0.0, 1.0, 0.0), trains=None, rarete=0.0, vu=None):
     """Meilleure décision MAINTENANT (juste avant l'entrée des stands), et ce que coûte l'autre choix.
 
     tours_restants : jusqu'au drapeau, depuis ici ; autonomie et relais en tours ; k_tour : s perdues par tour
     pour chaque tour d'essence à bord ; fcy : part du prix normal d'un arrêt maintenant (None : drapeau vert).
+    vu : plus vieux pneus roulés ; au-delà, la perte s'aplatit (usure.perte). None : une droite sans fin.
     trains : trains de pneus encore disponibles (None : pas de limite connue). rarete : prix d'un train quand il en manque.
     Renvoie {box, cout_s, avantage_s, remettre_tours, plein, pneus, arrets}."""
     if trains is not None:
-        return _avec_stock(trains, rarete, (tours_restants, autonomie, relais, age, arret, deg, k_tour, age_maxi, p_fcy, fcy, p_tour_perdu, chances))
+        return _avec_stock(trains, rarete, (tours_restants, autonomie, relais, age, arret, deg, k_tour, age_maxi, p_fcy, fcy, p_tour_perdu, chances), vu)
     nE = int(relais / PAS) + 1
     m = max(0, int(math.floor(tours_restants)))          # passages devant les stands encore à venir
     phi = tours_restants - m                              # bout de tour entre ici et la ligne
@@ -298,7 +304,7 @@ def optimiser(tours_restants, autonomie, relais, age, arret, deg, k_tour, age_ma
     E = np.arange(nE) * PAS
     A = np.arange(nA)
     un = int(round(1 / PAS))
-    roule = deg * A[None, :] + k_tour * E[:, None]
+    roule = _perte(A, deg, vu)[None, :] + k_tour * E[:, None]
     roule = roule + np.where(A[None, :] >= age_maxi, 30.0, 0.0)   # pneus au bout : très cher
     fixe, plein = arret["voie_s"] + arret["fixe_s"], arret["plein_s"] / max(relais, 1.0)
     gomme = arret["pneus_s"] + arret.get("froid_s", PNEUS_FROIDS_S) + rarete
@@ -382,11 +388,11 @@ def optimiser(tours_restants, autonomie, relais, age, arret, deg, k_tour, age_ma
             "infaisable": min(rester, stop) >= IMPOSSIBLE / 2}
 
 
-def _avec_stock(trains, depart, args):
+def _avec_stock(trains, depart, args, vu=None):
     """Le meilleur plan qui ne monte pas plus de trains qu'il n'en reste. On donne un prix aux pneus et on cherche le plus petit qui
     suffise : les trains vont alors là où ils rapportent le plus. depart : le prix du calcul d'avant, pour en refaire moins."""
     def essai(prix):
-        r = optimiser(*args, rarete=prix)
+        r = optimiser(*args, rarete=prix, vu=vu)
         n = sum(a["pneus"] for a in r["arrets"])
         r.update(rarete_s=round(prix, 1), trains_prevus=n, pneus_limites=prix > 0, cout_s=round(r["cout_s"] - prix * n, 2))
         return r
@@ -397,7 +403,7 @@ def _avec_stock(trains, depart, args):
         if r["trains_prevus"] == trains:        # le stock est juste employé : aucun autre plan ne fait mieux
             return r
         if r["trains_prevus"] < trains and essai(0.8 * depart)["trains_prevus"] > trains:
-            return _reste_du_stock(r, trains, args)      # un prix à peine plus bas dépasserait déjà : le stock ne tombe pas juste
+            return _reste_du_stock(r, trains, args, vu)      # un prix à peine plus bas dépasserait déjà : le stock ne tombe pas juste
     bon = essai(0.0)
     if bon["trains_prevus"] <= trains:
         return bon
@@ -416,19 +422,25 @@ def _avec_stock(trains, depart, args):
             haut, bon = (bas + haut) / 2, x
         else:
             bas = (bas + haut) / 2
-    return _reste_du_stock(bon, trains, args)
+    return _reste_du_stock(bon, trains, args, vu)
 
 
-def _reste_du_stock(r, trains, args):
+def _perte(age, deg, vu):
+    return deg * age if vu is None else usure.perte(age, deg, vu)
+
+
+def _reste_du_stock(r, trains, args, vu=None):
     """Le prix par train laisse parfois un train inutilisé (à un prix il en manque, juste au-dessus il en reste). Les arrêts
     ne bougent plus : on cherche seulement auxquels monter les trains, tous comptés."""
     restant, _, _, age, arret, deg, _, age_maxi, *_ = args
     tours = [a["dans_tours"] for a in r["arrets"]] + [int(restant)]
     prix = arret["pneus_s"] + arret.get("froid_s", PNEUS_FROIDS_S)
 
+    cumul = np.concatenate([[0.0], np.cumsum(_perte(np.arange(int(age) + int(restant) + 3), deg, vu))])
+
     def use(age0, n):
         fin = age0 + n
-        return deg * (fin * (fin - 1) - age0 * (age0 - 1)) / 2 + 30.0 * max(0, fin - max(age0, age_maxi))
+        return float(cumul[int(fin)] - cumul[int(age0)]) + 30.0 * max(0, fin - max(age0, age_maxi))
     # plans[i] : le meilleur plan dont le dernier train monté l'est à l'arrêt i (-1 : celui d'aujourd'hui), par nombre de trains
     plans = {-1: (0.0, ())}
     finir = lambda i, c: c + (use(age, tours[-1]) if i < 0 else use(0, tours[-1] - tours[i]))
@@ -483,7 +495,7 @@ def analyse(suivi):
     return res
 
 
-def _optimiser_garde(suivi, args):
+def _optimiser_garde(suivi, args, vu=None):
     """optimiser(), refait au plus toutes les 10 s tant que rien n'a bougé : sur 8 h d'Indianapolis (330 tours) un calcul
     prend près de 0,3 s, et la page le redemande plusieurs fois par seconde."""
     restant, autonomie, relais, age, arret, deg, k_tour, age_maxi, _, fcy, *_ = args
@@ -494,7 +506,7 @@ def _optimiser_garde(suivi, args):
     g = getattr(suivi, "_plan_garde", None)
     if not (g and 0 <= et - g[0] < 10 and g[1] == fixes
             and all(abs(x - y) <= ecart for x, y, ecart in zip(mesures, g[2], (0.1, 0.1, 0.1, 0.005, 0.005)))):
-        g = suivi._plan_garde = (et, fixes, mesures, optimiser(*args, trains=trains, rarete=g[3].get("rarete_s", 0.0) if g else 0.0))
+        g = suivi._plan_garde = (et, fixes, mesures, optimiser(*args, trains=trains, vu=vu, rarete=g[3].get("rarete_s", 0.0) if g else 0.0))
     return copy.deepcopy(g[3])          # l'appelant complète le résultat
 
 
@@ -514,13 +526,14 @@ def _analyse(suivi):
     avant_entree = max(0.0, 0.95 - f)
     restant_ici = restant - avant_entree
     deg, k_l, age_maxi, source_pneus = pneus(suivi)
+    vu = age_vu(suivi)
     arret = cout_arret(suivi)
     age = max(0, j["tours_completes"] - suivi.tour_debut_pneus)
     fcy = bool(e.get("drapeaux", {}).get("full_course_yellow"))
     p_fcy, p_tour = chance_fcy(suivi, tour_s)
     r = _optimiser_garde(suivi, (restant_ici, max(0.0, autonomie - avant_entree), relais, age, arret, deg,
                                  k_l * (cb.get("conso_moy") or 0), age_maxi, p_fcy, cout_sous_fcy(suivi) if fcy else None, p_tour,
-                                 chances_tours(st.get("avance_sur_drapeau", 0.5), restant) if st.get("base_fin") == "temps" else (0, 1, 0)))
+                                 chances_tours(st.get("avance_sur_drapeau", 0.5), restant) if st.get("base_fin") == "temps" else (0, 1, 0)), vu)
     trains = None if suivi.piste_mouillee() else stock_pneus.stock(suivi)["trains"]
     r["trains"] = trains
     tour = j["tours_completes"] + 1
