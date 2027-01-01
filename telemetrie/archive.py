@@ -150,7 +150,7 @@ def contenu(suivi):
         "virages": [{"nom": suivi.nom_virage(i + 1), "d": round(z[2]), "debut": round(z[0]), "fin": round(z[1])} for i, z in enumerate(suivi.zones)],
         "numeros": suivi.carte.numeros() if suivi.carte else [],
         "bornes_secteurs": list(suivi.carte.bornes_secteurs) if suivi.carte else [None, None],
-        "trace": suivi.plan_circuit, "vitesses": suivi.vitesses_relais, "comparaison": comparaison(suivi),
+        "trace": suivi.plan_circuit, "vitesses": suivi.vitesses_relais, "courbes": suivi.courbes_tours, "comparaison": comparaison(suivi),
     }
 
 

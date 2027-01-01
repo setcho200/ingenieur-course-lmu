@@ -249,3 +249,13 @@ html:not(.grand) .pn{grid-column:span 12}html:not(.grand) .pn.lar{grid-column:sp
 .endu:hover{border-color:var(--acte)}.endu b{font-size:20px;line-height:1.2}.endu span{font-size:15px;font-weight:600}.endu small{font-size:14px;color:var(--doux)}.endu em{font-style:normal;font-size:13px;font-weight:600;color:var(--doux);margin-top:auto}.endu em.la{color:#6fe3a6}
 .endu.plus{background:none;border-style:dashed;justify-content:center}.endu.plus b{color:var(--acte)}.endu.plus span{color:var(--doux);font-weight:500}
 .champ{min-height:48px;flex:1 1 280px;max-width:640px;padding:4px 14px;font-size:17px;background:var(--champ);border:1px solid var(--trait);border-radius:7px;user-select:text}
+
+/* un tour choisi dans un tableau : la barre a la couleur de sa courbe */
+.toucher::before { content: ', '; }
+.dt tr.vu-b td { background: #24340f; } .dt tr.vu-a td { background: #173248; }
+.dt tr.vu-b td:first-child { box-shadow: inset 3px 0 #c8ff5a; } .dt tr.vu-a td:first-child { box-shadow: inset 3px 0 #8fcbf5; }
+.dt tr.vu-b td.vb, .dt tr.vu-a td.vb { background: #6a2bd1; } .dt tr.vu-b td.pb, .dt tr.vu-a td.pb { background: #1b8a4e; }
+.gf.clic { cursor: pointer; }
+.sans-vit .toucher { display: none; } .sans-vit tr[data-a=tour] { cursor: default; } .sans-vit .gf.clic { cursor: default; }
+.choix select { max-width: 340px; }
+.gr .dt td, .gr .dt th { padding-left: 6px; padding-right: 6px; }

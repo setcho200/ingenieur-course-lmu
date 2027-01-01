@@ -67,7 +67,7 @@ function defaut() { // les tuiles à ranger toutes seules, dans l'ordre, ou null
 const heberge = (p) => page !== p && !!MOMENTS[page] && (defaut() ? defaut().some(([k]) => venue(k) === p) : Object.entries(TU.pages[vue()] || {}).some(([k, t]) => !t.off && venue(k) === p));
 // Les données des autres pages sont-elles là, et parlent-elles bien de la course affichée ?
 const strict = () => !!defaut() && !enModif();
-const prete = (p) => (p === 'preparer' ? !!(E.assorti && E.prep) && (page !== 'revoir' || !strict() || E.rev?.date === E.sessions[0]?.date) : p === 'direct' ? !strict() || !!E.direct : !!E.rev && (!strict() || E.sessions.find((s) => s.date === E.rev.date)?.circuit === nomCircuit(plan()?.circuit)));
+const prete = (p) => (p === 'preparer' ? !!(E.assorti && E.prep) && (page !== 'revoir' || !strict() || E.rev?.circuit === nomCircuit(plan()?.circuit)) : p === 'direct' ? !strict() || !!E.direct : !!E.rev && (!strict() || E.sessions.find((s) => s.date === E.rev.date)?.circuit === nomCircuit(plan()?.circuit)));
 function arranger(T) { // range les tuiles rangée par rangée ; chaque rangée va d'un bord à l'autre
   const g = grille(), L = defaut(), D = TU.pages[vue()], reste = new Map(T.map((e) => [e.dataset.k, e])); let R = [], s = 0;
   const poserRang = () => { let x = 0; R.forEach(([e, w], i) => { const v = i === R.length - 1 ? 24 - x : Math.round(w * 24 / s); x += v; e.style.setProperty('--w', v); e.classList.toggle('lar', v > 12); g.append(e); }); R = []; s = 0; };

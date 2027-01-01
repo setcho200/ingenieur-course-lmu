@@ -30,6 +30,7 @@ from ingenieur.carnet import Carnet, quelle_ia
 from ingenieur.manettes import CLAVIER, MARQUES
 from telemetrie import stock_pneus
 from telemetrie.archive import DOSSIER, Archives
+from telemetrie.courbes import Courbes
 from telemetrie.autodiagnostic import Autodiagnostic
 from telemetrie.circuits import identifiant
 
@@ -138,6 +139,7 @@ class Pont:
         self._cerveau_cfg = None
         self._demande = {}              # {id, page, texte, action, fini, erreur}
         self._archives = Archives(config.dossier() / DOSSIER, simulees=False)
+        self._courbes = Courbes(config.dossier() / "boite_noire")
         self._session_vue = None        # dernière session ouverte sur Revoir, pour l'assistant
         self._diag = diagnostic.DiagnosticLMU()
         self._carnet = None             # tout ce que l'appli calcule et répond (ingenieur/carnet.py)
@@ -616,7 +618,8 @@ class Pont:
     def preparer(self, circuit, voiture=None):
         if circuit not in [c for c, _, _ in self.circuits()]:
             return None
-        p = tableau.preparer(self._archives.toutes(), circuit, voiture or None)
+        boites = self._courbes.boites()
+        p = tableau.preparer(self._archives.toutes(), circuit, voiture or None, lambda c: self._courbes.dessinables(c, boites))
         l = self._en_equipe()
         if l:
             for cle in l.cles("essais"):
@@ -628,6 +631,11 @@ class Pont:
                                     and (e.get("pilote"), e.get("moyen"), len(e["l"])) not in vus]
             p["essais"] = sorted(p["essais"], key=lambda e: e.get("date") or "", reverse=True)[:30]
         return {**p, "pneus": {"jeu": p["pneus_jeu"], "regle": stock_pneus.reglages(config.dossier()).get(circuit)}}
+
+    def courbe(self, date, num):
+        """La vitesse et le temps tout au long d'un de mes tours, à sa demande : {v, t}, ou None s'il n'en reste rien."""
+        c = next((c for _, c in self._archives.toutes() if c.get("debut") == date), None)
+        return c and self._courbes.tour(c, int(num))
 
     def preparation(self, circuit, texte):
         """Le plan de la course préparée, relu par la page à chaque tour : l'ingénieur le connaît à la radio pendant les essais."""

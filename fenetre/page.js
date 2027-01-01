@@ -26,7 +26,7 @@ async function aller(p, mode) { // mode : course (les trois dashboards calculés
   $('rail').innerHTML = `<img src="icone.svg" alt="suboptimal">${RAIL.map(lien).join('')}<i></i>${RAIL_BAS.map(lien).join('')}<button id="maj-rail" data-a="maj">${ic('maj')}<span role="status"><b></b><small>Rechercher une mise à jour</small></span></button>`; cacher($('rail'), p === 'depart');
   cacher($('accueil'), p !== 'accueil'); cacher($('page'), !VUES[p]);
   const assiste = !!SUGGESTIONS[p]; cacher(document.querySelector('aside'), !assiste); $('app').className = p === 'depart' ? 'seul' : assiste ? 'assiste' : '';
-  barreSalon(); E.assorti = null; $('dashs').dataset.cle = ''; onglets(); if (VUES[p]) rendre(); if (assiste) discussion(); $('page').scrollTop = 0;
+  barreSalon(); E.assorti = E.libre = E.tour = null; if (tourRef()) E.ref = 'meilleur'; $('dashs').dataset.cle = ''; onglets(); if (VUES[p]) rendre(); if (assiste) discussion(); $('page').scrollTop = 0;
   if (PAGES_REGLAGES.includes(p)) await chargerReglages();
   if (p === 'solo' || p === 'equipe') await chargerCourses();
   if (p === 'preparer') await chargerPreparation();
@@ -38,10 +38,10 @@ async function aller(p, mode) { // mode : course (les trois dashboards calculés
   if (etat) afficher();
 }
 function rendre() { // redessine la page en gardant le défilement et le bouton actif
-  const P = $('page'), y = P.scrollTop, a = document.activeElement, dans = a && P.contains(a);
+  paire = null; const P = $('page'), y = P.scrollTop, a = document.activeElement, dans = a && P.contains(a);
   const cle = dans && (a.dataset.a ? `[data-a="${a.dataset.a}"][data-v="${CSS.escape(a.dataset.v ?? '')}"]` : a.dataset.f ? `[data-f="${a.dataset.f}"]` : a.dataset.k ? `[data-k="${a.dataset.k}"]` : a.id ? '#' + a.id : ''), tableaux = [...P.querySelectorAll('.tl .tw')].map((t) => t.scrollTop), defile = Object.fromEntries(tuiles().map((t) => [t.dataset.k, t.scrollTop]));
   const vy = P.querySelector('.volet')?.scrollTop;
-  P.innerHTML = VUES[page]() + ((page === 'direct' || (E.direct && heberge('direct'))) && !enModif() ? volet() : ''); disposer(); if (vy) { const V = P.querySelector('.volet'); if (V) V.scrollTop = vy; } dessiner(); P.scrollTop = y;
+  P.innerHTML = VUES[page]() + ((page === 'direct' || (E.direct && heberge('direct'))) && !enModif() ? volet() : ''); disposer(); P.classList.toggle('sans-vit', !tuileVitesse()); if (vy) { const V = P.querySelector('.volet'); if (V) V.scrollTop = vy; } dessiner(); P.scrollTop = y;
   P.querySelectorAll('.tl .tw').forEach((t, i) => { if (tableaux[i]) t.scrollTop = tableaux[i]; });
   tuiles().forEach((t) => { if (defile[t.dataset.k]) t.scrollTop = defile[t.dataset.k]; });
   if (cle) P.querySelector(cle)?.focus({ preventScroll: true });
@@ -81,20 +81,23 @@ async function relireEssais() {
 // La course préparée sur le circuit où il roule (sinon celle qui est ouverte), recalculée à chaque tour : l'ingénieur la connaît à la radio.
 let confiee = '';
 async function confier() {
-  const X = etat.essais, ouvert_ = !rapide() && plan(), P = X ? (ouvert_ && nomCircuit(ouvert_.circuit) === X.circuit ? ouvert_ : enduranceDe(X.circuit) ?? plansDe(X.circuit).at(-1)) : page === 'preparer' ? ouvert_ : null;
+  const X = etat.essais, ouvert_ = !rapide() && !E.libre && plan(), P = X ? (ouvert_ && nomCircuit(ouvert_.circuit) === X.circuit ? ouvert_ : enduranceDe(X.circuit) ?? plansDe(X.circuit).at(-1)) : page === 'preparer' ? ouvert_ : null;
   if (X?.course || (!X && !P)) return; const cle = JSON.stringify([etat.lu, P]); if (cle === confiee) return; confiee = cle;
   const p = P && await pont().preparer(P.circuit, null); await pont().preparation(p ? P.circuit : null, p ? resumeDe(P, p) : '');
 }
 async function assortir(P) { // le planning de la course ouverte : ses tuiles peuvent aller sur le dashboard
   if (!P) { E.assorti = null; return; }
-  if (P !== E.rapide) E.i = E.plans.indexOf(P); await chargerEssais(P); E.assorti = P;
+  if (P !== E.rapide && P !== E.libre) E.i = E.plans.indexOf(P); await chargerEssais(P); E.assorti = P;
 }
 async function chargerSessions() {
   E.sessions = await pont().sessions();
   if (!E.sessions.some((s) => s.id === E.revId)) E.revId = ((!rapide() && E.sessions.find((s) => s.course)) || E.sessions[0])?.id ?? null; // Course : ce qu'il vient de rouler
   E.rev = E.revId && await pont().revoir(E.revId);
   if (rapide() && !E.rapide) await chargerRapide();
-  const s = E.sessions.find((x) => x.id === E.revId); await assortir(rapide() ? E.rapide : s && (planDe(s) || planActif(s.circuit)));
+  E.libre = null; const s = E.sessions.find((x) => x.id === E.revId), P = rapide() ? (nomCircuit(E.rapide?.circuit) === s?.circuit ? E.rapide : null) : s && (planDe(s) || planActif(s.circuit));
+  if (P || !s) return assortir(P);
+  if (!E.circuits.some((c) => c[1] === s.circuit)) E.circuits = await pont().circuits(); const c = E.circuits.find((x) => x[1] === s.circuit)?.[0]; if (!c) return assortir(null);
+  await chargerEssais({ circuit: c, id: 'b' + s.id }); if (E.prep) { E.libre = planRapide(c, s.circuit, 2, 14, E.rev?.pil?.[0] || 'Toi'); E.libre.id = E.prep.fraiche; } E.assorti = E.libre;
 }
 async function chargerDirect() {
   const D = E.direct = courseConnue() ? await pont().direct(E.mode !== 'course') : null, relais = D && D.circuit + D.blocs.filter((b) => b.etat !== 'prévu').length;
@@ -152,7 +155,11 @@ const ACT = {
   'pneus-jeu'() { reglerPneus({ total: null }); },
   'duree-mesure'(k) { reglerPneus({ [k]: null }); },
   zoom(v) { E.zoom = +v; rendre(); },
-  essai(v) { if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; rendre(); },
+  essai(v) { // les deux essais choisis s'ouvrent aussi dans « Vitesse sur un tour », par leur meilleur tour
+    if (E.ess.includes(v)) return; E.ess = [E.ess[1], v]; const [a, b] = [essai(0), essai(1)].map((e) => e && meilleurDe(e));
+    if (a && b) { E.tour = a; E.ref = 't:' + b; } else if (b) { E.tour = b; E.ref = 'meilleur'; } rendre();
+  },
+  tour(v) { toucherTour(v); },
   async suivre() { await pont().suivre(); if (page !== 'direct' && page !== 'preparer') aller('direct'); },
   async rouler() { $('lancer').disabled = $('rouler').disabled = true; await pont().rouler(); await lire(); $('lancer').disabled = $('rouler').disabled = false; },
   maj() { const M = MAJ[etat.maj.etape], quoi = M ? M[3] : 'chercher_maj'; if (quoi) { majClic = Date.now(); agir('appli', quoi); } },
@@ -167,7 +174,7 @@ const ACT = {
   filtre(v) { E.filtre = v === '' ? null : +v; rendre(); },
 };
 document.addEventListener('click', (ev) => {
-  const b = ev.target.closest('[data-go],[data-a],[data-ouvrir],[data-dem],[data-rep]'); if (!b) return;
+  const b = ev.target.closest('[data-go],[data-a],[data-ouvrir],[data-dem],[data-rep]'); if (!b) return enModif() ? null : toucherGraphique(ev);
   const d = b.dataset;
   if (d.go) aller(d.go); else if (d.ouvrir) ouvrir(d.ouvrir); else if (d.dem) demander(d.dem); else if (d.rep) repondre(d.rep === '1'); else ACT[d.a]?.(d.v, b);
 });
@@ -182,7 +189,7 @@ $('page').addEventListener('input', (ev) => { if (ev.target.id === 'eq-nom') EQ.
 $('page').addEventListener('change', async (ev) => {
   const f = ev.target.dataset.f, v = ev.target.value; if (!f) return;
   if (f === 'eq-salle') { ev.target.blur(); agirEquipe('ouvrir', v); return; }
-  if (f === 'ref') { E.ref = v; ev.target.blur(); rendre(); return; }
+  if (f === 'ref' || f === 'tour') { ev.target.blur(); if (f === 'tour') montrer(v || null, tourRef() === v ? 'meilleur' : E.ref); else montrer(E.tour, v); return; }
   if (f === 'duree-rapide') { E.rapideT = +v; E.sel = E.avant = null; chargerRapide().then(rendre); return; }
   if (f.startsWith('pneus-')) { const k = f.slice(6), n = k in DUREES_D ? parseFloat(v.replace(',', '.')) : parseInt(v, 10); ev.target.blur(); await reglerPneus({ [k]: Number.isFinite(n) ? borne(n, ...(DUREES_D[k] || [0, 200])) : null }); return; }
   if (f.startsWith('h-')) { // une hypothèse écrite à la main : 1:25,7 ; 85,7 ; 2,45 ; 3 h 30
