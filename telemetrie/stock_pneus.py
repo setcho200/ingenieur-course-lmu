@@ -69,9 +69,12 @@ def compter(suivi, tours, compose, usure):
     if not usure or any(u is None for u in usure) or max(usure) <= 0:
         return
     pluie = compose == "pluie"
-    avant, suivi._gomme_vue = suivi._gomme_vue, (pluie, list(usure))
-    if avant is None:
-        # pris en route : les trains d'avant sont inconnus
+    avant = suivi._gomme_vue
+    roule = bool(avant) and (avant[2] or tours > 0 or any(b < a for a, b in zip(avant[1], usure)))
+    suivi._gomme_vue = (pluie, list(usure), roule)
+    if not roule:
+        # Premières lectures, avant d'avoir roulé : le jeu montre d'abord les pneus de la session d'avant, puis les vrais (course du
+        # 30 décembre 2026). Le dernier train vu compte seul. Pris en route, les trains d'avant sont inconnus.
         suivi.pneus_montes, suivi.pneus_comptes = 0 if pluie else TRAIN, tours < 2
     elif not pluie and avant[0]:                 # retour en slicks : neufs s'ils n'ont pas roulé
         suivi.pneus_montes += sum(u >= NEUF_PCT for u in usure)
