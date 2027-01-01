@@ -1,6 +1,6 @@
 """La courbe de n'importe quel tour enregistré : {"v": 400 vitesses, "t": 400 temps depuis la ligne}, à distances régulières.
 
-Depuis la 0.15.1, le fichier de la session garde la courbe de chaque tour complet. Pour les sessions d'avant, elle est
+Depuis la 0.15.2, le fichier de la session garde la courbe de chaque tour complet. Pour les sessions d'avant, elle est
 relue dans la boîte noire du même jour. Sinon il reste celle du meilleur tour de chaque relais, sans les temps.
 Rien n'est reconstruit : un tour dont la courbe n'existe plus n'est pas proposé.
 """

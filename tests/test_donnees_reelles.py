@@ -91,7 +91,7 @@ class TestAssistant(unittest.TestCase):
 
 class TestReglages(unittest.TestCase):
     def test_bornes(self):
-        self.assertIsNone(stock_pneus.refuser({"total": 28, "voie_s": 41.5, "change_s": None, "hyp": {"tour": 86.2}}))
+        self.assertIsNone(stock_pneus.refuser({"total": 28, "voie_s": 41.5, "froid_s": None, "hyp": {"tour": 86.2}}))
         for v in ({"total": 28.5}, {"total": 300}, {"voie_s": 1}, {"voie_s": "41"}, {"x": 1}, {"hyp": {"tour": 2}}, {"hyp": {"max": 3}}):
             self.assertTrue(stock_pneus.refuser(v), v)
 

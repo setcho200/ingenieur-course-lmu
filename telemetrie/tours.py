@@ -171,7 +171,7 @@ def chauffe(sessions, eau, k=EFFET_CARBURANT_DEFAUT, pente=None, classes=None):
     ajout = 0.0 if avec else SORTIE_DEFAUT_S
     return {"tours": round(_mediane([v[0] for v in vus])), "cout_s": round(_mediane([v[1] for v in ref]) + ajout, 1),
             "bas_s": round(min(v[1] for v in ref) + ajout, 1), "haut_s": round(max(v[2] for v in ref) + ajout, 1),
-            "trains": len(vus), "fautes": sum(v[3] for v in vus), "sortie_vue": bool(avec)}
+            "trains": len(vus), "fautes": sum(v[3] for v in vus), "sortie_vue": bool(avec), "suppose_s": ajout}
 
 
 def par_piste(sessions, k=EFFET_CARBURANT_DEFAUT, pente=None):

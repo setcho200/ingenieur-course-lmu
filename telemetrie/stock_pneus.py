@@ -5,7 +5,8 @@ LMU limite les pneus d'un week-end de course. Le jeu donne le total sur sa page 
 champ tireInventory.maxAvailableTires, compté EN PNEUS et non en trains (vu dans le code d'un autre outil, irdashies, licence MIT ;
 pas encore lu sur son PC : la page entière part donc dans l'enregistrement pour le vérifier). Il ne dit pas, à notre connaissance,
 combien il en reste : on compte ceux qu'on voit monter, départ compris. Les pneus montés en qualification comptent dans le même
-total d'après les notes du jeu (février 2025), mais on ne les voit pas depuis la course : le pilote les ajoute à la main.
+total d'après les notes du jeu (février 2025) : ils passent tout seuls de la qualification à la course si l'appli est restée
+ouverte, et un nombre écrit à la main passe avant.
 
 Les pneus pluie ne sont pas comptés : rien ne dit qu'ils sont dans le même total.
 """
@@ -17,7 +18,7 @@ FICHIER = "pneus.json"          # {circuit: {total, avant, voie_s...}} : ce que 
 # Ce qu'il peut donner pour un circuit : (de, à, ce que c'est). Une valeur donnée passe avant la mesure, jusqu'à ce qu'il l'efface.
 LIMITES = {"total": (0, 200, "un nombre de pneus"), "avant": (0, 200, "un nombre de pneus"),
            "voie_s": (5, 180, "la voie des stands, en secondes,"), "pneus_s": (1, 120, "le changement de pneus, en secondes,"),
-           "change_s": (1, 300, "le changement de pilote, en secondes,"), "froid_s": (0.1, 30, "les pneus froids, en secondes,")}
+           "froid_s": (0.1, 30, "les pneus froids, en secondes,")}
 HYPOTHESES = {"tour": (40, 600), "conso": (0.3, 40), "usure": (0, 1)}     # celles de la préparation, gardées ici pour le mode Course
 TRAIN = 4
 REMONTE_PCT = 4                # une roue dont la gomme remonte d'autant est neuve
@@ -55,6 +56,14 @@ def regle(suivi):
     return tous.get(identifiant(s.get("circuit"), s.get("longueur_circuit_m"))) or {} if isinstance(tous, dict) and tous else {}
 
 
+def reporter(suivi, circuit, type_):
+    """À l'ouverture d'une session : les pneus déjà montés en qualification sur ce circuit. Des essais libres repartent de zéro."""
+    ancien = suivi.cle_session
+    if not ancien or ancien[0] != circuit or not type_.startswith(("qualif", "échauffement", "course")):
+        return 0
+    return suivi.pneus_avant + (suivi.pneus_montes if ancien[1].startswith("qualif") and ancien[1] != type_ else 0)
+
+
 def compter(suivi, tours, compose, usure):
     """À chaque lecture : les pneus slick montés dans cette session. usure : gomme restante des quatre roues."""
     if not usure or any(u is None for u in usure) or max(usure) <= 0:
@@ -77,11 +86,13 @@ def stock(suivi):
     s = e.get("session") or {}
     circuit = identifiant(s.get("circuit"), s.get("longueur_circuit_m"))
     r, jeu = suivi.pneus_regles.get(circuit) or {}, e.get("pneus_total")
-    total, avant, course = r.get("total") or jeu, r.get("avant") or 0, bool(s.get("est_course"))
+    total, avant, course = r.get("total") or jeu, r.get("avant"), bool(s.get("est_course"))
+    vus = getattr(suivi, "pneus_avant", 0) + (suivi.pneus_montes if str(s.get("type")).startswith("qualif") else 0)
+    a_la_main, avant = avant is not None, vus if avant is None else avant
     montes = suivi.pneus_montes if course else 0
     restants = None if not total else max(0, total - avant - montes)
     return {"circuit": circuit, "total": total, "source": "toi" if r.get("total") else "jeu" if jeu else None, "jeu": jeu, "montes": montes,
-            "avant": avant, "restants": restants, "trains": None if restants is None else restants // TRAIN,
+            "avant": avant, "avant_source": "toi" if a_la_main else "compté" if vus else None, "restants": restants, "trains": None if restants is None else restants // TRAIN,
             "complet": suivi.pneus_comptes or not course, "course": course}
 
 

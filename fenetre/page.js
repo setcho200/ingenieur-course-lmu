@@ -101,7 +101,7 @@ async function chargerSessions() {
 }
 async function chargerDirect() {
   const D = E.direct = courseConnue() ? await pont().direct(E.mode !== 'course') : null, relais = D && D.circuit + D.blocs.filter((b) => b.etat !== 'prévu').length;
-  if (relais !== E.tb.relais) Object.assign(E.tb, { relais, msg: 0, niveau: null, releve: null, neufs: null, pluie: null, cible: null }); // l'arrêt est fait : les choix repartent du plan
+  if (relais !== E.tb.relais) Object.assign(E.tb, { relais, msg: 0, niveau: null, neufs: null, pluie: null, cible: null }); // l'arrêt est fait : les choix repartent du plan
   if (D && rapide() && nomCircuit(E.rapide?.circuit) !== D.circuit) await chargerRapide();
   await assortir(D && (rapide() ? E.rapide : planActif(D.circuit)));
 }
@@ -120,7 +120,7 @@ function garderHyp() {
 // ---------------------------------------------------------------- boutons des tableaux
 const cloner = (x) => JSON.parse(JSON.stringify(x));
 function modifier(f) { const P = plan(), avant = cloner(P); if (f(P) === false) return; E.avant = avant; E.choix = false; sauver(); rendre(); }
-const DUREES_D = { voie_s: [5, 180], pneus_s: [1, 120], change_s: [1, 300], froid_s: [0.1, 30] }; // les mêmes que stock_pneus.LIMITES
+const DUREES_D = { voie_s: [5, 180], pneus_s: [1, 120], froid_s: [0.1, 30] }; // les mêmes que stock_pneus.LIMITES
 const BORNES = { tour: [40, 600], conso: [0.3, 40], usure: [0, 1], max: [0.5, 24] };
 const regler = (k) => (v) => { const P = plan(), d = +v; if (hypotheses(P)[k][0] == null) return; reglagesDe(P, k)[k] = +borne(hypotheses(P)[k][0] + d, ...BORNES[k]).toFixed(4); garderHyp(); rendre(); };
 // Le nombre de pneus vaut pour ce circuit : la préparation et la course en cours lisent le même.
@@ -148,10 +148,11 @@ const ACT = {
     E.plans.splice(E.i, 1); E.i = Math.max(0, E.plans.length - 1); await sauver(); if (eq()?.salle) await relirePlans(); aller(E.mode);
   },
   'h-tour': regler('tour'), 'h-conso': regler('conso'), 'h-usure': regler('usure'), 'h-max': regler('max'),
-  caler() { modifier((P) => { calerPleins(P); }); E.sel = null; rendre(); },
+  caler() { modifier((P) => { return calerPleins(P); }); E.sel = null; rendre(); },
   piste(v) { plan().piste = v; const L = essaisDe(plan()); E.ess = [L[0]?.id ?? null, L[1]?.id ?? null]; sauver(); rendre(); },
   mesure(v) { delete reglagesDe(plan(), v)[v]; garderHyp(); rendre(); },
   strat(v) { modifier((P) => { P.strat = +v; }); },
+  'trains-tous'() { modifier((P) => { delete P.trains; }); },
   'pneus-jeu'() { reglerPneus({ total: null }); },
   'duree-mesure'(k) { reglerPneus({ [k]: null }); },
   zoom(v) { E.zoom = +v; rendre(); },
@@ -165,9 +166,8 @@ const ACT = {
   maj() { const M = MAJ[etat.maj.etape], quoi = M ? M[3] : 'chercher_maj'; if (quoi) { majClic = Date.now(); agir('appli', quoi); } },
   'regler-manque'() { if (etat.manque) ouvrir(etat.manque.cle); },
   dire() { E.tb.msg++; afficher(); },
-  arret(v) { E.tb.releve = +v[0]; E.tb.neufs = +v[1]; rendre(); },
+  arret(v) { E.tb.neufs = +v; rendre(); },
   niveau(v) { E.tb.niveau = borne(Math.round(niveauVise(E.direct)) + +v, 5, Math.round(E.direct.carburant.plein || 100)); rendre(); },
-  change(v) { reglerPneus({ change_s: borne(changeS(E.direct) + +v, 5, 300) }); },
   pluie(v) { E.tb.pluie = v; rendre(); },
   cible(v) { E.tb.cible = borne((E.tb.cible ?? cibleDepart(E.direct)) + +v, 1, 60); rendre(); },
   perte(v) { E.foc = +v; rendre(); },
@@ -217,21 +217,36 @@ const proposition = (a) => { // ce que l'assistant propose, en clair, ou null s'
   if (a.echange) { const [i, j] = a.echange.map((x) => P.blocs[x - 1]); return i && j ? `Échanger les relais ${a.echange[0]} (${P.pil[i[0]]}) et ${a.echange[1]} (${P.pil[j[0]]})` : null; }
   if (a.pilote) { const b = P.blocs[a.pilote[0] - 1]; return b && P.pil.includes(a.pilote[1]) ? `Mettre ${a.pilote[1]} sur le relais ${a.pilote[0]}, à la place de ${P.pil[b[0]]}` : null; }
   if (a.donnees) return donnable(a.donnees) ? 'Régler : ' + direDonnees(a.donnees) : null;
+  const K = E.prep && calcul(P), x = a.arrets ?? a.strategie ?? a.trains;
+  if (a.arrets != null) return K && planCale(P, x + 1) ? `Refaire le planning avec ${x} arrêt${s_(x)}` : null;
+  if (a.strategie != null) return K?.R[x - 1] && !K.R[x - 1].manque ? `Prendre la stratégie « ${K.R[x - 1].nom} »` : null;
+  if (a.trains != null) return K && !auMouille(P) ? `Monter ${x} train${s_(x)} de pneus au plus` : null;
+  if (a.relais) return planDonne(P, a.relais) ? 'Nouveau planning : ' + a.relais.map(([n, h]) => `${n} ${duree(h)}`).join(', ') : null;
   const n = { tour: ['Tour moyen', (v) => tps(v)], conso: ['Énergie par tour', (v) => fr(v, 2)], usure: ['Usure par tour', (v) => fr(v, 3) + ' s'] };
   return 'Régler : ' + Object.entries(a.hypothese).map(([k, v]) => `${n[k][0]} ${n[k][1](v)}`).join(', ');
 };
+// Un planning entier, [pilote, heures] : il doit couvrir la course, à un quart d'heure près.
+function planDonne(P, L) {
+  const S = L.reduce((s, [, h]) => s + h, 0); if (Math.abs(S - P.T) > 0.25 || L.some(([n]) => !P.pil.includes(n))) return null;
+  let t = 0; return L.map(([n, h]) => { const a = t; t += h * P.T / S; return [P.pil.indexOf(n), a, t]; });
+}
 function appliquer(a) {
   if (a.donnees) return void donner_(a.donnees).then((r) => { const m = fils[page].findLast((x) => x.action === a); if (m) { m.retour = r; discussion(); } });
   modifier((P) => {
     if (a.echange) { const [i, j] = a.echange; [P.blocs[i - 1][0], P.blocs[j - 1][0]] = [P.blocs[j - 1][0], P.blocs[i - 1][0]]; }
+    else if (a.arrets != null) P.blocs = planCale(P, a.arrets + 1).P.blocs;
+    else if (a.strategie != null) P.strat = a.strategie - 1;
+    else if (a.trains != null) { P.trains = a.trains; P.strat = 3; }
+    else if (a.relais) P.blocs = planDonne(P, a.relais);
     else if (a.pilote) P.blocs[a.pilote[0] - 1][0] = P.pil.indexOf(a.pilote[1]);
     else Object.entries(a.hypothese).forEach(([k, v]) => { reglagesDe(P, k)[k] = v; });
   });
+  if (a.arrets != null || a.relais) E.sel = null;
   if (a.hypothese) garderHyp();
 }
 // Ce que l'utilisateur vient de donner à l'assistant : l'écran change aussitôt. Renvoie ce qu'il y avait avant, pour « Annuler ».
 const DONNEES = { tour: ['Tour moyen', (v) => tps(v)], conso: ['Énergie par tour', (v) => fr(v, 2)], usure: ['Usure par tour', (v) => fr(v, 3) + ' s'], max: ['Volant maximum', (v) => duree(v)],
-  total: ['Pneus pour la course', String], avant: ['Pneus montés avant la course', String], voie_s: ['Voie des stands', (v) => fr(v) + ' s'], pneus_s: ['Changer quatre pneus', (v) => fr(v) + ' s'], change_s: ['Changer de pilote', (v) => fr(v) + ' s'], froid_s: ['Pneus froids', (v) => fr(v) + ' s'] };
+  total: ['Pneus pour la course', String], avant: ['Pneus montés avant la course', String], voie_s: ['Voie des stands', (v) => fr(v) + ' s'], pneus_s: ['Changer quatre pneus', (v) => fr(v) + ' s'], froid_s: ['Pneus froids', (v) => fr(v) + ' s'] };
 const surPlan = (d) => Object.keys(d).some((k) => k in BORNES);
 const direDonnees = (d, P = plan()) => Object.entries(d).filter(([k]) => k !== 'piste').map(([k, v]) => `${DONNEES[k][0]}${k in BORNES && k !== 'max' ? ((d.piste || P?.piste) === 'pluie' ? ' sous la pluie' : ' au sec') : ''} : ${v == null ? 'effacé' : DONNEES[k][1](v)}`).join(', ');
 async function donner_(d) {
@@ -274,7 +289,7 @@ async function demander(q) {
 function suivreReponse() {
   const d = etat.demande; if (!attendue || !d || d.id !== attendue.id) return;
   const { m, page: p } = attendue, change = m.t !== d.texte || d.fini; m.t = d.texte; m.rate = d.erreur;
-  if (d.fini) { attendue = null; const la = page === p, t = d.action && la && proposition(d.action); if (d.action?.donnees && !t) fils[p].push({ q: 'a', rate: true, t: 'Je n\'ai rien changé : ouvre d\'abord la course concernée, puis redis-le-moi.' }); else if (t && d.dite) noter(fils[p], d.action); else if (t) fils[p].push({ q: 'p', t, action: d.action }); }
+  if (d.fini) { attendue = null; const la = page === p, t = d.action && la && proposition(d.action); if (d.action?.donnees && !t) fils[p].push({ q: 'a', rate: true, t: 'Je n\'ai rien changé : ouvre d\'abord la course concernée, puis redis-le-moi.' }); else if (t && d.dite) noter(fils[p], d.action); else if (t) fils[p].push({ q: 'p', t, action: d.action }); else if (d.action && la) fils[p].push({ q: 'a', rate: true, t: 'Je n\'ai rien changé : ce plan n\'est pas possible avec ton autonomie, tes pneus ou la durée de la course.' }); }
   if (change && page === p) discussion();
 }
 function repondre(oui) { const m = fils[page].find((x) => x.q === 'p' && !x.fait); if (!m) return; m.fait = oui ? 'C\'est fait.' : 'Laissé de côté.'; if (oui && proposition(m.action)) appliquer(m.action); discussion(); }
