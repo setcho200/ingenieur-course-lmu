@@ -47,13 +47,13 @@ function pageCreer() {
   const F = E.fiche, opt = (v, t, c) => `<option value="${esc(v)}" ${String(v) === String(c) ? 'selected' : ''}>${esc(t)}</option>`;
   const choix = (k, l) => `<select id="f-${k}" data-f="${k}"><option value="">À choisir</option>${l.map(([v, t]) => opt(v, t, F[k])).join('')}</select>`;
   const seul = E.mode === 'solo', pret = F.circuit && F.duree;
-  return `<div class="large ${seul ? '' : 'par'}">${seul ? '' : etapes('liste', null)}<h1>${seul ? 'Nouvelle course en solo' : 'Nouvelle endurance'}</h1><div class="fiche">
+  return `<div class="large par">${seul ? '' : etapes('liste', null)}<h1>${seul ? 'Nouvelle course en solo' : 'Nouvelle endurance'}</h1><section class="pn">${tete('plan', 'La course', '', '')}<div class="fiche">
     <label for="f-circuit">Circuit</label><div>${choix('circuit', E.circuits.map((c) => [c[0], c[1]]))}</div>
     <label for="f-duree">Durée</label><div>${choix('duree', (seul ? DUREES : Array.from({ length: 24 }, (_, h) => h + 1)).map((h) => [h, enHeures(h)]))}</div>
     <label for="f-jour">Jour</label><div><input id="f-jour" type="date" data-f="jour" value="${esc(F.jour)}"><span class="nd">Facultatif</span></div>
     <label for="f-depart">Départ</label><div>${choix('depart', Array.from({ length: 24 }, (_, h) => [h, h + ' h']))}</div>
     <label for="f-voiture">Voiture</label><div><input id="f-voiture" data-f="voiture" maxlength="40" value="${esc(F.voiture)}" placeholder="Facultatif"></div>
-  </div><div class="rang"><button class="go" data-a="creer" ${pret ? '' : 'disabled'}>${seul ? 'Créer le plan' : 'Créer l\'endurance'}</button>${pret ? '' : `<span class="nd">Il faut un circuit et une durée.</span>`}</div></div>`;
+  </div></section><div class="rang"><button class="go" data-a="creer" ${pret ? '' : 'disabled'}>${seul ? 'Créer le plan' : 'Créer l\'endurance'}</button>${pret ? '' : `<span class="nd">Il faut un circuit et une durée.</span>`}</div></div>`;
 }
 function partsEgales(T, n) {
   const nb = n === 1 ? 1 : Math.max(n, 1, Math.round(T / (T > 8 ? 2 : 1.5))); // un pilote seul n'a pas de relais à partager
