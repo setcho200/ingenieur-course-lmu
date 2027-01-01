@@ -27,7 +27,7 @@ function carteR(c) {
   const aide = c.aide ? `<details data-k="${k}" ${R.aide[k] ? 'open' : ''}><summary>${esc(c.aide_titre || 'Comment faire ?')}</summary><p>${esc(c.aide)}</p></details>` : '';
   return `<section class="pn reg" id="r-${k}">${tete(ICONES[k], esc(c.titre), '', badge(c))}${c.texte ? `<p class="txt" role="status">${esc(c.texte)}</p>` : ''}${R.msg[k] ? `<p class="txt mal" role="alert">${esc(R.msg[k])}</p>` : ''}${k === 'micro' ? '<div class="niv" aria-hidden="true"><i></i></div>' : ''}${liaisons}${champs}${menus}${c.boutons.length ? `<div class="btx">${c.boutons.map(bouton).join('')}</div>` : ''}${aide}${k === 'jeu' ? controleR() : ''}</section>`;
 }
-const pageReglages = () => (R.cartes ? `<div class="regl"><div>${['claude', 'micro', 'jeu', 'appli'].map((k) => carteR(R.cartes.find((c) => c.cle === k))).join('')}</div><div>${['volant', 'voix', 'ingenieur'].map((k) => carteR(R.cartes.find((c) => c.cle === k))).join('')}</div></div>` : vide('Je lis tes réglages...'));
+const pageReglages = () => (R.cartes ? `<div class="regl">${[['claude'], ['volant'], ['micro'], ['voix'], ['ingenieur'], ['jeu', 'appli']].map((L) => `<div>${L.map((k) => carteR(R.cartes.find((c) => c.cle === k))).join('')}</div>`).join('')}</div>` : vide('Je lis tes réglages...'));
 const pageDonnees = () => (R.donnees ? `<div class="regl une"><div>${carteR({ cle: 'donnees', ...R.donnees })}</div></div>` : '');
 function pageDepart() { // premier lancement : une chose à la fois, dans l'ordre
   if (!R.cartes) return vide('Je prépare ton réglage...');

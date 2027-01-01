@@ -12,38 +12,68 @@ const perso = () => TU.perso.find((d) => d.id === vue());
 // Chaque dashboard peut montrer les tuiles des deux autres : leur nom commence alors par celui de leur page d'origine.
 const VENUES = { preparer: ['Préparation : ', 'De la préparation'], direct: ['Direct : ', 'Du direct'], revoir: ['Bilan : ', 'Du bilan'] };
 const venue = (k) => Object.keys(VENUES).find((p) => k.startsWith(VENUES[p][0]));
-// Le dashboard de chaque page tant qu'on n'y a pas touché : tout ce qui se lit à ce moment-là, rangé par question, avec sa largeur sur 24.
+// Le dashboard de chaque page tant qu'on n'y a pas touché, rangé comme l'utilisateur a rangé sa Préparation : l'essentiel d'abord,
+// en pleine largeur ; dessous, ce qu'on règle, côte à côte ; puis un grand tableau sur toute la largeur et des paires qui se répondent
+// (14 et 10, 16 et 8, 10 et 14). Pas de trou, tous les bords alignés. Une ligne = une rangée, avec la largeur de chaque tuile sur 24.
 // Une tuile sans données ne laisse pas de trou : ses voisines de rangée prennent la place. Une tuile oubliée ici se range à la fin.
 const DEFAUT = {
   direct: [
-    ['La course', [['Relais', 14], ['Bilan des relais', 10], ['Classement', 15], ['Piste', 9], ['Prochains arrêts', 24], ['Face à ton rival', 12], ['Temps au tour', 12]]],
-    ['Ton prochain arrêt', [['Prochain arrêt', 10], ['Arrêt au stand', 14], ['Énergie', 8], ['Pneus', 9], ['Pneus disponibles', 7], ['Âge des pneus', 14], ['Météo', 10]]],
-    ['Tes tours', [['Tour par tour', 13], ['Mes meilleurs tours', 11], ['Préparation : Vitesse sur un tour', 16], ['Préparation : Plan du circuit', 8]]],
-    ['Ta stratégie et tes essais', [['Préparation : Hypothèses', 7], ['Préparation : Stratégies de pneus', 17], ['Préparation : Essais', 14], ['Préparation : Comparaison', 10], ['Préparation : Tour par tour', 24]]],
-    ['Ce qui s\'est passé', [['Journal', 24]]]],
+    ['Relais', 24],
+    ['Classement', 15], ['Piste', 9],
+    ['Énergie', 7], ['Pneus disponibles', 6], ['Prochain arrêt', 11],
+    ['Prochains arrêts', 24],
+    ['Arrêt au stand', 14], ['Pneus', 10],
+    ['Bilan des relais', 24],
+    ['Âge des pneus', 14], ['Météo', 10],
+    ['Face à ton rival', 12], ['Temps au tour', 12],
+    ['Tour par tour', 13], ['Mes meilleurs tours', 11],
+    ['Préparation : Vitesse sur un tour', 16], ['Préparation : Plan du circuit', 8],
+    ['Préparation : Hypothèses', 7], ['Préparation : Tour par tour', 17],
+    ['Préparation : Stratégies de pneus', 24],
+    ['Préparation : Essais', 14], ['Préparation : Comparaison', 10],
+    ['Journal', 24]],
   preparer: [
-    ['Ton plan de course', [['Planning des relais', 13], ['Prochain arrêt', 11], ['À chaque arrêt', 24], ['Pneus disponibles', 7], ['Stratégies de pneus', 17], ['Hypothèses', 7], ['Pilotes', 17], ['Feuille de relais', 24]]],
-    ['Les pneus et la météo', [['Âge des pneus', 14], ['Météo de la course', 10]]],
-    ['Tes essais', [['Essais', 14], ['Comparaison', 10], ['Tour par tour', 10], ['Mes meilleurs tours', 14]]],
-    ['Où tu gagnes du temps', [['Vitesse sur un tour', 16], ['Plan du circuit', 8]]],
-    ['Ta dernière session ici', [['Bilan : Écarts et temps au tour', 24], ['Bilan : Relais', 14], ['Bilan : Arrêts', 10], ['Bilan : Pilotes', 24], ['Bilan : Dispersion', 12], ['Bilan : Énergie', 12]]]],
+    ['Planning des relais', 24],
+    ['Hypothèses', 7], ['Pneus disponibles', 6], ['Prochain arrêt', 11],
+    ['À chaque arrêt', 24],
+    ['Pilotes', 8], ['Stratégies de pneus', 16],
+    ['Feuille de relais', 24],
+    ['Âge des pneus', 14], ['Météo de la course', 10],
+    ['Essais', 14], ['Comparaison', 10],
+    ['Tour par tour', 10], ['Mes meilleurs tours', 14],
+    ['Vitesse sur un tour', 16], ['Plan du circuit', 8],
+    ['Bilan : Écarts et temps au tour', 24],
+    ['Bilan : Relais', 14], ['Bilan : Arrêts', 10],
+    ['Bilan : Pilotes', 24],
+    ['Bilan : Dispersion', 12], ['Bilan : Énergie', 12]],
   revoir: [
-    ['Le déroulé', [['Écarts et temps au tour', 24], ['Temps perdu', 24], ['Relais', 14], ['Arrêts', 10]]],
-    ['Les pilotes', [['Pilotes', 24], ['Dispersion', 12], ['Énergie', 12]]],
-    ['Tes tours', [['Mes meilleurs tours', 12], ['Préparation : Âge des pneus', 12], ['Préparation : Vitesse sur un tour', 16], ['Préparation : Plan du circuit', 8], ['Tour par tour', 24]]]],
+    ['Écarts et temps au tour', 24],
+    ['Relais', 14], ['Arrêts', 10],
+    ['Temps perdu', 24],
+    ['Pilotes', 24],
+    ['Dispersion', 12], ['Énergie', 12],
+    ['Préparation : Vitesse sur un tour', 16], ['Préparation : Plan du circuit', 8],
+    ['Préparation : Âge des pneus', 10], ['Mes meilleurs tours', 14],
+    ['Tour par tour', 24]],
 };
-const defaut = () => (perso() || TU.pages[vue()] ? null : DEFAUT[page]);
-const heberge = (p) => page !== p && !!MOMENTS[page] && (defaut() ? defaut().some(([, L]) => L.some(([k]) => venue(k) === p)) : Object.entries(TU.pages[vue()] || {}).some(([k, t]) => !t.off && venue(k) === p));
+// Un dashboard se range tout seul (chaque tuile porte « auto ») tant qu'on n'a déplacé ni agrandi aucune tuile à la main :
+// on ajoute, on enlève, les rangées se referment. Dès qu'on en prend une à la souris, la disposition devient celle de l'utilisateur.
+const seul = (D) => !!D && Object.values(D).every((t) => t.off || t.auto);
+function defaut() { // les tuiles à ranger toutes seules, dans l'ordre, ou null si l'utilisateur les a placées lui-même
+  const D = TU.pages[vue()], P = perso(); if (!D) return P ? null : DEFAUT[page]; if (!seul(D)) return null;
+  const connues = new Set(DEFAUT[page].map(([k]) => k));
+  return [...DEFAUT[page].filter(([k]) => (D[k] ? !D[k].off : !P)), ...Object.entries(D).filter(([k, t]) => !t.off && !connues.has(k)).map(([k, t]) => [k, t.w])];
+}
+const heberge = (p) => page !== p && !!MOMENTS[page] && (defaut() ? defaut().some(([k]) => venue(k) === p) : Object.entries(TU.pages[vue()] || {}).some(([k, t]) => !t.off && venue(k) === p));
 // Les données des autres pages sont-elles là, et parlent-elles bien de la course affichée ?
-const prete = (p) => (p === 'preparer' ? !!(E.assorti && E.prep) && (page !== 'revoir' || !defaut() || E.rev?.date === E.sessions[0]?.date) : p === 'direct' ? !defaut() || !!E.direct : !!E.rev && (!defaut() || E.sessions.find((s) => s.date === E.rev.date)?.circuit === nomCircuit(plan()?.circuit)));
-function arranger(T) { // range les tuiles du dashboard d'origine, thème par thème
-  const g = grille(), reste = new Map(T.map((e) => [e.dataset.k, e])), poserRang = (R) => { const s = R.reduce((a, [, w]) => a + w, 0); let x = 0; R.forEach(([e, w], i) => { const v = i === R.length - 1 ? 24 - x : Math.round(w * 24 / s); x += v; e.style.setProperty('--w', v); e.classList.toggle('lar', v > 12); g.append(e); }); };
-  const suite_ = [...DEFAUT[page], ['', T.filter((e) => !venue(e.dataset.k) && !DEFAUT[page].some(([, L]) => L.some(([k]) => k === e.dataset.k))).map((e) => [e.dataset.k, +e.style.getPropertyValue('--w')])]];
-  for (const [nom, L] of suite_) {
-    const la = L.filter(([k]) => reste.has(k)).map(([k, w]) => [reste.get(k), w]); if (!la.length) continue;
-    if (nom) { const h = document.createElement('h3'); h.className = 'theme'; h.textContent = nom; g.append(h); }
-    let R = [], s = 0; for (const x of la) { if (s + x[1] > 24) { poserRang(R); R = []; s = 0; } R.push(x); s += x[1]; } poserRang(R);
-  }
+const strict = () => !!defaut() && !enModif();
+const prete = (p) => (p === 'preparer' ? !!(E.assorti && E.prep) && (page !== 'revoir' || !strict() || E.rev?.date === E.sessions[0]?.date) : p === 'direct' ? !strict() || !!E.direct : !!E.rev && (!strict() || E.sessions.find((s) => s.date === E.rev.date)?.circuit === nomCircuit(plan()?.circuit)));
+function arranger(T) { // range les tuiles rangée par rangée ; chaque rangée va d'un bord à l'autre
+  const g = grille(), L = defaut(), D = TU.pages[vue()], reste = new Map(T.map((e) => [e.dataset.k, e])); let R = [], s = 0;
+  const poserRang = () => { let x = 0; R.forEach(([e, w], i) => { const v = i === R.length - 1 ? 24 - x : Math.round(w * 24 / s); x += v; e.style.setProperty('--w', v); e.classList.toggle('lar', v > 12); g.append(e); }); R = []; s = 0; };
+  const oubliees = T.filter((e) => !venue(e.dataset.k) && !D?.[e.dataset.k] && !L.some(([k]) => k === e.dataset.k)).map((e) => [e.dataset.k, +e.style.getPropertyValue('--w')]);
+  for (const [k, w] of [...L, ...oubliees]) { const e = reste.get(k); if (!e) continue; if (s + w > 24) poserRang(); R.push([e, w]); s += w; }
+  poserRang(); T.forEach((e) => cacher(e, !!D?.[e.dataset.k]?.off));
 }
 async function fournir() { // les données des tuiles venues d'un autre dashboard
   if (MOMENTS[page] && page !== 'revoir' && (!E.rev || page === 'preparer') && (enModif() || heberge('revoir'))) { if (!E.sessions.length) E.sessions = await pont().sessions(); const c = nomCircuit(plan()?.circuit), id = (page === 'preparer' ? E.sessions.find((s) => s.circuit === c) : E.sessions.find((s) => s.id === E.revId) || E.sessions[0])?.id; E.rev = id ? await pont().revoir(id) : null; }
@@ -66,7 +96,7 @@ function ranger(D, noms, tenue) {
 }
 function mesurer() { // la disposition d'origine, telle qu'elle est à l'écran
   const z = echelle(), lu = (e) => { const r = e.getBoundingClientRect(); return { left: r.left / z, top: r.top / z, width: r.width / z, height: r.height / z }; }, g = lu(grille()), pas = (g.width - ESPACE) / COLS, D = {};
-  tuiles().forEach((e) => { const r = lu(e), w = Math.round((r.width + ESPACE) / pas), x = Math.round((r.left - g.left - ESPACE) / pas); D[e.dataset.k] = { x: borne(x, 0, COLS - w), y: Math.round((r.top - g.top - ESPACE) / CRAN), w, h: Math.ceil((r.height + ESPACE) / CRAN) }; });
+  tuiles().filter((e) => !e.hidden).forEach((e) => { const r = lu(e), w = Math.round((r.width + ESPACE) / pas), x = Math.round((r.left - g.left - ESPACE) / pas); D[e.dataset.k] = { x: borne(x, 0, COLS - w), y: Math.round((r.top - g.top - ESPACE) / CRAN), w, h: Math.ceil((r.height + ESPACE) / CRAN) }; });
   return ranger(D, Object.keys(D));
 }
 // Garde sur la page les tuiles du dashboard ouvert, y ajoute celles qui viennent de la préparation, et note les autres.
@@ -76,15 +106,16 @@ function composer() {
     const t = document.createElement('template'); t.innerHTML = VUES[p]();
     t.content.querySelectorAll('.gr>.pn').forEach((e) => { e.dataset.k = VENUES[p][0] + e.dataset.k; g.append(e); });
   }
-  tuiles().forEach((e) => { const k = e.dataset.k; if (!D?.[k] && (P || venue(k)) && !defaut()?.some(([, L]) => L.some(([x]) => x === k))) { TU.dispo.push([k, +e.style.getPropertyValue('--w')]); e.remove(); } });
+  tuiles().forEach((e) => { const k = e.dataset.k; if (!D?.[k] && (P || venue(k)) && !defaut()?.some(([x]) => x === k)) { TU.dispo.push([k, +e.style.getPropertyValue('--w')]); e.remove(); } });
   if (defaut()) { arranger(tuiles()); if (!document.documentElement.classList.contains('grand')) tuiles().filter((e) => [...e.querySelectorAll('.tw')].some((t) => t.scrollWidth > t.clientWidth + 1)).forEach((e) => e.classList.add('lar')); } // petite fenêtre : un tableau trop serré prend toute la largeur
-  if (P && !tuiles().length) g.innerHTML = `<div class="vd" style="grid-column:1/-1">${enModif() ? 'Ton dashboard est vide.<br>Touche une tuile dans la liste au-dessus pour la poser ici.' : 'Les tuiles de ce dashboard n\'ont rien à montrer pour cette course.'}</div>`;
+  if (P && !tuiles().some((e) => !e.hidden)) g.innerHTML = `<div class="vd" style="grid-column:1/-1">${enModif() ? 'Ton dashboard est vide.<br>Touche une tuile dans la liste au-dessus pour la poser ici.' : 'Les tuiles de ce dashboard n\'ont rien à montrer pour cette course.'}</div>`;
 }
 function disposer() { // applique la disposition choisie à la page qui vient d'être dessinée
   const g = grille(); onglets(); if (!g || !MOMENTS[page]) return; composer();
   const D = TU.pages[vue()], T = tuiles();
-  $('scene').classList.toggle('modif', enModif()); g.classList.toggle('perso', !!D && TU.plein); barreModif();
+  $('scene').classList.toggle('modif', enModif()); g.classList.toggle('perso', !!D && TU.plein && !seul(D)); barreModif();
   if (!D || !TU.plein) return;
+  if (seul(D)) { TU.neuve = null; if (enModif()) poignees(T); return; }
   const neuve = T.find((e) => e.dataset.k === TU.neuve); TU.neuve = null;
   if (neuve) { // ajoutée : à sa hauteur normale, dans le premier trou assez large
     const t = D[neuve.dataset.k], autres = T.map((e) => D[e.dataset.k]).filter((o) => o !== t && !o.off), liste = neuve.querySelector('.tl .tw');
@@ -99,7 +130,10 @@ function disposer() { // applique la disposition choisie à la page qui vient d'
     D[e.dataset.k] = { x: 0, y: sous ? sous.y + sous.h : Math.max(0, ...Object.values(D).map((t) => t.y + t.h)), w, h: Math.max(H_MINI, Math.ceil((e.scrollHeight + ESPACE + 2) / CRAN)) }; if (sous) { const n = D[e.dataset.k]; Object.values(D).forEach((t) => { if (t !== n && t !== sous && t.y >= n.y) t.y += n.h; }); } e.style.alignSelf = '';
   });
   poser(ranger(cloner(D), T.map((e) => e.dataset.k)));
-  if (enModif()) T.forEach((e) => {
+  if (enModif()) poignees(T);
+}
+function poignees(T) { // de quoi prendre, agrandir et enlever chaque tuile
+  T.forEach((e) => {
     e.tabIndex = 0; e.setAttribute('aria-label', `${e.dataset.k} : flèches pour déplacer, Maj et flèches pour la taille, Suppr pour enlever`); [...e.children].forEach((c) => { c.inert = true; });
     e.insertAdjacentHTML('beforeend', `<button class="bt oter" data-a="masquer" data-v="${esc(e.dataset.k)}" tabindex="-1">Enlever</button><i class="coin" title="Tire pour changer la taille"></i>`);
   });
@@ -112,14 +146,21 @@ function barreModif() {
   const libres = [...off, ...TU.dispo.map(([k]) => k)], ici = libres.filter((k) => !venue(k));
   const groupe = (nom, L) => (L.length ? `<div><span class="lg">${nom}</span>${L.map((k) => `<button class="bt" data-a="remettre" data-v="${esc(k)}">+ ${esc(venue(k) ? k.slice(VENUES[venue(k)][0].length) : k)}</button>`).join('')}</div>` : '');
   $('masquees').innerHTML = groupe('Ajouter', ici) + Object.keys(VENUES).map((p) => groupe(VENUES[p][1], libres.filter((k) => venue(k) === p))).join('');
-  const P = perso(); cacher($('nom-dash'), !P); cacher($('jeter-dash'), !P || !!TU.avant.neuf); cacher($('retour-origine'), !!P); if (P && document.activeElement !== $('nom-dash')) $('nom-dash').value = P.nom;
+  const P = perso(); cacher($('nom-dash'), !P); cacher($('jeter-dash'), !P || !!TU.avant.neuf); cacher($('retour-origine'), !!P); cacher($('tout-oter'), !P || !la.length); cacher($('ranger-dash'), !P || seul(D)); if (P && document.activeElement !== $('nom-dash')) $('nom-dash').value = P.nom;
 }
-const presentes = () => ranger(cloner(TU.pages[vue()]), tuiles().map((e) => e.dataset.k)); // la disposition telle qu'elle est affichée
+function presentes() { // la disposition telle qu'elle est affichée, avec des places fixes
+  const D = TU.pages[vue()], T = tuiles().filter((e) => !e.hidden); if (!seul(D)) return ranger(cloner(D), tuiles().map((e) => e.dataset.k));
+  const M = mesurer(), L = defaut(); let bas = 0;
+  for (const [k, w] of L) { if (M[k]) bas = Math.max(bas, M[k].y + M[k].h); else if (perso()) M[k] = { x: 0, y: bas, w, h: 14 }; } // pas encore de données (une course pas partie...) : sa place l'attend
+  for (const [k, t] of Object.entries(D)) if (t.off) M[k] = { x: t.x, y: t.y, w: t.w, h: t.h, off: true };
+  return ranger(M, T.map((e) => e.dataset.k));
+}
 const garderDisposition = () => pont().enregistrer_disposition(vue(), TU.pages[vue()] ?? null);
 function changer(k, f, tenue = k) { // un changement complet : calculé sur les tuiles présentes, gardé, redessiné
   const D = TU.pages[vue()] = presentes(); f(D[k]); ranger(D, tuiles().map((e) => e.dataset.k), tenue); garderDisposition(); rendre();
 }
-function mesurerOrigine() { TU.pages[vue()] = mesurer(); TU.origine = JSON.stringify(TU.pages[vue()]); }
+const autos = (D) => Object.fromEntries(Object.entries(D).map(([k, t]) => [k, { ...t, auto: true }]));
+function mesurerOrigine() { TU.pages[vue()] = autos(mesurer()); TU.origine = JSON.stringify(TU.pages[vue()]); }
 function finirModif() { // rien n'a changé : la page garde sa disposition d'origine, qui s'adapte à l'écran
   $('jeter-dash').dataset.sur = ''; $('jeter-dash').textContent = 'Supprimer ce dashboard';
   if (TU.origine && JSON.stringify(TU.pages[vue()]) === TU.origine) delete TU.pages[vue()];
@@ -141,11 +182,13 @@ const garderPerso = () => pont().enregistrer_dashboards(TU.perso);
 function jeter(id) { TU.perso = TU.perso.filter((d) => d.id !== id); delete TU.pages[id]; delete TU.vues[page]; pont().enregistrer_disposition(id, null); garderPerso(); }
 
 const ACT_TUILES = {
-  dashboard(id) { TU.vues[page] = id; $('page').scrollTop = 0; rendre(); },
-  'nouveau-dash'() { // vide, ouvert en modification : on y pose les tuiles qu'on veut
+  dashboard(id) { TU.vues[page] = id; $('page').scrollTop = 0; rendre(); const p = page; fournir().then(() => page === p && vue() === id && rendre()); },
+  'nouveau-dash'() { // déjà rangé, avec tous les tableaux de la page, ouvert en modification : on enlève ce qu'on ne veut pas
     if (enModif() || pasPret()) return; const id = 'd' + Date.now(), pris = TU.perso.map((d) => d.nom); let n = 1; while (pris.includes('Mon dashboard' + (n > 1 ? ' ' + n : ''))) n++;
-    TU.perso.push({ id, nom: 'Mon dashboard' + (n > 1 ? ' ' + n : ''), page }); TU.vues[page] = id; TU.pages[id] = {}; TU.avant = { d: null, neuf: true }; garderPerso(); $('page').scrollTop = 0; rendre(); fournir().then(() => enModif() && rendre()); $('nom-dash').focus(); $('nom-dash').select();
+    TU.perso.push({ id, nom: 'Mon dashboard' + (n > 1 ? ' ' + n : ''), page }); TU.vues[page] = id; TU.pages[id] = autos(Object.fromEntries(DEFAUT[page].map(([k, w], i) => [k, { x: 0, y: i * H_MINI, w, h: H_MINI }]))); TU.avant = { d: null, neuf: true }; garderPerso(); $('page').scrollTop = 0; rendre(); fournir().then(() => enModif() && rendre()); $('nom-dash').focus(); $('nom-dash').select();
   },
+  'ranger-dash'() { TU.pages[vue()] = autos(presentes()); garderDisposition(); $('page').scrollTop = 0; rendre(); },
+  'tout-oter'() { TU.pages[vue()] = {}; garderDisposition(); $('page').scrollTop = 0; rendre(); },
   complet() { // il avait déjà rangé cette page à sa façon : sa disposition devient un onglet à lui, la page montre tout
     const id = 'd' + Date.now(), pris = TU.perso.map((d) => d.nom); let n = 1; while (pris.includes('Ma disposition' + (n > 1 ? ' ' + n : ''))) n++;
     TU.perso.push({ id, nom: 'Ma disposition' + (n > 1 ? ' ' + n : ''), page }); TU.pages[id] = Object.fromEntries(Object.entries(TU.pages[page]).filter(([, t]) => !t.off)); delete TU.pages[page];
@@ -157,11 +200,13 @@ const ACT_TUILES = {
   'annuler-modif'() { if (TU.avant.neuf) { TU.avant = null; jeter(vue()); return rendre(); } const d = TU.avant.d; TU.origine = null; finirModif(); if (d) TU.pages[vue()] = d; else delete TU.pages[vue()]; garderDisposition(); rendre(); },
   origine() { delete TU.pages[vue()]; const a = TU.avant; TU.avant = null; rendre(); TU.avant = a; mesurerOrigine(); garderDisposition(); rendre(); },
   masquer(k) {
+    if (seul(TU.pages[vue()])) { const D = TU.pages[vue()]; if (perso()) delete D[k]; else D[k] = { ...D[k], off: true }; garderDisposition(); return rendre(); }
     if (!perso() && !venue(k)) return changer(k, (t) => { t.off = true; }, null);
     const D = TU.pages[vue()] = presentes(); delete D[k]; ranger(D, tuiles().map((e) => e.dataset.k).filter((x) => x !== k)); garderDisposition(); rendre();
   },
   remettre(k) {
     const libre = TU.dispo.find((d) => d[0] === k), D = TU.pages[vue()];
+    if (seul(D)) { D[k] = { x: 0, y: 0, w: DEFAUT[page].find(([x]) => x === k)?.[1] ?? libre?.[1] ?? D[k].w, h: H_MINI, auto: true }; garderDisposition(); rendre(); $('page').querySelector(`[data-k="${CSS.escape(k)}"]`)?.scrollIntoView({ block: 'nearest' }); return; }
     if (libre) { D[k] = { x: 0, y: 0, w: libre[1], h: H_MINI }; TU.neuve = k; rendre(); $('page').querySelector(`[data-k="${CSS.escape(k)}"]`)?.scrollIntoView({ block: 'nearest' }); return; }
     changer(k, (t) => { delete t.off; t.y = Math.round($('page').scrollTop / CRAN); });
   },
@@ -178,7 +223,7 @@ $('page').addEventListener('pointermove', (ev) => {
   if (ev.clientY > b.bottom - 50 && ev.clientY > g.y0) P.scrollTop += 24; else if (ev.clientY < b.top + 50 && ev.clientY < g.y0) P.scrollTop -= 24;
   const z = echelle(), dx = Math.round((ev.clientX - g.x) / z / ((grille().clientWidth - ESPACE) / COLS)), dy = Math.round(((ev.clientY - g.y0) / z + P.scrollTop - g.haut) / CRAN), t0 = g.depart[g.k], D = cloner(g.depart), t = D[g.k];
   if (g.taille) { t.w = borne(t0.w + dx, W_MINI, COLS - t0.x); t.h = Math.max(H_MINI, t0.h + dy); } else { t.x = borne(t0.x + dx, 0, COLS - t0.w); t.y = Math.max(0, t0.y + dy); }
-  const cle = [t.x, t.y, t.w, t.h].join(); if (g.cle === cle) return; g.cle = cle;
+  const cle = [t.x, t.y, t.w, t.h].join(); if (g.cle === cle) return; g.cle = cle; grille().classList.add('perso');
   g.D = ranger(D, tuiles().map((e) => e.dataset.k), g.k); poser(g.D); if (g.taille) dessiner();
 });
 for (const fin of ['pointerup', 'pointercancel']) $('page').addEventListener(fin, () => { const g = TU.geste; if (!g) return; TU.geste = null; if (g.D && fin === 'pointerup') { TU.pages[vue()] = g.D; garderDisposition(); } rendre(); });
