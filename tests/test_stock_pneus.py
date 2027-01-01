@@ -44,6 +44,21 @@ class Compte(unittest.TestCase):
         x = S.stock(s)
         self.assertEqual((x["montes"], x["restants"], x["trains"], x["source"], x["complet"]), (10, 10, 2, "jeu", True))
 
+    def test_les_pneus_de_la_session_d_avant_ne_comptent_pas(self):
+        """Course du 30 décembre 2026 : à la première lecture, le jeu montrait encore les pneus usés des essais."""
+        s = faux_suivi()
+        S.compter(s, 0, "medium", [87.5, 89.1, 83.9, 81.6])
+        S.compter(s, 0, "medium", [100] * 4)
+        self.assertEqual((s.pneus_montes, s.pneus_comptes), (4, True))
+        S.compter(s, 0, "medium", [99.5] * 4)         # il roule, puis crève dès le premier tour
+        S.compter(s, 0, "medium", [90] * 4)
+        S.compter(s, 0, "medium", [100] * 4)
+        self.assertEqual(s.pneus_montes, 8)
+        s = faux_suivi()          # départ sous la pluie
+        S.compter(s, 0, "medium", [87] * 4)
+        S.compter(s, 0, "pluie", [100] * 4)
+        self.assertEqual(s.pneus_montes, 0)
+
     def test_pluie_hors_du_compte(self):
         s = faux_suivi(total=20)
         S.compter(s, 0, "medium", [100] * 4)
