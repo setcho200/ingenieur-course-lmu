@@ -29,7 +29,7 @@ from bisect import bisect_left, bisect_right
 from collections import deque
 from pathlib import Path
 
-from . import acquis, archive, muret, plan_course, strategie
+from . import acquis, archive, courbes, muret, plan_course, strategie
 from . import stock_pneus
 from . import tours as tours_tri
 from .circuits import CarteCircuit, identifiant, rang
@@ -127,6 +127,7 @@ class SuiviCourse:
         self._arret = threading.Event()
         self._fil = None
         self.erreur = None
+        self.pneus_avant = 0                # pneus montés en qualification, avant cette session (stock_pneus.reporter)
         self.pneus_regles = {}              # {circuit: {total, avant}} réglés par le pilote (telemetrie/stock_pneus.py)
         self.alertes = deque(maxlen=20)     # (priorité, catégorie, texte) à dire à la radio
         self.annonces_faites = deque(maxlen=8)
@@ -180,6 +181,7 @@ class SuiviCourse:
         self.position_depart = None      # place dans ma classe à la première lecture, si je n'ai pas encore roulé
         self.plan_circuit = None         # tracé vu du dessus : 400 points (x, z) régulièrement espacés
         self.vitesses_relais = {}        # n° de relais -> {tour, temps, v : 400 vitesses} de son meilleur tour propre
+        self.courbes_tours = {}          # n° de tour -> {v : 400 vitesses, t : 400 temps} de chaque tour complet
         self.courbe_derniere = None      # {tour, temps, v} de mon dernier tour complet, sans passage aux stands
         self.mes_meilleures = []         # mes deux meilleurs tours propres au sec, et sous la pluie : le dernier se compare au meilleur des AUTRES
         self._debut_session = None       # habitudes / références de la mémoire longue chargées ?
@@ -279,8 +281,9 @@ class SuiviCourse:
             cle = (s["circuit"], s["type"])
             et = s["temps_ecoule_s"]
             if cle != self.cle_session or (self.dernier_et is not None and et < self.dernier_et - 5):
+                avant = stock_pneus.reporter(self, *cle)
                 self._reinitialiser()
-                self.cle_session = cle
+                self.cle_session, self.pneus_avant = cle, avant
                 self._evenement(et, None, f"Nouvelle session : {s['type']} à {s['circuit']}.")
             self.longueur = s.get("longueur_circuit_m") or self.longueur or 1.0
             if self.carte is None or abs(self.carte.longueur - self.longueur) > 5:
@@ -509,7 +512,7 @@ class SuiviCourse:
                 "carbu": litres, "ve": ve, "usure": dict(usure),
                 "complet": tc is not None and j["tours_completes"] == tc["base"] + 1,
                 "stands_debut": j["aux_stands"], "stands": j["aux_stands"], "jaune": False, "invalide": False,
-                "ravitaillement": False, "trace": [], "points": [], "temps_pneus": {r: [] for r in ROUES},
+                "ravitaillement": False, "trace": [], "chrono": [], "points": [], "temps_pneus": {r: [] for r in ROUES},
                 "secteur_jaune": False, "choc": False,
             }
         if j["aux_stands"]:
@@ -533,6 +536,7 @@ class SuiviCourse:
             tc["choc"] = True               # le temps perdu dans le choc n'est ni mon rythme, ni l'effet des dégâts
         if j.get("vitesse_kmh") is not None:
             tc["trace"].append((j["distance_tour_m"], j["vitesse_kmh"]))
+            tc["chrono"].append(et)
             if self.plan_circuit is None and j.get("x_m") is not None:
                 tc["points"].append((j["distance_tour_m"], j["x_m"], j["z_m"]))
             if not j["aux_stands"] and j["vitesse_kmh"] > tc.get("vmax", 0):
@@ -608,6 +612,7 @@ class SuiviCourse:
             "pilote": j.get("pilote"),
             "ecarts": archive.ecarts_classe(etat),
             "_trace": tc["trace"],
+            "_chrono": tc["chrono"],
         }
         if self.plan_circuit is None and tc["complet"] and not tc["stands"]:
             self.plan_circuit = archive.reechantillonner(tc["points"], self.longueur)
@@ -668,7 +673,7 @@ class SuiviCourse:
         self._garder_courbes(tour)
         # Garder la mémoire raisonnable : on ne garde les courbes que des derniers tours
         for t in self.tours_joueur[:-3]:
-            t["_trace"] = []
+            t["_trace"] = t["_chrono"] = []
         self._enregistrer(tour)
         self._memoriser(tour)
 
@@ -683,6 +688,10 @@ class SuiviCourse:
             c = archive.courbe(tour["num"], tour["temps"], tour["_trace"], self.longueur, archive.tour_mouille(tour))
         if c is None:
             return
+        pleine = courbes.courbe([(d, v, h) for (d, v), h in zip(tour["_trace"], tour["_chrono"])], self.longueur)
+        if pleine:
+            c["t"] = pleine["t"]
+            self.courbes_tours[str(tour["num"])] = pleine   # tous les tours complets : il choisit lesquels comparer
         self.courbe_derniere = c
         if tour.get("propre"):
             siennes = sorted([c, *(x for x in self.mes_meilleures if x["mouille"] == c["mouille"])], key=lambda x: x["temps"])[:2]

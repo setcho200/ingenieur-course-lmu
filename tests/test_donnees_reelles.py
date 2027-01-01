@@ -17,7 +17,7 @@ FENETRE = Path(__file__).parents[1] / "fenetre"
 def page(code):
     """Exécute du code avec les calculs de la page, sans navigateur."""
     outils = "const window = {}, document = {}, page = 'preparer', RL = {}, maintenantPlan = () => null, figes = () => 0; let etat = null;\n"
-    source = "\n".join((FENETRE / f).read_text(encoding="utf-8") for f in ("outils.js", "endurance.js", "pneus.js", "arret.js", "courses.js"))
+    source = "\n".join((FENETRE / f).read_text(encoding="utf-8") for f in ("outils.js", "endurance.js", "pneus.js", "arret.js", "courses.js", "tours.js"))
     r = subprocess.run(["node", "-"], input=outils + source + code, capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         raise AssertionError(r.stderr[-1500:])
@@ -91,7 +91,7 @@ class TestAssistant(unittest.TestCase):
 
 class TestReglages(unittest.TestCase):
     def test_bornes(self):
-        self.assertIsNone(stock_pneus.refuser({"total": 28, "voie_s": 41.5, "change_s": None, "hyp": {"tour": 86.2}}))
+        self.assertIsNone(stock_pneus.refuser({"total": 28, "voie_s": 41.5, "froid_s": None, "hyp": {"tour": 86.2}}))
         for v in ({"total": 28.5}, {"total": 300}, {"voie_s": 1}, {"voie_s": "41"}, {"x": 1}, {"hyp": {"tour": 2}}, {"hyp": {"max": 3}}):
             self.assertTrue(stock_pneus.refuser(v), v)
 

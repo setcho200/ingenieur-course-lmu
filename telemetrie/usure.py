@@ -15,6 +15,18 @@ CHAUFFE_AGE = 3                # un train neuf peut encore chauffer jusqu'à son
 PAIRES_MAX = 150               # tours par session pour la première droite : les paires se comptent au carré
 
 
+VU_MINI = 15                   # tours d'âge : la droite est crue au moins jusque-là
+
+
+def perte(age, pente, vu):
+    """Secondes perdues par tour sur des pneus de cet âge. Droite jusqu'au plus vieux tour roulé (vu), puis ESTIMATION : la perte
+    continue de monter, mais de moins en moins (demandé par le pilote, 1er janv. 2027 : une droite sans fin n'est pas réaliste).
+    Même calcul dans la page : perteAge (endurance.js)."""
+    v = max(VU_MINI, vu or 0)
+    au_dela = np.maximum(0.0, np.asarray(age, float) - v)
+    return pente * (np.minimum(age, v) + 2 * v * (1 - np.exp(-au_dela / (2 * v))))
+
+
 def pente_sure(groupes):
     """Pente (s par tour d'âge) médiane entre toutes les paires de tours d'une même session, ou None."""
     pentes, poids = [], []

@@ -24,14 +24,20 @@ ACTIONS = """Si, et seulement si, la question appelle un changement du planning 
 ligne qui commence par PLAN: suivie d'un objet JSON avec une seule de ces clés :
 {"echange": [2, 5]} échange les pilotes des relais 2 et 5 (numéros affichés, à partir de 1)
 {"pilote": [3, "Léo"]} met Léo sur le relais 3
+{"arrets": 8} refait le planning avec ce nombre d'arrêts, pleins égaux, même ordre de pilotes
+{"strategie": 2} prend la stratégie de pneus de ce numéro
+{"trains": 5} ne monte pas plus de trains neufs que ça
+{"relais": [["Léo", 2.5], ["Tom", 1.5]]} refait tout le planning : pilote et durée en heures, dans l'ordre, pour toute la course
 {"hypothese": {"tour": 124.8}} change une hypothèse : tour (secondes), conso (par tour), usure (s perdues par tour de pneu)
+S'il refuse ce qui est affiché (« je ne veux pas faire ça »), propose tout de suite l'autre plan qui s'en rapproche, avec ce qu'il coûte ou rapporte
+d'après les découpages donnés, au lieu de défendre le premier. Tous les tableaux suivent le changement. N'écris jamais un plan marqué impossible.
 Vérifie avant que le changement respecte bien la demande. L'utilisateur verra un bouton Appliquer."""
 
 DONNEES = """L'utilisateur peut aussi te DONNER une information. Quand il affirme une valeur, ajoute une toute dernière ligne qui commence par
 PLAN: suivie de {"donnees": {...}}, avec seulement ce qu'il vient d'écrire dans ce message. L'écran change aussitôt. Les clés :
 tour (temps au tour moyen, en secondes : 1:25,7 donne 85.7), conso (énergie en %, ou litres, par tour), usure (secondes perdues par tour d'âge des pneus),
 max (volant maximum d'un pilote, en heures), total (PNEUS pour la course, un train = 4 pneus), avant (pneus déjà montés avant la course),
-voie_s (voie des stands, sans l'arrêt), pneus_s (changer quatre pneus), change_s (changement de pilote), froid_s (temps perdu avec un train neuf froid),
+voie_s (voie des stands, sans l'arrêt), pneus_s (changer quatre pneus), froid_s (temps perdu avec un train neuf froid),
 et "piste": "sec" ou "pluie" s'il précise pour quelle piste valent tour, conso ou usure.
 Exemple : PLAN: {"donnees": {"tour": 85.7, "piste": "sec"}}. Une valeur null efface celle qu'il avait donnée, s'il le demande.
 N'y mets jamais une valeur que tu as calculée, estimée ou lue ailleurs, ni une valeur citée dans une question ou un « et si ». Si tu hésites sur
@@ -63,6 +69,11 @@ def valide(a):
         return isinstance(v, list) and len(v) == 2 and all(type(x) is int and x > 0 for x in v) and v[0] != v[1]
     if cle == "pilote":
         return isinstance(v, list) and len(v) == 2 and type(v[0]) is int and v[0] > 0 and isinstance(v[1], str)
+    if cle in ("arrets", "strategie", "trains"):
+        return type(v) is int and (0 if cle == "arrets" else 1) <= v <= {"arrets": 80, "strategie": 4, "trains": 50}[cle]
+    if cle == "relais":
+        return isinstance(v, list) and 0 < len(v) <= 60 and all(isinstance(x, list) and len(x) == 2 and isinstance(x[0], str) and type(x[1]) in (int, float)
+                                                                 and 0.1 <= x[1] <= 24 for x in v)
     if cle == "hypothese":
         return isinstance(v, dict) and bool(v) and set(v) <= {"tour", "conso", "usure"} \
             and all(type(x) in (int, float) and x > 0 for x in v.values())

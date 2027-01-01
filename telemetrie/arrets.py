@@ -19,7 +19,13 @@ from .ecarts import classe_a_energie, ecart
 
 FIXE_S = 0.7                   # la droite la plus proche de duree_energie entre 10 et 100 % : le plan de course compte en ligne droite
 ENERGIE_S = 39.3               # un plein complet d'énergie
-PNEUS_S = PNEU_S[4]            # quatre pneus
+PNEUS_S = PNEU_S[4]            # quatre pneus : 12 s, confirmé en GT3 par le pilote (1er janv. 2027), supposé ailleurs
+
+
+def pneus_surs(classe):
+    return "gt3" in (classe or "").lower()
+
+
 SANS_PNEUS_MAX_S = 2.5         # reste inexpliqué toléré : la voiture se pose et repart
 AVEC_PNEUS_S = (3.5, 16.0)     # un pneu ... quatre pneus ; au-delà, il s'est passé autre chose
 MARGE_TOURS = 0.1              # personne ne vise la dernière goutte

@@ -121,7 +121,7 @@ function dessiner() {
   document.querySelectorAll('.gf').forEach((e) => {
     const n = e.dataset.g, w = e.clientWidth, h = e.clientHeight; if (w < 20 || h < 20) return;
     GS[n] = null;
-    e.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(e.dataset.t)}">${G[n](w, h, n)}</svg><div class="cur"></div><div class="tip"></div>`;
+    e.innerHTML = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(e.dataset.t)}">${G[n](w, h, n)}</svg><div class="cur"></div><div class="tip"></div>`; e.classList.toggle('clic', !!GS[n]?.clic);
   });
   if (souris) survol(souris);
 }
